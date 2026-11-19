@@ -10,3 +10,6 @@ tools/e2e/e2e-report.txt
 tools/e2e/e2e-main.log
 tools/e2e/probe-report.txt
 tools/e2e/probe-main.log
+
+# weight-training data (raw downloads, archives, pairs) — never committed
+/data/

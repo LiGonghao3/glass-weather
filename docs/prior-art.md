@@ -44,6 +44,21 @@
 | **Breezy Weather**（Android，开源） | 自动推荐当地气象局作为主数据源，缺的功能用次要数据源补上 | 是"补全"而不是"融合"；但它"按地区推荐当地数据源"的列表可以参考 |
 | **Open-Meteo best_match** | 按位置挑选最合适的模型，再拼接不同的预报时段 | 是"挑选"而不是"加权"；我们已经把它当作一个数据源 |
 
+## 3.5 第二轮补充（2026-11-19，为权重训练 v2）
+
+| 名称 | 类型 | 是什么 | 用在哪里 |
+|---|---|---|---|
+| **WeatherReal**（微软，github.com/microsoft/WeatherReal-Benchmark） | 数据集 + 评估代码 | 基于 NOAA ISD 做过质量控制的全球站点观测，专门用来评估天气预报；附带单点预报的评估代码（最近邻匹配站点，气温等用 RMSE，降水用 ETS） | 真值站点的质控方法和评估代码可以直接参考；数据目前只覆盖 2023 年 |
+| **EUPPBench**（EUMETNET，ESSD 2023） | 后处理基准数据集 | 欧洲站点上的"预报 + 实测"配对数据，专门用来训练和比较后处理方法，有多种方法的参考结果 | 用来检验我们的 EMOS / 偏差订正实现是否正确：在它上面跑出的分数应该和论文里的接近 |
+| **NOAA RTMA / URMA** | 业务系统 | 用模型短时预报做背景场，用站点观测修正，得到逐小时的实况分析，并给出分析的不确定度；URMA 是 6 小时后补进迟到观测的版本 | 实况融合（v2 第 3 节）的原型：背景场 + 观测，观测可信度随距离衰减 |
+| **三重配置**（Triple collocation，Stoffelen 1998） | 统计方法 | 三个误差互相独立的数据源测同一个量，就能在没有真值的情况下解出各自的误差方差；有处理两个源误差相关的扩展版本（CTC） | 估计和风实况这类"拿不到独立历史真值"的源有多准；要先去掉季节循环再算 |
+| **IMPROVER**（英国气象局，github.com/metoppv/improver） | 开源业务后处理代码（Python） | 除了 v1 里提到的按预报时长平滑加权，还包括 EMOS 系数估计和应用、可靠性表校准、海拔递减率订正等模块 | 第③层校准和海拔订正可以对照它的实现；用代码前先核对许可证 |
+| **Rasp & Lerch 2018**（MWR 146:3885） | 论文 | 用神经网络做后处理，每个站点学一个很小的嵌入向量（2 维就够），在德国站点的气温上明显胜过 EMOS | 数据量够了之后的 M5 方案；"地点嵌入"也是层级收缩的另一种做法 |
+| **CAMS 欧洲空气质量集合** | 业务系统 | 11 个空气质量模型插值到同一网格后取**中位数**作为最佳估计，用模型之间的离散度表示不确定性 | 空气质量融合的起点：融合浓度、用中位数，离散度显示为 ± 区间 |
+| **EasyUQ / 保序分布回归**（Walz et al.） | 方法 | 把单值预报变成校准过的概率分布；保序回归（PAV 算法）也是校准降水概率的标准做法 | 第③层：降水概率校准 |
+| **scoringrules**（Python 库） | 工具 | CRPS、Brier 等恰当评分规则的实现，支持 numpy / jax / pytorch | 训练和评估脚本直接用，不自己重写评分函数 |
+| **WindBorne MetaMesh**（商业） | 产品 | 在单点上学习随地点变化的多模型权重，也有用 METAR 学站点偏差的版本 | 思路和我们一致；它特别说明"历史回测不能完全代表上线表现"，所以评估时要按真实可用的起报时间对齐 |
+
 ## 4. 借鉴清单（落到规划里）
 
 | 借鉴什么 | 来源 | 放进哪个阶段 |
@@ -75,4 +90,14 @@
 - 多模型序贯学习：https://centaur.reading.ac.uk/100502/8/qj.4177.pdf
 - MeteoCompare：https://f-droid.org/en/packages/com.meteocompare.app/
 - MeteoModels：https://meteomodels.vercel.app/about.html
+- WeatherReal：https://arxiv.org/abs/2409.09371
+- EUPPBench：https://essd.copernicus.org/articles/15/2635/2023/essd-15-2635-2023.html
+- RTMA 现状与发展：https://ams.confex.com/ams/pdfpapers/124364.pdf ；RTMA-RU / URMA：https://vlab.noaa.gov/web/emc/rtma-ru
+- 三重配置：https://www.frontiersin.org/journals/remote-sensing/articles/10.3389/frsen.2024.1395442/pdf
+- Rasp & Lerch 2018：https://arxiv.org/abs/1805.09091
+- CAMS 欧洲空气质量集合：https://www.ecmwf.int/node/37290 ；https://gmd.copernicus.org/articles/18/6835/2025/
+- EasyUQ：https://arxiv.org/abs/2212.08376
+- scoringrules：https://github.com/frazane/scoringrules
+- Open-Meteo Previous Runs API：https://open-meteo.com/en/docs/previous-runs-api ；Historical Forecast API：https://open-meteo.com/en/docs/historical-forecast-api
+- WindBorne MetaMesh：https://windbornesystems.com/blog/introducing-metamesh
 - 开源 App 汇总（检索结果）：https://github.com/tu-nguyen/multiWeather 、https://community.home-assistant.io/t/median-weather-entity-average-weather-entity-now-for-hacs-on-github/1014915
