@@ -2,7 +2,9 @@
 // weighted voting for conditions ("better to over-report rain than miss it").
 // Design notes: docs/fusion-design.md. Test evidence: docs/backtest-2026-11-19.md.
 const { CATEGORIES, windDirZh, beaufort } = require('../codes');
-const { BASE_WEIGHTS, WEIGHTS_ARE_TEST } = require('./priors');
+const {
+  BASE_WEIGHTS, WEIGHTS_ARE_TEST, LAPSE, MAX_OBS_AGE_MIN, ASSUMED_OBS, DEFAULT_OBS_DIST_KM, forecastWeight, modelMeanVar, obsVar,
+} = require('./priors');
 
 // physically plausible ranges: anything outside is a broken value, not weather
 const SANE = {
@@ -69,26 +71,22 @@ function fuseCategory(items) {
   return Object.keys(score).sort((a, b) => score[b] - score[a] || CATEGORIES[b].sev - CATEGORIES[a].sev)[0];
 }
 
-function weightsFor(region, kind, user) {
-  const base = (BASE_WEIGHTS[region] || BASE_WEIGHTS.OTHER)[kind];
-  const out = {};
-  for (const k of Object.keys(base)) out[k] = base[k] * (user && user[k] != null ? Number(user[k]) : 1);
-  return out;
-}
+// which error model a current-conditions field uses (priors.js MODEL_CURRENT / OBS)
+const ERR_FIELD = { temp: 'temp', feels: 'temp', humidity: 'humidity', wind: 'wind', windDeg: 'wind', pressure: 'pressure' };
 
 // sources: [{source, label, current, hourly, daily, staleAgeMs?}]   usable data
 //          [{source, label, error}]                                   failed, no usable fallback
 //          [{source, label, na: true, reason}]                        not applicable here (never requested)
-function fuse(sources, { region = 'OTHER', userWeights = {}, now = Date.now(), tzOffset = 0 } = {}) {
+// A source with `observed: true` reports a measurement for "now"; `obs: {distKm, elev, station}` says where it was
+// measured (missing → priors.ASSUMED_OBS). `elevation` is the location's own height (from Open-Meteo's DEM).
+function fuse(sources, { region = 'OTHER', userWeights = {}, now = Date.now(), tzOffset = 0, elevation = null } = {}) {
   const ok = sources.filter(s => s && !s.error && !s.na);
-  const wc0 = weightsFor(region, 'current', userWeights);
-  const wf0 = weightsFor(region, 'forecast', userWeights);
+  const user = s => (userWeights && userWeights[s.source] != null ? Number(userWeights[s.source]) : 1);
   // sources of one model family share one vote: e.g. three HARMONIE runs count like one model, not three
   const famSize = {};
   for (const s of ok) famSize[s.upstream || s.source] = (famSize[s.upstream || s.source] || 0) + 1;
   const fam = s => 1 / (famSize[s.upstream || s.source] || 1);
-  const wc = s => (wc0[s.source] ?? 0.5) * fam(s) * staleFactor(s.staleAgeMs, 'current');
-  const wf = s => (wf0[s.source] ?? 0.5) * fam(s) * staleFactor(s.staleAgeMs, 'forecast');
+  const wf = s => forecastWeight(s.source) * user(s) * fam(s) * staleFactor(s.staleAgeMs, 'forecast');
   const localDate = t => new Date(t + tzOffset * 1000).toISOString().slice(0, 10);
 
   // ---- daily
@@ -141,9 +139,42 @@ function fuse(sources, { region = 'OTHER', userWeights = {}, now = Date.now(), t
     };
   });
 
-  // ---- current
+  // ---- current: models get one vote each; an observation is weighed against the models' mean by inverse variance
   const C = ok.filter(s => s.current);
-  const field = f => C.map(s => ({ v: s.current[f], w: wc(s), s: s.source }));
+  const isObs = s => !!s.observed;
+  const modelW = s => forecastWeight(s.source) * user(s) * fam(s) * staleFactor(s.staleAgeMs, 'current');
+  const models = C.filter(s => !isObs(s) && modelW(s) > 0);
+  const W_M = models.reduce((a, s) => a + modelW(s), 0);
+  const nFam = new Set(models.map(s => s.upstream || s.source)).size;
+  const obsMeta = new Map(C.filter(isObs).map((s) => {
+    const assumed = !s.obs;
+    const a = ASSUMED_OBS[s.source] || {};
+    const meta = s.obs || a[region] || a.OTHER || { distKm: DEFAULT_OBS_DIST_KM };
+    const dz = meta.elev != null && elevation != null ? meta.elev - elevation : 0;
+    const ageMin = Math.max(0, (now - (s.current.time || now)) / 60e3);
+    return [s, { station: meta.station || null, distKm: meta.distKm ?? DEFAULT_OBS_DIST_KM, dz, ageMin, assumed }];
+  }));
+  // the same station reported through two services (e.g. NWS and METAR both reading KJFK) is one measurement
+  const stationKey = s => String(obsMeta.get(s).station || '').toUpperCase().replace(/^K(?=[A-Z0-9]{3}$)/, '') || null;
+  const perStation = {};
+  for (const s of obsMeta.keys()) { const k = stationKey(s); if (k) perStation[k] = (perStation[k] || 0) + 1; }
+  const wcField = (s, f) => {
+    const ef = ERR_FIELD[f] || 'temp';
+    if (!isObs(s)) return modelW(s);
+    const o = obsMeta.get(s);
+    if (o.ageMin > MAX_OBS_AGE_MIN) return 0;
+    const scale = W_M > 0 ? W_M * modelMeanVar(ef, nFam) : 1;   // no models: observations by inverse variance alone
+    const dup = perStation[stationKey(s)] || 1;
+    return (user(s) * scale) / obsVar(ef, o) / dup;
+  };
+  const wc = s => wcField(s, 'temp');
+  // an observation's temperature is moved to the location's height (station 300 m higher → about 2° colder there)
+  const valueAt = (s, f) => {
+    const v = s.current[f];
+    if (v == null || f !== 'temp' || !isObs(s)) return v;
+    return v + LAPSE * obsMeta.get(s).dz;
+  };
+  const field = f => C.map(s => ({ v: valueAt(s, f), w: wcField(s, f), s: s.source }));
   const temp = fuseNumber(field('temp'), 'temp');
   const wind = fuseNumber(field('wind'), 'wind').value;
   const windDeg = fuseAngle(field('windDeg'));
@@ -179,8 +210,11 @@ function fuse(sources, { region = 'OTHER', userWeights = {}, now = Date.now(), t
     return {
       source: s.source, label: s.label, status, ok: usable,
       error: s.error || (s.na ? s.reason || '此地点不适用' : null) || s.staleError || null,
-      temp: s.current?.temp ?? null,
+      temp: usable && s.current ? valueAt(s, 'temp') : null,
       weight: usable ? Math.round(w * 100) / 100 : null,
+      obs: usable && s.current && isObs(s) ? (({ station, distKm, dz, ageMin, assumed }) => ({
+        station, distKm: Math.round(distKm * 10) / 10, dz: Math.round(dz), ageMin: Math.round(ageMin), assumed,
+      }))(obsMeta.get(s)) : null,
       share: usable && keptW > 0 && temp.kept.includes(s.source) ? w / keptW : 0,
       shares: { h48: horizonShare(s, 'h48'), d37: horizonShare(s, 'd37') },
       ageMin: s.staleAgeMs ? Math.round(s.staleAgeMs / 60e3) : 0,

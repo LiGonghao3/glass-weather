@@ -101,7 +101,9 @@ function parseModel(j, key, now) {
       ? { source: key, label: m.label, upstream: m.upstream, na: true, reason: '此地点不在该区域模型的覆盖范围' }
       : { source: key, label: m.label, upstream: m.upstream, error: '该模型此地点无数据' };
   }
-  return { source: key, label: m.label, upstream: m.upstream, current: currentFromHourly(hourly, now), hourly, daily, tzOffset: off };
+  // `elevation` is the terrain height Open-Meteo used for this point (90 m DEM): the location's own elevation,
+  // needed to compare it with an observing station's height
+  return { source: key, label: m.label, upstream: m.upstream, current: currentFromHourly(hourly, now), hourly, daily, tzOffset: off, elevation: num(j.elevation) };
 }
 
 // One request for all models (avoids "Too many concurrent requests"). Returns one source object per model;

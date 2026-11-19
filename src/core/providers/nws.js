@@ -127,7 +127,10 @@ function parseStations(j) {
   const f = j?.features?.[0];
   const c = f?.geometry?.coordinates;
   if (!f || !Array.isArray(c) || c.length < 2) return null;
-  return { id: f.properties?.stationIdentifier || String(f.id || '').split('/').pop(), lat: Number(c[1]), lon: Number(c[0]) };
+  return {
+    id: f.properties?.stationIdentifier || String(f.id || '').split('/').pop(), lat: Number(c[1]), lon: Number(c[0]),
+    elev: num(f.properties?.elevation?.value),
+  };
 }
 
 function parseLatest(j, now = Date.now()) {
@@ -197,8 +200,9 @@ async function fetch(loc, { now = Date.now() } = {}) {
     } catch { /* observation unavailable: fall back to the hourly forecast */ }
   }
   if (!current) current = currentFromHourly(hourly, now);
+  const obsInfo = observed ? { station: station.id, distKm: haversineKm({ lat: loc.lat, lon: loc.lon }, station), elev: station.elev } : null;
 
-  return { source: 'nws', label: '美国国家气象局 NWS', upstream: 'nws', observed, current, hourly, daily, tzOffset };
+  return { source: 'nws', label: '美国国家气象局 NWS', upstream: 'nws', observed, obs: obsInfo, current, hourly, daily, tzOffset };
 }
 
 module.exports = {

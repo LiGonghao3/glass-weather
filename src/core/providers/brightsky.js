@@ -144,11 +144,14 @@ async function fetch(loc, { now = Date.now() } = {}) {
   const current = parseCurrent(cur.body || {});
   const { hourly, tzOffset } = parseWeather(wx.body || {});
   const daily = aggregateDaily(hourly, tzOffset);
+  const st = cur.body?.sources?.[0];
   return {
     source: 'dwd',
     label: '德国气象局 DWD（Bright Sky）',
     upstream: 'dwd',
     observed: current != null,
+    // station position, so fusion can weigh the observation by distance and height difference
+    obs: current && st ? { station: st.station_name || null, distKm: num(st.distance) / 1000, elev: num(st.height) } : null,
     current,
     hourly,
     daily,

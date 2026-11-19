@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "isTest": true,
+  "source": "docs/current-weights.md; tools/calibrate/current_obs.py --days 60 (2026-09-19..2026-11-17, 42 airports)",
+  "forecast": {
+    "default": 1,
+    "perSource": { "om_best": 0 }
+  },
+  "current": {
+    "modelError": {
+      "temp":     { "var": 3.25, "rho": 0.55 },
+      "humidity": { "var": 4.15, "rho": 0.45 },
+      "wind":     { "var": 3.00, "rho": 0.70 },
+      "pressure": { "var": 3.25, "rho": 0.55 }
+    },
+    "obsError": {
+      "temp":     { "s0": 0.40, "c": 0.89, "k": 0.020 },
+      "humidity": { "s0": 0.60, "c": 0.62, "k": 0.020 },
+      "wind":     { "s0": 1.00, "c": 0.61, "k": 0.020 },
+      "pressure": { "s0": 0.40, "c": 0.89, "k": 0.020 }
+    },
+    "lapseCPerM": 0.0065,
+    "maxObsAgeMin": 180,
+    "assumedObs": {
+      "qw": { "CN": { "distKm": 10 }, "OTHER": { "distKm": 25 } }
+    },
+    "defaultObsDistKm": 15
+  }
+}

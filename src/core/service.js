@@ -107,7 +107,8 @@ class WeatherService extends EventEmitter {
     const used = this.withFallback(loc, sources, now);
     const okCount = used.filter(s => !s.error && !s.na).length;
     if (!okCount) throw new Error(sources.filter(s => s.error).map(s => `${s.label}: ${s.error}`).join('; '));
-    const fused = fuse(used, { region, userWeights: this.getConfig().weights, tzOffset, now });
+    const elevation = omResults.find(r => !r.error && r.elevation != null)?.elevation ?? null;
+    const fused = fuse(used, { region, userWeights: this.getConfig().weights, tzOffset, now, loc, elevation });
     fused.current = applyNowcast(fused.current, minutely, now);
     return { ...fused, air, minutely, errors, updatedAt: Date.now() };
   }

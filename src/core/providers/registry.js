@@ -2,8 +2,10 @@
 const hko = require('./hko');
 const nws = require('./nws');
 const brightsky = require('./brightsky');
+const metar = require('./metar');
 
-const LOCAL_PROVIDERS = [hko, nws, brightsky];
+// metar is worldwide (its bbox is the globe) and decides itself whether an airport is close enough
+const LOCAL_PROVIDERS = [hko, nws, brightsky, metar];
 
 const inBox = (loc, boxes) => boxes.some(([latMin, latMax, lonMin, lonMax]) =>
   loc.lat >= latMin && loc.lat <= latMax && loc.lon >= lonMin && loc.lon <= lonMax);

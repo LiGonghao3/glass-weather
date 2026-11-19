@@ -101,11 +101,16 @@ function parseFnd(j) {
 
 async function fetch(loc, { now = Date.now() } = {}) {
   const [rhr, fnd] = await Promise.all([getJson(RHRREAD), getJson(FND)]);
+  // the reading used is the Observatory headquarters station (Tsim Sha Tsui, ~32 m), see pickValue()
+  const r = Math.PI / 180, hq = { lat: 22.3019, lon: 114.1742 };
+  const x = Math.sin((hq.lat - loc.lat) * r / 2) ** 2
+    + Math.cos(loc.lat * r) * Math.cos(hq.lat * r) * Math.sin((hq.lon - loc.lon) * r / 2) ** 2;
   return {
     source: 'hko',
     label: '香港天文台',
     upstream: 'hko',
     observed: true,
+    obs: { station: '香港天文台', distKm: 2 * 6371 * Math.asin(Math.sqrt(x)), elev: 32 },
     current: parseRhrread(rhr, now),
     hourly: [],
     daily: parseFnd(fnd),

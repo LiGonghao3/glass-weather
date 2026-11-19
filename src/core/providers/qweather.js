@@ -68,7 +68,9 @@ async function fetchForecast(cfg, loc, tzOffset = 0) {
       uv: num(d.uvIndexMax),
     };
   }).filter(x => x.max != null);
-  return { source: 'qw', label: '和风天气', current, hourly, daily };
+  // QWeather "now" is station-based (an observation), but the station's position isn't published:
+  // fusion uses an assumed distance for it (priors.js ASSUMED_OBS)
+  return { source: 'qw', label: '和风天气', observed: current != null, current, hourly, daily };
 }
 
 async function fetchMinutely(cfg, loc) {

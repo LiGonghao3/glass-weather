@@ -6,10 +6,15 @@ const { applyNowcast } = require('../src/core/fusion/nowcast');
 let passed = 0;
 const t = (name, fn) => { fn(); passed++; console.log('ok -', name); };
 
-// QWeather dominates the CN current weights; the others are models around 21°
+// QWeather "now" is an observation (assumed 10 km away in CN) and gets the largest single weight; the others are models around 21°
+const NOW = Date.UTC(2026, 10, 19, 6);
 const models = [['om_best', 21.3], ['om_cma', 20.0], ['om_ecmwf', 21.3], ['om_gfs', 22.3], ['om_icon', 19.5], ['om_jma', 21.4]];
-const src = (source, temp, extra = {}) => ({ source, label: source, current: { temp, humidity: 70, wind: 10, windDeg: 90, cat: 'cloudy' }, hourly: [], daily: [], ...extra });
-const run = (qw, opts = {}) => fuse([...models.map(([s, v]) => src(s, v)), ...(qw === undefined ? [] : [src('qw', qw, opts.qwExtra)])], { region: 'CN', now: Date.UTC(2026, 10, 19, 6), tzOffset: 8 * 3600 });
+const src = (source, temp, extra = {}) => {
+  const { current: cx, ...rest } = extra;
+  return { source, label: source, current: { time: NOW, temp, humidity: 70, wind: 10, windDeg: 90, cat: 'cloudy', ...cx }, hourly: [], daily: [], ...rest };
+};
+const run = (qw, opts = {}) => fuse([...models.map(([s, v]) => src(s, v)), ...(qw === undefined ? [] : [src('qw', qw, { observed: true, ...opts.qwExtra })])], { region: 'CN', now: NOW, tzOffset: 8 * 3600, ...opts.fuse });
+const obsSrc = (source, temp, obs, extra = {}) => src(source, temp, { observed: true, obs, ...extra });
 
 t('normal: QWeather close to models is kept and pulls the result', () => {
   const r = run(20.4);
@@ -48,14 +53,54 @@ t('stale source weight decays with age and is reported as stale', () => {
   assert.equal(staleFactor(0, 'current'), 1);
   assert.ok(Math.abs(staleFactor(45 * 60e3, 'current') - 0.5) < 1e-9);
   assert.equal(staleFactor(3 * 3600e3, 'current'), 0);
-  const r = run(20.4, { qwExtra: { staleAgeMs: 45 * 60e3 } });
+  // a stale observation keeps its old measurement time, so its weight falls through the age term
+  const fresh = run(20.4).sources.find(s => s.source === 'qw');
+  const r = run(20.4, { qwExtra: { staleAgeMs: 45 * 60e3, current: { time: NOW - 45 * 60e3 } } });
   const q = r.sources.find(s => s.source === 'qw');
-  assert.equal(q.status, 'stale'); assert.equal(q.weight, 1.5); assert.equal(q.ageMin, 45);
+  assert.equal(q.status, 'stale'); assert.equal(q.ageMin, 45); assert.equal(q.obs.ageMin, 45);
+  assert.ok(q.weight < fresh.weight, `${q.weight} < ${fresh.weight}`);
+  // a stale MODEL still decays linearly (its "now" is re-read from the stored hourly series)
+  const m = fuse([src('om_ecmwf', 20), src('om_gfs', 22, { staleAgeMs: 45 * 60e3 })], { now: NOW });
+  assert.equal(m.sources.find(s => s.source === 'om_gfs').weight, 0.5);
+});
+
+t('observation weight: a near, fresh station outweighs the models; a far or old one gives way', () => {
+  const ms = [['om_ecmwf', 20], ['om_gfs', 20], ['om_icon', 20], ['om_jma', 20], ['om_ukmo', 20], ['om_gem', 20], ['om_mf', 20], ['om_cma', 20]];
+  const share = (obs, ageMin = 0) => {
+    const S = [...ms.map(([s, v]) => src(s, v)), obsSrc('metar', 22, obs, { current: { time: NOW - ageMin * 60e3 } })];
+    return fuse(S, { now: NOW }).sources.find(s => s.source === 'metar').share;
+  };
+  const near = share({ distKm: 2 }), mid = share({ distKm: 10 }, 20), far = share({ distKm: 40 }, 20), old = share({ distKm: 10 }, 150);
+  assert.ok(near > 0.5, `near ${near}`);                       // ≈ 54 %
+  assert.ok(mid > 0.3 && mid < 0.4, `10 km/20 min ${mid}`);    // ≈ 35 %
+  assert.ok(far < mid && old < mid, `${far} ${old}`);
+  assert.equal(share({ distKm: 2 }, 200), 0);                  // older than 3 h: dropped
+});
+
+t('one station reported by two services counts once (NWS KJFK + METAR KJFK)', () => {
+  const ms = [src('om_ecmwf', 20), src('om_gfs', 20)];
+  const one = fuse([...ms, obsSrc('metar', 22, { station: 'KJFK', distKm: 3 })], { now: NOW });
+  const two = fuse([...ms, obsSrc('metar', 22, { station: 'KJFK', distKm: 3 }), obsSrc('nws', 22, { station: 'KJFK', distKm: 3 })], { now: NOW });
+  const obsShare = r => r.sources.filter(s => s.obs).reduce((a, s) => a + s.share, 0);
+  assert.ok(Math.abs(obsShare(one) - obsShare(two)) < 1e-9, `${obsShare(one)} vs ${obsShare(two)}`);
+});
+
+t('an observing station higher up is corrected to the location height (6.5 °C per km)', () => {
+  const S = [obsSrc('metar', 10, { distKm: 1, elev: 600 })];
+  const r = fuse(S, { now: NOW, elevation: 100 });
+  assert.ok(Math.abs(r.current.temp - 13.25) < 1e-9, `got ${r.current.temp}`);
+  assert.equal(r.sources[0].obs.dz, 500);
+});
+
+t('Open-Meteo best_match duplicates another model and gets no vote', () => {
+  const r = fuse([src('om_best', 30), src('om_ecmwf', 20), src('om_gfs', 22)], { now: NOW });
+  assert.ok(Math.abs(r.current.temp - 21) < 1e-9, `got ${r.current.temp}`);
+  assert.equal(r.sources.find(s => s.source === 'om_best').share, 0);
 });
 
 t('sources of one model family split one vote', () => {
   const S = [src('om_ecmwf', 20, { upstream: 'ecmwf' }), src('om_knmi', 23, { upstream: 'harmonie' }), src('om_dmi', 23, { upstream: 'harmonie' }), src('om_metno', 23, { upstream: 'harmonie' })];
-  const r = fuse(S, { region: 'OTHER' });
+  const r = fuse(S, { region: 'OTHER', now: NOW });
   assert.ok(Math.abs(r.current.temp - 21.5) < 1e-9, `got ${r.current.temp}`);   // 1 vote ECMWF + 1 vote HARMONIE
   assert.ok(Math.abs(r.sources.find(s => s.source === 'om_ecmwf').share - 0.5) < 1e-9);
 });

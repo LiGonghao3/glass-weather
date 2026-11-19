@@ -7,6 +7,7 @@ const hko = require('../src/core/providers/hko');
 const nws = require('../src/core/providers/nws');
 const brightsky = require('../src/core/providers/brightsky');
 const registry = require('../src/core/providers/registry');
+const metar = require('../src/core/providers/metar');
 
 let passed = 0;
 const t = (name, fn) => { fn(); passed++; console.log('ok -', name); };
@@ -243,31 +244,31 @@ const berlin = { lat: 52.52, lon: 13.40 };
 const ids = (r) => r.use.map((p) => p.id);
 const naFor = (r, id) => r.na.find((x) => x.source === id);
 
-t('registry: Hong Kong -> HKO only, NWS/DWD not applicable', () => {
+t('registry: Hong Kong -> HKO (+ worldwide airport METAR), NWS/DWD not applicable', () => {
   const r = registry.localProvidersFor(hk, {});
-  assert.deepEqual(ids(r), ['hko']);
+  assert.deepEqual(ids(r), ['hko', 'metar']);
   assert.equal(naFor(r, 'nws').na, true);
   assert.equal(naFor(r, 'nws').reason, `仅覆盖${registry.LOCAL_PROVIDERS.find((p) => p.id === 'nws').coverageText}`);
   assert.equal(naFor(r, 'dwd').reason, '仅覆盖德国');
 });
 
 t('registry: New York -> NWS, Berlin -> DWD', () => {
-  assert.deepEqual(ids(registry.localProvidersFor(ny, {})), ['nws']);
-  assert.deepEqual(ids(registry.localProvidersFor(berlin, {})), ['dwd']);
+  assert.deepEqual(ids(registry.localProvidersFor(ny, {})), ['nws', 'metar']);
+  assert.deepEqual(ids(registry.localProvidersFor(berlin, {})), ['dwd', 'metar']);
 });
 
 t('registry: disabled provider is not used and says why', () => {
   const r = registry.localProvidersFor(hk, { hko: { enabled: false } });
-  assert.deepEqual(ids(r), []);
+  assert.deepEqual(ids(r), ['metar']);
   assert.equal(naFor(r, 'hko').na, true);
   assert.equal(naFor(r, 'hko').reason, '已在设置中停用');
-  const all = registry.localProvidersFor(ny, { hko: { enabled: false }, nws: { enabled: false }, dwd: { enabled: false } });
+  const all = registry.localProvidersFor(ny, { hko: { enabled: false }, nws: { enabled: false }, dwd: { enabled: false }, metar: { enabled: false } });
   assert.deepEqual(all.use, []);
-  assert.equal(all.na.filter((x) => x.reason === '已在设置中停用').length, 3);
+  assert.equal(all.na.filter((x) => x.reason === '已在设置中停用').length, 4);
 });
 
 t('registry: provider interface + publicInfo enables by default', () => {
-  assert.equal(registry.LOCAL_PROVIDERS.length, 3);
+  assert.equal(registry.LOCAL_PROVIDERS.length, 4);
   for (const p of registry.LOCAL_PROVIDERS) {
     assert.ok(p.id && p.label && p.recommend && p.coverageText);
     assert.equal(p.auth, 'none');
@@ -276,10 +277,44 @@ t('registry: provider interface + publicInfo enables by default', () => {
     assert.equal(typeof p.fetch, 'function');
   }
   const info = registry.publicInfo({ dwd: { enabled: false } });
-  assert.deepEqual(info.map((x) => x.id), ['hko', 'nws', 'dwd']);
+  assert.deepEqual(info.map((x) => x.id), ['hko', 'nws', 'dwd', 'metar']);
   assert.equal(info.find((x) => x.id === 'dwd').enabled, false);
   assert.equal(info.find((x) => x.id === 'hko').enabled, true);
   for (const x of info) assert.ok(Array.isArray(x.bbox));
+});
+
+t('metar: nearest airports from station info, report parsed to the shared shape', () => {
+  const stations = fixture('metar-stationinfo.json');
+  assert.ok(stations.some((s) => s.icaoId === 'ZGGG'));
+  const reports = fixture('metar-latest.json');
+  assert.ok(reports.length >= 2);
+  for (const m of reports) {
+    const now = Number(m.obsTime) * 1000 + 10 * 60e3;
+    const c = metar.parseMetar(m, now);
+    checkCurrent(c);
+    assert.equal(c.temp, m.temp);
+    assert.ok(c.humidity > 0 && c.humidity <= 100);
+    assert.ok(Math.abs(c.wind - m.wspd * 1.852) < 1e-9);
+    assert.equal(metar.parseMetar(m, now + 4 * H), null, 'older than 3 h is not "current"');
+  }
+});
+
+t('metar: weather groups and cloud cover map to categories; nearby (VC) weather is ignored', () => {
+  const c = metar.metarToCat;
+  assert.equal(c('TSRA', 'BKN'), 'thunder');
+  assert.equal(c('-RA', 'OVC'), 'lightRain');
+  assert.equal(c('+SHRA', 'BKN'), 'heavyRain');
+  assert.equal(c('SHRA', 'SCT'), 'shower');
+  assert.equal(c('-SN', 'OVC'), 'lightSnow');
+  assert.equal(c('RASN', 'OVC'), 'sleet');
+  assert.equal(c('FZRA', 'OVC'), 'freezing');
+  assert.equal(c('BR', 'SCT'), 'fog');
+  assert.equal(c('HZ', 'FEW'), 'haze');
+  assert.equal(c('VCSH', 'FEW'), 'few');
+  assert.equal(c('', 'CAVOK'), 'clear');
+  assert.equal(c(null, 'OVC'), 'overcast');
+  assert.ok(Math.abs(metar.rhFrom(20, 20) - 100) < 1e-9);
+  assert.ok(Math.abs(metar.rhFrom(20, 10) - 52.6) < 0.5);
 });
 
 console.log(`\n${passed} passed`);

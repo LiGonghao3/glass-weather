@@ -72,6 +72,7 @@ label .sub { display: block; font-size: 11.5px; color: var(--fg2); margin-top: 3
 .sources .bad .st, .sources .bad > span:nth-child(2) { color: var(--err); }
 .sources .warn .st { color: #b26a00; }
 .sources .muted { color: var(--fg2); opacity: .7; }
+.sources .s small.obs { display: block; color: var(--fg2); font-size: 11px; line-height: 1.4; white-space: normal; }
 .sources .na-line { color: var(--fg2); font-size: 11.5px; padding: 8px 0 0; line-height: 1.6; }
 @media (prefers-color-scheme: dark) { .sources .warn .st { color: #ffb648; } }
 .weights, .sliders { display: grid; grid-template-columns: 1fr; gap: 2px; margin: 6px 0 10px; }

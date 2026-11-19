@@ -4,8 +4,8 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 let cfg, weather = [], providers = [], renaming = null;
 
 const SOURCE_LABELS = {
-  qw: '和风天气', hko: '香港天文台', nws: '美国国家气象局 NWS', dwd: '德国气象局 DWD（Bright Sky）',
-  om_best: 'Open-Meteo 最优匹配', om_ecmwf: 'ECMWF IFS', om_gfs: 'NOAA GFS / HRRR', om_icon: 'DWD ICON',
+  qw: '和风天气', hko: '香港天文台', nws: '美国国家气象局 NWS', dwd: '德国气象局 DWD（Bright Sky）', metar: '机场实况（METAR）',
+  om_best: 'Open-Meteo 最优匹配（重复意见，默认不计票）', om_ecmwf: 'ECMWF IFS', om_gfs: 'NOAA GFS / HRRR', om_icon: 'DWD ICON',
   om_jma: '日本气象厅 JMA', om_ukmo: '英国气象局 UKMO', om_mf: '法国气象局 ARPEGE/AROME', om_gem: '加拿大环境部 GEM',
   om_cma: '中国气象局 GRAPES（仅大陆）', om_knmi: '荷兰 KNMI HARMONIE（欧洲）', om_dmi: '丹麦 DMI HARMONIE（欧洲）',
   om_metno: '挪威 MET Nordic（北欧）', om_ch: '瑞士 ICON-CH（阿尔卑斯）', om_it: '意大利 ICON-2I（意大利）',
@@ -185,7 +185,10 @@ function renderSources() {
     const share = shareOf(s);
     const [txt, cls] = STATUS[s.status] || ['', ''];
     const detail = s.status === 'stale' ? `${s.ageMin} 分钟前` : (s.status === 'failed' || s.status === 'na') ? (s.error || '') : '';
-    return `<div class="s ${cls}"><span>${esc(s.label)}</span>
+    // observations: where and when it was measured — this is what their weight is computed from
+    const o = srcHorizon === 'now' && s.obs ? s.obs : null;
+    const obsLine = o ? `<small class="obs">实测${o.station ? ' ' + esc(o.station) : ''} · ${o.assumed ? '约 ' : ''}${o.distKm} km${o.assumed ? '（估计）' : ''}${o.dz ? ` · 高差 ${o.dz > 0 ? '+' : ''}${o.dz} m` : ''} · ${o.ageMin} 分钟前</small>` : '';
+    return `<div class="s ${cls}"><span>${esc(s.label)}${obsLine}</span>
       <span>${srcHorizon === 'now' && s.temp != null && s.status !== 'failed' ? s.temp.toFixed(1) + '°' : ''}</span>
       <span class="share"><i style="width:${Math.round(share * 100)}%"></i><em>${share ? Math.round(share * 100) + '%' : (srcHorizon !== 'now' && s.ok ? '无此时段' : '—')}</em></span>
       <span class="st" title="${esc(detail)}">${txt}${detail && s.status === 'stale' ? '（' + esc(detail) + '）' : ''}</span></div>`;

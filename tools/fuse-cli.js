@@ -111,8 +111,9 @@ function printTable(fused) {
     fmt(s.temp, 1),
     s.status,
     `${(s.share * 100).toFixed(1)}%`,
+    s.obs ? `obs ${s.obs.distKm} km${s.obs.assumed ? ' (assumed)' : ''}, Δz ${s.obs.dz} m, ${s.obs.ageMin} min old` : '',
   ]);
-  const header = ['Label', 'Temp °C', 'Status', 'Share'];
+  const header = ['Label', 'Temp °C', 'Status', 'Share', 'Observation'];
   const widths = header.map((h, i) => Math.max(displayWidth(h), ...rows.map((r) => displayWidth(r[i]))));
   const line = (cols) => '  ' + cols.map((c, i) => pad(c, widths[i])).join('  ').trimEnd();
   console.log('Sources:');
@@ -147,7 +148,8 @@ async function main() {
   const { lat, lon, region, json } = parseArgs(process.argv.slice(2));
   const loc = { lat, lon };
   const { sources, tzOffset } = await fetchSources(loc, region, Date.now());
-  const fused = fuse(sources, { region, tzOffset, now: Date.now() });
+  const elevation = sources.find((s) => s && !s.error && !s.na && s.elevation != null)?.elevation ?? null;
+  const fused = fuse(sources, { region, tzOffset, now: Date.now(), elevation });
   if (json) console.log(JSON.stringify(fused, null, 2));
   else printTable(fused);
 }
