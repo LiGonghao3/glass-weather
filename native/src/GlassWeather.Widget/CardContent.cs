@@ -1,0 +1,141 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using GlassWeather.Core;
+using Vortice.Mathematics;
+
+namespace GlassWeather.Widget;
+
+internal sealed record CardPage(WeatherLocationState? Location, int Selected, int Count, long Now)
+{
+    public JsonElement Result => Location?.Result ?? default;
+    public JsonElement Current => Result.Get("current");
+    public int Offset => (int)(Result.Num("tzOffset") ?? 28800);
+}
+
+internal readonly record struct CardBounds(float X, float Y, float Width, float Height)
+{
+    public bool Contains(float x, float y) => x >= X && y >= Y && x < X + Width && y < Y + Height;
+}
+
+internal sealed record PanelGeometry(CardPage? Page, float Height, CardBounds Hours, int HourCount, float FooterY)
+{
+    public const float FooterButtonWidth = 28, RefreshX = 262, SettingsX = 298;
+    public static PanelGeometry Empty { get; } = new(null, 0, default, 0, 0);
+    public float MaxVertical => Math.Max(0, Height - (CardState.CARD_H_MAX - CardState.CARD_H_COMPACT));
+    public float MaxHorizontal => Math.Max(0, HourCount * 44 - 2 - Hours.Width);
+}
+
+internal enum CardAction { None, City, Refresh, Settings }
+internal sealed record CardView(CardPage Page, CardPage? Previous, long SwitchedAt, int Direction, bool Hover, int DotHover,
+    bool DotsHover, CardAction ButtonHover, float Vertical, float Horizontal, long ToastAt)
+{
+    public static CardView Empty { get; } = new(new(null, 0, 0, 0), null, 0, 0, false, -1, false, CardAction.None, 0, 0, 0);
+}
+
+internal static class CardContent
+{
+    private static readonly string[] Week = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+    private static readonly (int Temperature, uint Color)[] TemperatureStops =
+    [
+        (-10, 0x5e5ce6), (0, 0x5ac8fa), (12, 0x64d2a0), (20, 0xffd60a), (28, 0xff9f0a), (36, 0xff453a)
+    ];
+    private static readonly Regex LabelSuffix = new(" IFS.*| GRAPES");
+
+    public static string Value(double? number) => number is { } n && double.IsFinite(n)
+        ? WeatherJson.Round(n).ToString(CultureInfo.InvariantCulture) : "--";
+    public static string LocalHour(long? time, int offset) => time is { } t
+        ? LocalTime(t, offset).Hour.ToString(CultureInfo.InvariantCulture) + "时" : "--";
+    public static string LocalClock(long? time, int offset, string fallback) => time is { } t && t != 0
+        ? LocalTime(t, offset).ToString("HH:mm", CultureInfo.InvariantCulture) : fallback;
+    public static string Weekday(string? date, int index) => index == 0 ? "今天"
+        : DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)
+            ? Week[(int)d.DayOfWeek] : "";
+    private static DateTimeOffset LocalTime(long t, int offset) => DateTimeOffset.FromUnixTimeMilliseconds(t + offset * 1000L);
+    public static Color4 Aqi(double? aqi) => Color(aqi switch
+    {
+        null => 0x999999, <= 50 => 0x4cd964, <= 100 => 0xffd60a, <= 150 => 0xff9f0a,
+        <= 200 => 0xff453a, <= 300 => 0xbf5af2, _ => 0xa2324a
+    });
+    public static Color4 Color(uint rgb, float alpha = 1) =>
+        new(((rgb >> 16) & 255) / 255f, ((rgb >> 8) & 255) / 255f, (rgb & 255) / 255f, alpha);
+    public static Color4 TemperatureColor(double t)
+    {
+        if (t <= TemperatureStops[0].Temperature) return Color(TemperatureStops[0].Color);
+        for (var i = 1; i < TemperatureStops.Length; i++)
+        {
+            var (lo, a) = TemperatureStops[i - 1];
+            var (hi, b) = TemperatureStops[i];
+            if (t > hi) continue;
+            var k = (t - lo) / (hi - lo);
+            uint Channel(int shift) => (uint)WeatherJson.Round(((a >> shift) & 255) * (1 - k) + ((b >> shift) & 255) * k);
+            return Color((Channel(16) << 16) | (Channel(8) << 8) | Channel(0));
+        }
+        return Color(TemperatureStops[^1].Color);
+    }
+    public static string Icon(JsonElement conditions, bool? day = null)
+    {
+        var cat = conditions.Text("cat");
+        if (cat is "lightRain" or "heavySnow" or "lightSnow" or "storm" or "freezing" or "blizzard")
+            return "unknown"; // The Electron renderer passes the category itself to weatherIcon().
+        return cat == null || !WeatherCodes.Categories.ContainsKey(cat) ? "unknown"
+            : cat + ((day ?? conditions.Boolean("isDay")) != false ? "" : "-night");
+    }
+
+    public static string ShortLabel(string? label)
+    {
+        var text = label ?? "";
+        foreach (var part in new[] { "Open-Meteo ", "天气" })
+        {
+            var i = text.IndexOf(part, StringComparison.Ordinal);
+            if (i >= 0) text = text.Remove(i, part.Length);
+        }
+        return LabelSuffix.Replace(text, "", 1);
+    }
+
+    public static string? SourceTag(JsonElement result)
+    {
+        if (result.Flag("failed")) return "离线";
+        var missing = result.Get("sources").Rows().Where(s => s.Text("status") is "failed" or "stale").ToArray();
+        return missing.Length switch
+        {
+            0 => null,
+            1 => ShortLabel(missing[0].Text("label")) + "未采集到",
+            _ => $"{missing.Length} 个源未采集到"
+        };
+    }
+    public static (string Text, bool Wet) Nowcast(CardPage page)
+    {
+        var result = page.Result;
+        var minutely = result.Get("minutely");
+        if (minutely.NonEmpty("summary") is { } summary)
+            return (summary, minutely.Get("items").Rows().Any(m => m.Num("precip") > 0));
+        var rain = result.Get("hourly").Rows().Skip(1).Take(12).FirstOrDefault(h => h.Num("pop") >= 50);
+        if (!rain.HasValue()) return ("未来 12 小时降水概率较低", false);
+        var time = rain.Epoch("t") ?? page.Now;
+        return ($"{LocalTime(time, page.Offset).Hour} 点前后可能有雨（{Value(rain.Num("pop"))}%）", true);
+    }
+    public static string Updated(JsonElement result, long now)
+    {
+        if (result.Epoch("updatedAt") is not { } time || time == 0) return "";
+        var min = WeatherJson.Round((now - time) / 60000d);
+        return (min < 1 ? "刚刚" : min < 60 ? $"{min} 分钟前" : $"{Value(min / 60)} 小时前") + "更新";
+    }
+    public static float DotsLeft(int count) => CardState.CARD_W - 12 - (count * 14 + 4);
+    public static float Progress(long start, int durationMs, long now) =>
+        start == 0 ? 1 : Math.Clamp((float)Stopwatch.GetElapsedTime(start, now).TotalMilliseconds / durationMs, 0, 1);
+
+    public static float Ease(float progress, float x1, float y1, float x2, float y2)
+    {
+        static float Curve(float t, float a, float b) => 3 * (1 - t) * t * ((1 - t) * a + t * b) + t * t * t;
+        float lo = 0, hi = 1;
+        for (var i = 0; i < 12; i++)
+        {
+            var mid = (lo + hi) / 2;
+            if (Curve(mid, x1, x2) < progress) lo = mid;
+            else hi = mid;
+        }
+        return Curve((lo + hi) / 2, y1, y2);
+    }
+}

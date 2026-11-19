@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <TieredPGO>true</TieredPGO>
+    <ApplicationIcon>../../../build/icon.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../GlassWeather.Core/GlassWeather.Core.csproj" />
+    <ProjectReference Include="../GlassWeather.Settings/GlassWeather.Settings.csproj" ReferenceOutputAssembly="false" />
+    <PackageReference Include="Vortice.Direct3D11" Version="3.8.3" />
+    <PackageReference Include="Vortice.DXGI" Version="3.8.3" />
+    <PackageReference Include="Vortice.D3DCompiler" Version="3.8.3" />
+    <PackageReference Include="Vortice.Direct2D1" Version="3.8.3" />
+    <PackageReference Include="Vortice.DirectComposition" Version="3.8.3" />
+    <Content Include="../../spikes/GlassSpike/Shaders/Glass.hlsl" Link="Shaders/Glass.hlsl"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <EmbeddedResource Include="Assets/Icons.json" />
+    <EmbeddedResource Include="Assets/Preview.json" />
+  </ItemGroup>
+  <Target Name="StageSettings" AfterTargets="Build">
+    <ItemGroup>
+      <SettingsFile Include="../GlassWeather.Settings/bin/$(Configuration)/$(TargetFramework)/GlassWeather.Settings.*"
+                    Exclude="../GlassWeather.Settings/bin/$(Configuration)/$(TargetFramework)/GlassWeather.Settings.pdb" />
+      <SettingsFile Include="../GlassWeather.Settings/bin/$(Configuration)/$(TargetFramework)/GlassWeather.Core.dll;../GlassWeather.Settings/bin/$(Configuration)/$(TargetFramework)/priors.json" />
+    </ItemGroup>
+    <Copy SourceFiles="@(SettingsFile)" DestinationFolder="$(OutDir)settings" SkipUnchangedFiles="true" />
+  </Target>
+  <Target Name="PublishSettings" AfterTargets="Publish">
+    <ItemGroup>
+      <PublishedSettingsFile Include="$(OutDir)settings/*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(PublishedSettingsFile)" DestinationFolder="$(PublishDir)settings" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

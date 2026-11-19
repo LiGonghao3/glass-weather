@@ -5,16 +5,15 @@ Windows 桌面天气小组件：圆角液态玻璃卡片，默认贴在桌面上
 
 ## 安装和使用
 
-1. 下载 `GlassWeather-Setup-<版本>.exe` 运行。安装到当前用户目录，**不需要管理员权限**。
-2. 第一次启动会打开设置窗口：添加地点（搜索地名，或者输入经纬度，支持度分秒），★ 设为常用地点。
-3. 可选：在「数据源 API」里填入和风天气的 API Host 和 Key，中国大陆地点的实况会更准，并多出分钟级降水。不填也能用。
+1. 从桌面、开始菜单或仓库内的 `启动天气组件.vbs` 打开 Glass Weather。当前桌面版本使用 .NET 10 和 Win32。构建与部署见[原生版说明](native/README.md)。
+2. 第一次启动会打开设置窗口。添加地点（搜索地名，或者输入经纬度，支持度分秒），用 ★ 设为常用地点。
+3. 在「数据源 API」中可以配置和风天气的 Host 和 Key，启用和风实况和分钟级降水。
 
 ### 首次运行时可能遇到的情况
 
 | 现象 | 原因 / 处理 |
 |---|---|
-| 运行安装包时 Windows 提示"已保护你的电脑" | 安装包还没有代码签名，SmartScreen 会拦一下。点「更多信息 → 仍要运行」 |
-| 任务栏上找不到图标 | Windows 11 会把新程序的托盘图标收进右下角的 **^** 里。可以把它拖到任务栏上常驻。首次运行时会弹提示 |
+| 任务栏上找不到图标 | 在 Windows 右下角的 **^** 里找托盘图标 |
 | 截图、录屏、屏幕共享里看不到小组件 | 有意为之：小组件要读取它背后的屏幕画面来做玻璃折射，所以会把自己从截屏里排除 |
 | 小组件不见了 | 托盘图标 →「显示小组件」，或者按 `Ctrl+Alt+W`；跑到屏幕外了就用托盘里的「重置位置」 |
 
@@ -27,7 +26,7 @@ Windows 桌面天气小组件：圆角液态玻璃卡片，默认贴在桌面上
   - **在桌面上**（默认）：在壁纸和桌面图标之上、所有窗口之下。显示桌面时（按 Win+D、点右下角"显示桌面"、点击桌面空白处），它会临时提到最上层，保证可见、可点；切回其他窗口后自动回到桌面上方。做法参考了 Rainmeter 的 "On Desktop"。
   - **普通窗口**：和普通程序一样，谁在前面就显示谁。
   - **始终置顶**：在所有窗口之上。此时可以打开**鼠标穿透**，让鼠标点到卡片下面的东西，卡片在鼠标经过时淡出。
-- 托盘菜单：显示 / 隐藏、锁定位置、显示层级、鼠标穿透、刷新、设置、开机自启、重置位置、退出。
+- 托盘菜单：显示 / 隐藏、锁定位置、显示层级、鼠标穿透、刷新、设置、重置位置、退出。
 - 命令行（已在运行时生效）：`--layer=desktop|normal|top`、`--reset-position`。
 - 已经在运行时再次打开，只会把小组件显示出来，不会启动第二个。
 
@@ -40,22 +39,23 @@ Windows 桌面天气小组件：圆角液态玻璃卡片，默认贴在桌面上
 - 天气请求只发送地点坐标，不发送任何个人信息。
 
 ## 反馈问题
-设置 → 其他 →「复制诊断信息」，粘贴到 issue 里即可。内容包括版本、系统、各数据源状态和最近的运行日志（`main.log`），**不含** API Key、坐标和地名。
+设置 → 其他 →「复制诊断信息」，可用于反馈系统版本、配置状态。原生运行日志位于数据目录的 `native.log`。
 
 ## 开发
 
-```bash
-npm install
-npm start          # 开发模式运行
-npm test           # 融合引擎、配置可靠性、接口解析的测试
-npm run dist       # 打包成安装程序，输出到 dist/
+```powershell
+npm run pack       # 发布 .NET 10 应用到 native/dist/GlassWeather
+npm start          # 从本机安装或工作区构建启动原生小组件
+npm run debug      # 用合成天气离屏渲染，输出到 debug/native/
+npm test           # Node 天气引擎与兼容性基准
+dotnet test native/GlassWeather.sln -c Release
 ```
 
-国内网络打包时可以使用镜像：设置环境变量 `ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/` 和 `ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-builder-binaries/`。
+Electron 历史安装包可由 `npm run dist:electron` 显式构建，作为对照。
 
 ### 结构
-- `src/main.js`：窗口、屏幕采集、鼠标穿透、拖动和吸附、托盘、设置窗口、单实例、诊断日志。
-- `src/renderer/`：WebGL2 液态玻璃（裁剪 → 高斯模糊 → SDF 折射、色散、高光、阴影）、卡片 UI、果冻弹簧动画。
+- `native/`：Win32 小组件、D3D11 玻璃、WPF 设置进程、C# 天气引擎及验证。
+- `src/main.js`、`src/renderer/`：Electron 版的窗口、玻璃和卡片样式对照。
 - `src/core/`：天气引擎，不依赖 Electron。
   - `providers/`：Open-Meteo、和风、香港天文台、NWS、DWD
   - `fusion/`：稳健融合、先验权重、分钟降水订正
@@ -66,7 +66,7 @@ npm run dist       # 打包成安装程序，输出到 dist/
 ### 调试和测试工具
 - `node tools/fuse-cli.js <纬度> <经度> [--region CN|OTHER] [--json]`：不启动界面，直接查看某个坐标的各源读数和融合结果。
 - `npx electron . --debug-snapshot [--debug-bg] [--debug-settings] --profile=<目录>`：把渲染结果截图保存到 `debug/`。
-- `npx electron . --snapshot`：让**正在运行的**实例给自己截图并记录状态（保存在数据文件夹里）。
+- 原生版 `--snapshot`：让**正在运行的**实例给自己截图（保存在配置目录）。日常反馈优先使用隔离实例。
 - `python tools/backtest.py`：用机场实测数据回测各种融合方案。
 - **端到端交互测试** `tools/e2e/run-e2e.cmd`（双击运行，约 10 分钟）：用真实的模拟鼠标操作真实程序。
   - 覆盖 3 种显示层级 × 锁定/不锁定位置 × 显示/隐藏 = 12 种状态，检查点击、滚轮、往左和往右拖动、锁定时拖不动、右键菜单。

@@ -1,0 +1,94 @@
+using System.Text.RegularExpressions;
+using static GlassWeather.Core.WeatherJson;
+
+namespace GlassWeather.Core;
+
+public static class WeatherCodes
+{
+    public sealed record Category(string Zh, int Severity, bool Precipitation, string Icon);
+
+    public static IReadOnlyDictionary<string, Category> Categories { get; } = new Dictionary<string, Category>
+    {
+        ["clear"] = new("晴", 0, false, "clear"),
+        ["few"] = new("少云", 1, false, "few"),
+        ["partly"] = new("多云", 2, false, "partly"),
+        ["overcast"] = new("阴", 3, false, "overcast"),
+        ["fog"] = new("雾", 4, false, "fog"),
+        ["haze"] = new("霾", 4, false, "haze"),
+        ["dust"] = new("沙尘", 5, false, "dust"),
+        ["drizzle"] = new("毛毛雨", 6, true, "drizzle"),
+        ["shower"] = new("阵雨", 7, true, "shower"),
+        ["lightRain"] = new("小雨", 7, true, "rain"),
+        ["rain"] = new("中雨", 8, true, "rain"),
+        ["heavyRain"] = new("大雨", 9, true, "heavyRain"),
+        ["storm"] = new("暴雨", 10, true, "heavyRain"),
+        ["thunder"] = new("雷阵雨", 10, true, "thunder"),
+        ["freezing"] = new("冻雨", 9, true, "sleet"),
+        ["sleet"] = new("雨夹雪", 9, true, "sleet"),
+        ["lightSnow"] = new("小雪", 8, true, "snow"),
+        ["snow"] = new("中雪", 9, true, "snow"),
+        ["heavySnow"] = new("大雪", 10, true, "snow"),
+        ["blizzard"] = new("暴雪", 11, true, "snow")
+    };
+
+    public static string FromWmo(double? code) => code switch
+    {
+        0 => "clear", 1 => "few", 2 => "partly", 3 => "overcast", 45 or 48 => "fog",
+        >= 51 and <= 55 => "drizzle", 56 or 57 or 66 or 67 => "freezing",
+        61 => "lightRain", 63 => "rain", 65 => "heavyRain", 71 or 77 or 85 => "lightSnow",
+        73 => "snow", 75 or 86 => "heavySnow", 80 or 81 => "shower", 82 => "storm",
+        >= 95 => "thunder", _ => "overcast"
+    };
+
+    public static string FromQWeather(double? code, string? text) => code switch
+    {
+        100 or 150 or 900 or 901 => "clear",
+        102 or 152 => "few",
+        101 or 103 or 151 or 153 => "partly",
+        104 => "overcast",
+        300 or 301 or 350 or 351 => "shower",
+        >= 302 and <= 304 => "thunder",
+        309 => "drizzle",
+        305 or 314 or 399 => "lightRain",
+        306 or 315 => "rain",
+        307 or 316 => "heavyRain",
+        308 or (>= 310 and <= 312) or 317 or 318 => "storm",
+        313 => "freezing",
+        (>= 404 and <= 406) or 456 => "sleet",
+        400 or 407 or 408 or 457 or 499 => "lightSnow",
+        401 or 409 => "snow",
+        402 or 410 => "heavySnow",
+        403 => "blizzard",
+        502 or (>= 511 and <= 513) => "haze",
+        500 or 501 or (>= 509 and <= 515) => "fog",
+        >= 503 and <= 508 => "dust",
+        _ => FromText(text)
+    };
+
+    private static readonly (string Pattern, string Category)[] TextCategories =
+    [
+        ("雷", "thunder"), ("暴雪", "blizzard"), ("雨夹雪|雨雪", "sleet"), ("冻雨", "freezing"),
+        ("大雪", "heavySnow"), ("中雪", "snow"), ("雪", "lightSnow"), ("暴雨", "storm"),
+        ("大雨", "heavyRain"), ("中雨", "rain"), ("阵雨", "shower"), ("毛毛雨", "drizzle"),
+        ("雨", "lightRain"), ("沙|尘", "dust"), ("霾", "haze"), ("雾", "fog"), ("阴", "overcast"),
+        ("少云", "few"), ("云", "partly"), ("晴", "clear")
+    ];
+
+    public static string FromText(string? text) =>
+        TextCategories.FirstOrDefault(entry => Regex.IsMatch(text ?? "", entry.Pattern)).Category ?? "overcast";
+
+    private static readonly string[] WindNames = ["北", "东北", "东", "东南", "南", "西南", "西", "西北"];
+    private static readonly int[] BeaufortThresholds = [1, 6, 12, 20, 29, 39, 50, 62, 75, 89, 103, 118];
+
+    public static string WindDirection(double? deg) =>
+        deg is { } d && double.IsFinite(d) ? WindNames[(int)Round((d % 360 + 360) % 360 / 45) % 8] + "风" : "";
+
+    public static int? Beaufort(double? kmh) =>
+        kmh is { } speed ? BeaufortThresholds.Count(threshold => speed >= threshold) : null;
+
+    public static string AqiCategory(double? aqi) => aqi switch
+    {
+        null => "", <= 50 => "优", <= 100 => "良", <= 150 => "轻度污染",
+        <= 200 => "中度污染", <= 300 => "重度污染", _ => "严重污染"
+    };
+}

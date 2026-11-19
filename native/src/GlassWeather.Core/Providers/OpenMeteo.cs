@@ -1,0 +1,183 @@
+using System.Text.Json;
+using static GlassWeather.Core.WeatherCodes;
+using static GlassWeather.Core.WeatherJson;
+using static GlassWeather.Core.Providers.ProviderData;
+
+namespace GlassWeather.Core.Providers;
+
+public sealed record WeatherModel(string Id, string Model, string Label, string Upstream, string? Region = null,
+    ProviderCoverage? Coverage = null);
+
+public sealed record ModelSelection(IReadOnlyList<string> Keys, IReadOnlyList<JsonElement> Na);
+
+public sealed class OpenMeteo(IWeatherHttp http)
+{
+    private const string OutsideCoverage = "此地点不在该区域模型的覆盖范围";
+    private static readonly WeatherModel[] Models =
+    [
+        new("om_best", "best_match", "Open-Meteo 最优匹配", "mixed"),
+        new("om_ecmwf", "ecmwf_ifs", "ECMWF IFS", "ecmwf"),
+        new("om_gfs", "gfs_seamless", "NOAA GFS / HRRR", "ncep"),
+        new("om_icon", "icon_seamless", "DWD ICON", "dwd-icon"),
+        new("om_jma", "jma_seamless", "日本气象厅 JMA", "jma"),
+        new("om_ukmo", "ukmo_seamless", "英国气象局 UKMO", "ukmo"),
+        new("om_mf", "meteofrance_seamless", "法国气象局 ARPEGE/AROME", "meteofrance"),
+        new("om_gem", "gem_seamless", "加拿大环境部 GEM", "eccc"),
+        new("om_cma", "cma_grapes_global", "中国气象局 GRAPES", "cma", Region: "CN"),
+        new("om_knmi", "knmi_harmonie_arome_europe", "荷兰 KNMI HARMONIE", "harmonie", Coverage: new(35, 72, -15, 35)),
+        new("om_dmi", "dmi_harmonie_arome_europe", "丹麦 DMI HARMONIE", "harmonie", Coverage: new(35, 75, -30, 45)),
+        new("om_metno", "metno_nordic", "挪威 MET Nordic", "harmonie", Coverage: new(52, 73, -2, 35)),
+        new("om_ch", "meteoswiss_icon_ch2", "瑞士 MeteoSwiss ICON-CH", "meteoswiss", Coverage: new(42, 50, 0, 17)),
+        new("om_it", "italia_meteo_arpae_icon_2i", "意大利 ItaliaMeteo ICON-2I", "italiameteo", Coverage: new(33, 50, 2, 22))
+    ];
+    private static readonly Dictionary<string, WeatherModel> ModelsById = Models.ToDictionary(m => m.Id);
+    private const string HourlyVariables = "temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,precipitation_probability,precipitation,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,is_day";
+    private const string DailyVariables = "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,uv_index_max";
+
+    public static WeatherModel Model(string id) => ModelsById[id];
+
+    public static ModelSelection Select(Coordinates location, string region)
+    {
+        var keys = new List<string>();
+        var na = new List<JsonElement>();
+        foreach (var model in Models)
+        {
+            if ((model.Region == null || model.Region == region) && model.Coverage?.Contains(location) != false)
+                keys.Add(model.Id);
+            else
+                na.Add(Unavailable(model.Id, model.Label, model.Upstream,
+                    model.Region != null ? "只用于中国大陆的地点" : OutsideCoverage));
+        }
+        return new(keys, na);
+    }
+
+    public static JsonElement CurrentFromHourly(IReadOnlyList<JsonElement> hourly, long now)
+    {
+        if (hourly.Count == 0) return Null;
+        var next = 0;
+        while (next < hourly.Count && hourly[next].Epoch("t") <= now) next++;
+        var index = Math.Max(0, next - 1);
+        var a = hourly[index];
+        var at = a.Epoch("t");
+        if (at == null || Math.Abs(now - at.Value) > 3 * Hour) return Null;
+        var b = index + 1 < hourly.Count ? hourly[index + 1] : a;
+        var step = b.Epoch("t") - at;
+        var f = step is null or 0 ? 0 : Math.Clamp((now - at.Value) / (double)step.Value, 0, 1);
+        var near = f < 0.5 ? a : b;
+
+        double? Lerp(string key) => a.Num(key) is { } x && b.Num(key) is { } y ? x + (y - x) * f : near.Num(key);
+        var temp = Lerp("temp");
+        if (temp == null) return Null;
+        var current = ToJson(new
+        {
+            time = now, temp, feels = Lerp("feels"), humidity = Lerp("humidity"), wind = Lerp("wind"),
+            gust = Lerp("gust"), pressure = Lerp("pressure")
+        });
+        foreach (var field in new[] { "windDeg", "precip", "cat", "isDay" })
+        {
+            var value = near.Get(field);
+            if (value.ValueKind != JsonValueKind.Undefined) current = current.With((field, value));
+        }
+        return current;
+    }
+
+    public static JsonElement ParseModel(JsonElement json, string id, long now)
+    {
+        var model = Model(id);
+        var suffix = "_" + model.Model;
+        var tzOffset = (int)(json.Num("utc_offset_seconds") ?? 0);
+        long? ToEpoch(string? text) => ParseTime(text) - tzOffset * 1000L;
+        JsonElement Column(JsonElement obj, string key, int i)
+        {
+            var specific = obj.Get(key + suffix);
+            return (specific.HasValue() ? specific : obj.Get(key)).At(i);
+        }
+
+        var h = json.Get("hourly");
+        var hoursPerDate = new Dictionary<string, int>();
+        var hourly = new List<JsonElement>();
+        var hourIndex = 0;
+        foreach (var timestamp in h.Get("time").Rows())
+        {
+            var i = hourIndex++;
+            JsonElement Value(string key) => Column(h, key, i);
+            double? Number(string key) => Value(key).Num(allowEmpty: true);
+            if (timestamp.Text() is not { Length: >= 10 } text || ToEpoch(text) is not { } t ||
+                Number("temperature_2m") is not { } temp) continue;
+            hoursPerDate[text[..10]] = hoursPerDate.GetValueOrDefault(text[..10]) + 1;
+            var code = Value("weather_code");
+            var day = Value("is_day");
+            hourly.Add(ToJson(new
+            {
+                t, temp, humidity = Number("relative_humidity_2m"), feels = Number("apparent_temperature"),
+                cat = code.HasValue() ? FromWmo(code.Num(allowEmpty: true)) : null,
+                pop = Number("precipitation_probability"), precip = Number("precipitation"), pressure = Number("pressure_msl"),
+                wind = Number("wind_speed_10m"), windDeg = Number("wind_direction_10m"), gust = Number("wind_gusts_10m"),
+                isDay = day.HasValue() ? day.Truthy() : (bool?)null
+            }));
+        }
+
+        var d = json.Get("daily");
+        var daily = d.Get("time").Rows().Select((day, i) =>
+        {
+            double? Number(string key) => Column(d, key, i).Num(allowEmpty: true);
+            var date = day.Text() ?? "";
+            var max = Number("temperature_2m_max");
+            if (max == null || hoursPerDate.GetValueOrDefault(date) < 20) return Null;
+            var code = Column(d, "weather_code", i);
+            return ToJson(new
+            {
+                date, max, min = Number("temperature_2m_min"), cat = code.HasValue() ? FromWmo(code.Num(allowEmpty: true)) : null,
+                pop = Number("precipitation_probability_max"), sunrise = ToEpoch(Column(d, "sunrise", i).Text()),
+                sunset = ToEpoch(Column(d, "sunset", i).Text()), uv = Number("uv_index_max")
+            });
+        }).Where(day => day.HasValue()).ToArray();
+        if (hourly.Count == 0 && daily.Length == 0)
+            return model.Coverage != null ? Unavailable(id, model.Label, model.Upstream, OutsideCoverage)
+                : Failed(id, model.Label, "该模型此地点无数据", model.Upstream);
+        return ToJson(new
+        {
+            source = id, label = model.Label, upstream = model.Upstream, current = CurrentFromHourly(hourly, now),
+            hourly, daily, tzOffset, elevation = json.Get("elevation").Num(allowEmpty: true)
+        });
+    }
+
+    private async Task<JsonElement> GetAsync(string url, CancellationToken token)
+    {
+        var response = await http.GetAsync(url, token).ConfigureAwait(false);
+        if (!response.Ok) throw new InvalidOperationException(response.Body.NonEmpty("reason") ?? $"HTTP {(int)response.Status}");
+        return response.Body;
+    }
+
+    public async Task<IReadOnlyList<JsonElement>> FetchModelsAsync(IReadOnlyList<string> keys, Coordinates loc, long now,
+        CancellationToken token)
+    {
+        if (keys.Count == 0) return [];
+        var query = Query(("latitude", Fixed(loc.Lat, 4)), ("longitude", Fixed(loc.Lon, 4)),
+            ("hourly", HourlyVariables), ("daily", DailyVariables), ("timezone", "auto"), ("forecast_days", "7"),
+            ("wind_speed_unit", "kmh"), ("models", string.Join(",", keys.Select(k => Model(k).Model))));
+        var body = await GetAsync("https://api.open-meteo.com/v1/forecast?" + query, token).ConfigureAwait(false);
+        return keys.Select(k => ParseModel(body, k, now)).ToArray();
+    }
+
+    public async Task<JsonElement> FetchAirAsync(Coordinates loc, CancellationToken token)
+    {
+        var body = await GetAsync("https://air-quality-api.open-meteo.com/v1/air-quality?" +
+            Query(("latitude", Fixed(loc.Lat, 3)), ("longitude", Fixed(loc.Lon, 3)), ("current", "us_aqi,pm2_5,pm10")),
+            token).ConfigureAwait(false);
+        var c = body.Get("current");
+        return c.Num("us_aqi") is { } aqi
+            ? ToJson(new { aqi = Round(aqi), standard = "US", pm25 = c.Num("pm2_5"), pm10 = c.Num("pm10"), source = "Open-Meteo (CAMS)" })
+            : Null;
+    }
+
+    public async Task<IReadOnlyList<SearchPlace>> SearchAsync(string name, CancellationToken token)
+    {
+        var body = await GetAsync("https://geocoding-api.open-meteo.com/v1/search?" +
+            Query(("name", name), ("count", "10"), ("language", "zh"), ("format", "json")), token).ConfigureAwait(false);
+        return body.Get("results").Rows().Where(r => r.Num("latitude") != null && r.Num("longitude") != null)
+            .Select(r => new SearchPlace(r.Text("name") ?? "", r.Num("latitude")!.Value, r.Num("longitude")!.Value,
+                string.Join(" · ", new[] { r.NonEmpty("admin2"), r.NonEmpty("admin1"), r.NonEmpty("country") }.OfType<string>()),
+                r.Text("country_code") == "CN" ? "CN" : "OTHER")).ToArray();
+    }
+}

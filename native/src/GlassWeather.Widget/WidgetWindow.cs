@@ -1,0 +1,794 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using GlassWeather.Core;
+using GlassWeather.Core.Storage;
+using static GlassWeather.Widget.Native;
+
+namespace GlassWeather.Widget;
+
+internal sealed class WidgetWindow : IDisposable
+{
+    private const nint PassTimer = 1, LayerTimer = 2;
+    private const uint DispatchMessageId = WM_APP + 4, TrayMessage = WM_APP + 5;
+    private const uint WmHotkey = 0x0312, WmPowerBroadcast = 0x0218, WmSessionChange = 0x02B1;
+    private const int WindowLock = 7, WindowUnlock = 8;
+    private const string WidgetClass = "GlassWeatherWidget", MenuClass = "GlassWeatherMenu";
+    private const uint MenuChecked = 0x8, MenuDisabled = 0x1, MenuSeparator = 0x800, MenuPopup = 0x10;
+
+    [DllImport("user32")] private static extern nint CreatePopupMenu();
+    [DllImport("user32", CharSet = CharSet.Unicode)] private static extern bool AppendMenu(nint menu, uint flags, nint id, string? text);
+    [DllImport("user32")] private static extern bool CheckMenuRadioItem(nint menu, uint first, uint last, uint check, uint flags);
+    [DllImport("user32")] private static extern int TrackPopupMenuEx(nint menu, uint flags, int x, int y, nint hwnd, nint parameters);
+    [DllImport("user32")] private static extern bool DestroyMenu(nint menu);
+    [DllImport("user32")] private static extern bool SetForegroundWindow(nint hwnd);
+    [DllImport("user32", CharSet = CharSet.Unicode)] private static extern uint RegisterWindowMessage(string name);
+    [DllImport("user32")] private static extern unsafe bool SystemParametersInfo(uint action, uint param, void* data, uint policy);
+    [DllImport("wtsapi32")] private static extern bool WTSRegisterSessionNotification(nint window, int scope);
+    [DllImport("wtsapi32")] private static extern bool WTSUnRegisterSessionNotification(nint window);
+
+    private readonly CardState state;
+    private readonly WidgetOptions options;
+    private readonly Action wake;
+    private readonly WndProc proc;
+    private readonly WndProc menuProc = DefWindowProc;
+    private readonly WinEventProc onForeground;
+    private readonly uint taskbarCreated = RegisterWindowMessage("TaskbarCreated");
+    private readonly nint hook;
+    private readonly nint menuOwner;
+    private readonly ShellTray? tray;
+    private readonly ConcurrentQueue<Action> actions = new();
+    private IReadOnlyList<WeatherLocationState> locations = [];
+    private CardView view = CardView.Empty;
+    private PanelGeometry panel = PanelGeometry.Empty;
+    private GlassStyle style = GlassStyle.Default;
+    private float scale = 1;
+    private Layer layer;
+    private bool locked, clickThrough, passThrough, lifted, settingZ, hidden = true, suspended;
+    private bool reserveExpanded;
+    private bool moving, dragged, blocked;
+    private POINT cursorStart;
+    private int windowStartX, windowStartY;
+    private float grabX, grabY;
+    private (CardAction Action, int City) pressed;
+    private long lastWheel;
+    private long? fixtureTime;
+    private int displayRevision, captureAllowed, shrinkQueued;
+    private bool destroyed;
+
+    public nint Hwnd { get; }
+    public float Scale => Volatile.Read(ref scale);
+    public int DisplayRevision => Volatile.Read(ref displayRevision);
+    public bool CaptureAllowed => Volatile.Read(ref captureAllowed) == 1;
+    public bool IsVisible => !Volatile.Read(ref hidden);
+    public RECT Rect { get { GetWindowRect(Hwnd, out var r); return r; } }
+    public CardView View => Volatile.Read(ref view);
+    public GlassStyle Style => Volatile.Read(ref style);
+    public event Action<JsonElement>? Persist;
+    public event Action<NativePosition>? PositionChanged;
+    public event Action<string>? ViewLocation;
+    public event Action? Refresh, OpenSettings, Resume, AgeChanged;
+
+    public WidgetWindow(WidgetOptions options, CardState state, Action wake, JsonElement configuration)
+    {
+        this.options = options;
+        this.state = state;
+        reserveExpanded = state.Expanded || options.Shots != null;
+        this.wake = wake;
+        ReadSettings(configuration);
+        layer = options.Layer ?? layer;
+        locked = options.Locked ?? locked;
+        clickThrough = options.ClickThrough ?? clickThrough;
+        proc = ProcessMessage;
+        onForeground = OnForeground;
+
+        var inst = GetModuleHandle(0);
+        Register(WidgetClass, proc, inst);
+        Register(MenuClass, menuProc, inst);
+        Hwnd = CreateWindowEx(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_NOREDIRECTIONBITMAP | WS_EX_LAYERED,
+            WidgetClass, "Glass Weather", WS_POPUP, 0, 0, (int)CardState.WinW, (int)WindowHeight, 0, 0, inst, 0);
+        if (Hwnd == 0) throw new InvalidOperationException($"CreateWindowEx failed ({Marshal.GetLastWin32Error()}).");
+        SetLayeredWindowAttributes(Hwnd, 0, 255, LWA_ALPHA);
+        SetWindowDisplayAffinity(Hwnd, WDA_EXCLUDEFROMCAPTURE);
+        menuOwner = CreateWindowEx(WS_EX_TOOLWINDOW, MenuClass, null, WS_POPUP, 0, 0, 0, 0, 0, 0, inst, 0);
+        scale = Math.Max(96, GetDpiForWindow(Hwnd)) / 96f;
+
+        if (options.Shots == null)
+        {
+            hook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, 0, onForeground, 0, 0,
+                WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+            WTSRegisterSessionNotification(Hwnd, 0);
+            if (!options.Isolated)
+            {
+                tray = new ShellTray(Hwnd, TrayMessage);
+                RegisterHotKey(Hwnd, 1, 0x0001 | 0x0002 | 0x4000, 0x57);
+            }
+        }
+    }
+
+    private static void Register(string name, WndProc handler, nint inst)
+    {
+        var wc = new WNDCLASSEX
+        {
+            cbSize = (uint)Marshal.SizeOf<WNDCLASSEX>(), lpfnWndProc = Marshal.GetFunctionPointerForDelegate(handler),
+            hInstance = inst, hCursor = LoadCursor(0, 32512), lpszClassName = name
+        };
+        if (RegisterClassEx(ref wc) == 0) throw new InvalidOperationException($"RegisterClassEx failed ({Marshal.GetLastWin32Error()}).");
+    }
+
+    public void Initialize(NativePosition? pos)
+    {
+        if (options.Shots != null)
+        {
+            scale = 1;
+            SetWindowPos(Hwnd, 0, 0, 0, (int)CardState.WinW, (int)CardState.WinH, SWP_NOZORDER | SWP_NOACTIVATE);
+            return;
+        }
+        if (options.Position is { } explicitPosition)
+            Place(explicitPosition.X, explicitPosition.Y);
+        else if (!options.ResetPosition && pos is { } saved)
+            Place((int)saved.X, (int)saved.Y);
+        else PlaceDefault();
+        EnsureOnScreen(state.TargetH);
+        SetVisible(options.Show != false);
+    }
+
+    public void Dispatch(Action action)
+    {
+        if (Volatile.Read(ref destroyed)) return;
+        actions.Enqueue(action);
+        PostMessage(Hwnd, DispatchMessageId, 0, 0);
+    }
+
+    public void UpdatePanel(PanelGeometry geometry) => Volatile.Write(ref panel, geometry);
+    public void Close() => PostMessage(Hwnd, WM_CLOSE, 0, 0);
+
+    public void CompactSettled()
+    {
+        if (!Volatile.Read(ref reserveExpanded) || state.Expanded || state.CardH != CardState.CARD_H_COMPACT ||
+            Interlocked.Exchange(ref shrinkQueued, 1) != 0) return;
+        Dispatch(() =>
+        {
+            Interlocked.Exchange(ref shrinkQueued, 0);
+            if (state.Expanded || moving || !reserveExpanded) return;
+            Volatile.Write(ref reserveExpanded, false);
+            var rect = Rect;
+            Place(rect.Left, rect.Top);
+        });
+    }
+
+    private void Publish(CardView v)
+    {
+        Volatile.Write(ref view, v);
+        wake();
+    }
+
+    public void SetLocations(IReadOnlyList<WeatherLocationState> newLocations, int? initialIndex = null, long? demoTime = null)
+    {
+        if (demoTime != null) fixtureTime = demoTime;
+        var lastId = view.Page.Location?.Location.Id;
+        locations = newLocations;
+        var index = initialIndex ?? view.Page.Selected;
+        if (initialIndex == null && lastId != null)
+        {
+            for (var i = 0; i < locations.Count; i++) if (locations[i].Location.Id == lastId) { index = i; break; }
+        }
+        index = Math.Clamp(index, 0, Math.Max(0, locations.Count - 1));
+        var page = NewPage(index);
+        var same = page.Location?.Location.Id == lastId;
+        Publish(view with
+        {
+            Page = page, Previous = same ? view.Previous : null,
+            Vertical = same ? view.Vertical : 0, Horizontal = same && page.Location == view.Page.Location ? view.Horizontal : 0
+        });
+    }
+
+    private CardPage NewPage(int index) => new(locations.Count > index ? locations[index] : null, index,
+        locations.Count, fixtureTime ?? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+
+    public void RefreshAge()
+    {
+        if (!state.Expanded || !view.Page.Current.HasValue() || hidden) return;
+        Publish(view with { Page = NewPage(view.Page.Selected) });
+        AgeChanged?.Invoke();
+    }
+
+    private void SelectCity(int index, int direction = 0)
+    {
+        if (locations.Count < 2) return;
+        index = (index % locations.Count + locations.Count) % locations.Count;
+        if (index == view.Page.Selected) return;
+        if (direction == 0) direction = index > view.Page.Selected ? 1 : -1;
+        var current = NewPage(index);
+        Publish(view with
+        {
+            Page = current, Previous = view.Page, SwitchedAt = Stopwatch.GetTimestamp(),
+            Direction = direction, Vertical = 0, Horizontal = 0
+        });
+        Persist?.Invoke(WeatherJson.ToJson(new { cityIndex = index }));
+        if (current.Location is { } loc) ViewLocation?.Invoke(loc.Location.Id);
+    }
+
+    private void ReadSettings(JsonElement config)
+    {
+        layer = WidgetOptions.ReadLayer(config.Text("layer"));
+        locked = config.Flag("positionLocked");
+        clickThrough = config.Flag("clickThrough");
+        Volatile.Write(ref style, GlassStyle.FromConfig(config.Get("glass")));
+    }
+
+    public void ApplyConfig(JsonElement config)
+    {
+        var oldLayer = layer;
+        ReadSettings(config);
+        if (layer != oldLayer && IsVisible) ApplyLayer();
+        UpdatePassThrough();
+        wake();
+    }
+
+    public void ApplyCommands(WidgetOptions command, bool requestShow)
+    {
+        if (command.Layer is { } desired) SetLayer(desired);
+        if (command.Locked is { } lockPosition) SetLocked(lockPosition);
+        if (command.ClickThrough is { } pass) SetClickThrough(pass);
+        if (command.Expanded is { } expanded) Expand(expanded);
+        if (command.ResetPosition) ResetPosition();
+        if (command.Position is { } p) { Place(p.X, p.Y); EnsureOnScreen(state.TargetH); }
+        if (command.Show != null || requestShow) SetVisible(command.Show ?? true);
+    }
+
+    private void SetLayer(Layer value)
+    {
+        layer = value;
+        if (IsVisible) ApplyLayer();
+        UpdatePassThrough();
+        Persist?.Invoke(WeatherJson.ToJson(new { layer = value.ToString().ToLowerInvariant() }));
+    }
+
+    private void SetLocked(bool value)
+    {
+        locked = value;
+        Persist?.Invoke(WeatherJson.ToJson(new { positionLocked = value }));
+    }
+
+    private void SetClickThrough(bool value)
+    {
+        clickThrough = value;
+        UpdatePassThrough();
+        Persist?.Invoke(WeatherJson.ToJson(new { clickThrough = value }));
+    }
+
+    public void SetVisible(bool visible)
+    {
+        if (options.Shots != null || visible == IsVisible) return;
+        Volatile.Write(ref hidden, !visible);
+        ShowWindow(Hwnd, visible ? 4 : 0);
+        if (visible)
+        {
+            ApplyLayer();
+            SetTimer(Hwnd, LayerTimer, 1000, 0);
+        }
+        else
+        {
+            KillTimer(Hwnd, LayerTimer);
+            SetPassThrough(false);
+            ClearHover();
+        }
+        UpdatePassThrough();
+        UpdateCaptureAllowed();
+        AgeChanged?.Invoke();
+        wake();
+    }
+
+    private void Z(nint after)
+    {
+        settingZ = true;
+        try { SetWindowPos(Hwnd, after, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER); }
+        finally { settingZ = false; }
+    }
+
+    private void ApplyLayer()
+    {
+        lifted = false;
+        switch (layer)
+        {
+            case Layer.Top: Z(HWND_TOPMOST); break;
+            case Layer.Normal: Z(HWND_NOTOPMOST); Z(HWND_TOP); break;
+            default: Z(HWND_NOTOPMOST); Z(1); CheckDesktop(); break;
+        }
+    }
+
+    private void CheckDesktop()
+    {
+        if (layer != Layer.Desktop || moving || hidden) return;
+        var desktop = FindWindow("Progman", null);
+        bool shown = false;
+        for (var hwnd = GetWindow(Hwnd, 0); hwnd != 0; hwnd = GetWindow(hwnd, 2))
+        {
+            if (hwnd == desktop) { shown = true; break; }
+            if (!OnScreen(hwnd) || (GetWindowLong(hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0) continue;
+            break;
+        }
+        if (shown == lifted) return;
+        lifted = shown;
+        if (shown) Z(HWND_TOPMOST);
+        else { Z(HWND_NOTOPMOST); Z(1); }
+    }
+
+    private unsafe bool OnScreen(nint hwnd)
+    {
+        if (hwnd == Hwnd || hwnd == menuOwner || !IsWindowVisible(hwnd) || IsIconic(hwnd)) return false;
+        int cloaked = 0;
+        return DwmGetWindowAttribute(hwnd, 14, &cloaked, sizeof(int)) != 0 || cloaked == 0;
+    }
+
+    private void OnForeground(nint hook, uint ev, nint hwnd, int obj, int child, uint thread, uint time)
+    {
+        CheckDesktop();
+        UpdateCaptureAllowed();
+    }
+
+    private void UpdateCaptureAllowed()
+    {
+        var can = IsVisible && !suspended && options.Shots == null && !IsCovered();
+        if (Interlocked.Exchange(ref captureAllowed, can ? 1 : 0) != (can ? 1 : 0)) wake();
+    }
+
+    private bool IsCovered()
+    {
+        var r = Rect;
+        var pad = (int)(CardState.PAD * Scale);
+        var x = r.Left + pad;
+        var y = r.Top + pad;
+        var right = x + (int)(CardState.CARD_W * Scale);
+        var bottom = y + (int)(state.TargetH * Scale);
+        for (var h = GetWindow(Hwnd, GW_HWNDPREV); h != 0; h = GetWindow(h, GW_HWNDPREV))
+        {
+            if (!OnScreen(h) || (GetWindowLong(h, GWL_EXSTYLE) & (WS_EX_LAYERED | WS_EX_TRANSPARENT)) != 0 ||
+                ClassName(h) is "Progman" or "WorkerW") continue;
+            if (GetWindowRect(h, out var cover) && cover.Left <= x && cover.Top <= y && cover.Right >= right && cover.Bottom >= bottom)
+                return true;
+        }
+        return false;
+    }
+
+    private (float X, float Y) Local(POINT p)
+    {
+        var r = Rect;
+        return ((p.X - r.Left) / Scale - CardState.PAD, (p.Y - r.Top) / Scale - CardState.PAD);
+    }
+
+    private bool InCard(float x, float y)
+    {
+        var h = state.CardH;
+        const float w = CardState.CARD_W, r = CardState.RADIUS;
+        if (x < 0 || y < 0 || x >= w || y >= h) return false;
+        var dx = x - Math.Clamp(x, r, w - r);
+        var dy = y - Math.Clamp(y, r, h - r);
+        return dx * dx + dy * dy <= r * r;
+    }
+
+    private (CardAction Action, int City) Hit(float x, float y)
+    {
+        var count = view.Page.Count;
+        var dotLeft = CardContent.DotsLeft(count);
+        if (count > 1 && new CardBounds(dotLeft + 2, 12, count * 14, 26).Contains(x, y))
+            return (CardAction.City, (int)((x - dotLeft - 2) / 14));
+        if (view.Page.Location == null && InCard(x, y)) return (CardAction.Settings, -1);
+        var layout = Volatile.Read(ref panel);
+        if (state.Expanded && layout.Page == view.Page && layout.Height != 0 && y >= CardState.CARD_H_COMPACT && y < state.CardH)
+        {
+            var footer = layout.FooterY + CardState.CARD_H_COMPACT - Math.Clamp(view.Vertical, 0, layout.MaxVertical);
+            if (new CardBounds(PanelGeometry.RefreshX, footer, 28, 28).Contains(x, y)) return (CardAction.Refresh, -1);
+            if (new CardBounds(PanelGeometry.SettingsX, footer, 28, 28).Contains(x, y)) return (CardAction.Settings, -1);
+        }
+        return (CardAction.None, -1);
+    }
+
+    private void HoverAt(float x, float y)
+    {
+        var on = InCard(x, y);
+        var count = view.Page.Count;
+        var dots = on && count > 1 && new CardBounds(CardContent.DotsLeft(count) - 2, 10, count * 14 + 8, 30).Contains(x, y);
+        var hit = on ? Hit(x, y) : (CardAction.None, -1);
+        var dot = hit.Item1 == CardAction.City ? hit.Item2 : -1;
+        if (view.Hover != on || view.DotsHover != dots || view.DotHover != dot || view.ButtonHover != hit.Item1)
+            Publish(view with { Hover = on, DotsHover = dots, DotHover = dot, ButtonHover = hit.Item1 });
+        state.SetPointerOpacity(on && layer == Layer.Top && clickThrough && Style.FadeLocked ? .22f : 1);
+    }
+
+    private void ClearHover()
+    {
+        HoverAt(-1, -1);
+        wake();
+    }
+
+    private void UpdatePassThrough()
+    {
+        if (hidden) { SetPassThrough(false); return; }
+        GetCursorPos(out var p);
+        var (x, y) = Local(p);
+        bool inWindow = InWindow(p);
+        SetPassThrough(layer == Layer.Top && clickThrough || inWindow && !InCard(x, y));
+        if (!moving) HoverAt(x, y);
+        wake();
+    }
+
+    private bool InWindow(POINT p)
+    {
+        var r = Rect;
+        return p.X >= r.Left && p.X < r.Right && p.Y >= r.Top && p.Y < r.Bottom;
+    }
+
+    private void SetPassThrough(bool enabled)
+    {
+        if (enabled == passThrough) return;
+        passThrough = enabled;
+        int ex = GetWindowLong(Hwnd, GWL_EXSTYLE);
+        SetWindowLong(Hwnd, GWL_EXSTYLE, enabled ? ex | WS_EX_TRANSPARENT : ex & ~WS_EX_TRANSPARENT);
+        if (enabled) SetTimer(Hwnd, PassTimer, 10, 0);
+        else KillTimer(Hwnd, PassTimer);
+    }
+
+    private void Track(bool nonClient)
+    {
+        var t = new TRACKMOUSEEVENT { cbSize = (uint)Marshal.SizeOf<TRACKMOUSEEVENT>(),
+            dwFlags = TME_LEAVE | (nonClient ? TME_NONCLIENT : 0), hwndTrack = Hwnd };
+        TrackMouseEvent(ref t);
+    }
+
+    private void Wheel(nint wp, nint lp)
+    {
+        var delta = -HiWord(wp);
+        if (delta == 0) return;
+        var (x, y) = Local(new POINT { X = LoWord(lp), Y = HiWord(lp) });
+        if (y >= CardState.CARD_H_COMPACT && state.Expanded && InCard(x, y))
+        {
+            var layout = Volatile.Read(ref panel);
+            if (layout.Page != view.Page) return;
+            var localY = y - CardState.CARD_H_COMPACT + Math.Clamp(view.Vertical, 0, layout.MaxVertical);
+            if (layout.Hours.Contains(x, localY))
+                Publish(view with { Horizontal = Math.Clamp(view.Horizontal + delta, 0, layout.MaxHorizontal) });
+            else Publish(view with { Vertical = Math.Clamp(view.Vertical + delta, 0, layout.MaxVertical) });
+            HoverAt(x, y);
+            return;
+        }
+        var now = Environment.TickCount64;
+        if (now - lastWheel < 350) return;
+        lastWheel = now;
+        var dir = Math.Sign(delta);
+        SelectCity(view.Page.Selected + dir, dir);
+    }
+
+    private void Activate((CardAction Action, int City) hit)
+    {
+        switch (hit.Action)
+        {
+            case CardAction.City: SelectCity(hit.City); break;
+            case CardAction.Refresh: Refresh?.Invoke(); break;
+            case CardAction.Settings: OpenSettings?.Invoke(); break;
+        }
+    }
+
+    private unsafe nint ProcessMessage(nint hwnd, uint msg, nint wp, nint lp)
+    {
+        if (hwnd != Hwnd) return DefWindowProc(hwnd, msg, wp, lp);
+        if (msg == taskbarCreated && msg != 0)
+        {
+            tray?.Add();
+            if (IsVisible) ApplyLayer();
+            return 0;
+        }
+        switch (msg)
+        {
+            case DispatchMessageId:
+                while (actions.TryDequeue(out var action)) action();
+                return 0;
+            case TrayMessage:
+                if ((uint)lp == WM_LBUTTONUP) SetVisible(!IsVisible);
+                else if ((uint)lp == WM_RBUTTONUP) ShowMenu(true);
+                return 0;
+            case WmHotkey: SetVisible(!IsVisible); return 0;
+            case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
+            case WM_NCHITTEST:
+            {
+                if (moving) return HTCAPTION;
+                if (layer == Layer.Top && clickThrough) return HTTRANSPARENT;
+                var (nx, ny) = Local(new POINT { X = LoWord(lp), Y = HiWord(lp) });
+                if (InCard(nx, ny)) return Hit(nx, ny).Action == CardAction.None ? HTCAPTION : HTCLIENT;
+                SetPassThrough(true);
+                return HTTRANSPARENT;
+            }
+            case WM_SETCURSOR when LoWord(lp) == HTCLIENT:
+                SetCursor(LoadCursor(0, 32649));
+                return 1;
+            case WM_TIMER when wp == PassTimer:
+                GetCursorPos(out var p);
+                var (hx, hy) = Local(p);
+                if (layer == Layer.Top && clickThrough) HoverAt(hx, hy);
+                else if (!InWindow(p) || InCard(hx, hy)) { SetPassThrough(false); HoverAt(hx, hy); }
+                return 0;
+            case WM_TIMER when wp == LayerTimer: CheckDesktop(); UpdateCaptureAllowed(); return 0;
+            case WM_NCMOUSEMOVE:
+            case WM_MOUSEMOVE:
+                if (moving) return 0;
+                GetCursorPos(out var cursor);
+                var (x, y) = Local(cursor);
+                HoverAt(x, y);
+                Track(msg == WM_NCMOUSEMOVE);
+                return 0;
+            case WM_NCMOUSELEAVE:
+            case WM_MOUSELEAVE:
+                if (!moving) UpdatePassThrough();
+                return 0;
+            case WM_LBUTTONDOWN:
+                GetCursorPos(out var down);
+                var (dx, dy) = Local(down);
+                pressed = Hit(dx, dy);
+                if (pressed.Action != CardAction.None) SetCapture(Hwnd);
+                return 0;
+            case WM_LBUTTONUP:
+                GetCursorPos(out var up);
+                var (ux, uy) = Local(up);
+                var hit = Hit(ux, uy);
+                var isClick = hit == pressed;
+                pressed = default;
+                ReleaseCapture();
+                if (isClick) Activate(hit);
+                return 0;
+            case 0x0215: pressed = default; return 0;  // WM_CAPTURECHANGED
+            case WM_NCLBUTTONDOWN when wp == HTCAPTION: return MoveLoop(hwnd, WM_SYSCOMMAND, SC_MOVE | HTCAPTION, lp);
+            case WM_SYSCOMMAND when ((int)wp & 0xFFF0) == SC_MOVE:
+                return moving ? DefWindowProc(hwnd, msg, wp, lp) : MoveLoop(hwnd, msg, wp, lp);
+            case WM_WINDOWPOSCHANGING:
+            {
+                var pos = (WINDOWPOS*)lp;
+                if (layer == Layer.Desktop && !settingZ) pos->flags |= SWP_NOZORDER;
+                if (moving && (pos->flags & SWP_NOMOVE) == 0) ConstrainMove(pos);
+                return 0;
+            }
+            case WM_WINDOWPOSCHANGED:
+            {
+                var pos = (WINDOWPOS*)lp;
+                if (dragged) state.DragMove(pos->x, pos->y, Scale);
+                if (!moving) UpdateCaptureAllowed();
+                wake();
+                return DefWindowProc(hwnd, msg, wp, lp);
+            }
+            case WM_DPICHANGED:
+            {
+                Volatile.Write(ref scale, Math.Max(1, (int)(ushort)HiWord(wp)) / 96f);
+                var r = *(RECT*)lp;
+                if (moving)
+                {
+                    GetCursorPos(out var at);
+                    var x0 = (int)MathF.Round(at.X - grabX * Scale);
+                    var y0 = (int)MathF.Round(at.Y - grabY * Scale);
+                    SetWindowPos(Hwnd, 0, x0, y0, r.Width, r.Height, SWP_NOZORDER | SWP_NOACTIVATE);
+                }
+                else SetWindowPos(Hwnd, 0, r.Left, r.Top, r.Width, r.Height, SWP_NOZORDER | SWP_NOACTIVATE);
+                wake();
+                return 0;
+            }
+            case WM_MOUSEWHEEL: Wheel(wp, lp); return 0;
+            case WM_NCRBUTTONDOWN:
+            case WM_CONTEXTMENU: return 0;
+            case WM_NCRBUTTONUP:
+            case WM_RBUTTONUP: ShowMenu(false); return 0;
+            case WM_DISPLAYCHANGE:
+                Interlocked.Increment(ref displayRevision);
+                EnsureOnScreen(state.TargetH);
+                UpdateCaptureAllowed();
+                wake();
+                return 0;
+            case WM_SETTINGCHANGE:
+                if (!moving) EnsureOnScreen(state.TargetH);
+                UpdateCaptureAllowed();
+                return 0;
+            case WmPowerBroadcast:
+                if (wp == 4) Sleep(true);
+                else if (wp is 7 or 18) Sleep(false);
+                return 1;
+            case WmSessionChange:
+                if (wp == WindowLock) Sleep(true);
+                else if (wp == WindowUnlock) Sleep(false);
+                return 0;
+            case WM_DESTROY:
+                Volatile.Write(ref destroyed, true);
+                PostQuitMessage(0);
+                return 0;
+        }
+        return DefWindowProc(hwnd, msg, wp, lp);
+    }
+
+    private void Sleep(bool value)
+    {
+        if (suspended == value) return;
+        suspended = value;
+        if (!value) { Interlocked.Increment(ref displayRevision); Resume?.Invoke(); }
+        UpdateCaptureAllowed();
+        wake();
+    }
+
+    private unsafe nint MoveLoop(nint hwnd, uint msg, nint wp, nint lp)
+    {
+        GetCursorPos(out cursorStart);
+        var r = Rect;
+        windowStartX = r.Left;
+        windowStartY = r.Top;
+        grabX = (cursorStart.X - r.Left) / Scale;
+        grabY = (cursorStart.Y - r.Top) / Scale;
+        moving = true;
+        dragged = blocked = false;
+        SetPassThrough(false);
+
+        int movingContents = 0;
+        var known = SystemParametersInfo(0x26, 0, &movingContents, 0);
+        var temporary = known && movingContents == 0 && SystemParametersInfo(0x25, 1, null, 0);
+        try { DefWindowProc(hwnd, msg, wp, lp); }
+        finally
+        {
+            if (temporary) SystemParametersInfo(0x25, 0, null, 0);
+            moving = false;
+        }
+        if (dragged)
+        {
+            dragged = false;
+            state.DragEnd();
+            Snap();
+            SavePosition();
+        }
+        else if (!blocked && GetAsyncKeyState(0x1B) >= 0)
+        {
+            GetCursorPos(out var end);
+            var (x, y) = Local(end);
+            if (InCard(x, y) && (y < CardState.CARD_H_COMPACT || !state.Expanded)) Expand(!state.Expanded);
+        }
+        UpdatePassThrough();
+        UpdateCaptureAllowed();
+        wake();
+        return 0;
+    }
+
+    private unsafe void ConstrainMove(WINDOWPOS* p)
+    {
+        GetCursorPos(out var cursor);
+        if (!dragged)
+        {
+            var dx = (float)cursor.X - cursorStart.X;
+            var dy = (float)cursor.Y - cursorStart.Y;
+            var far = dx * dx + dy * dy >= 16 * Scale * Scale;
+            if (far && locked && !blocked)
+            {
+                blocked = true;
+                state.Shake();
+                Publish(view with { ToastAt = Stopwatch.GetTimestamp() });
+            }
+            else if (far && !locked)
+            {
+                dragged = true;
+                state.DragBegin(windowStartX, windowStartY, Scale);
+            }
+            if (!dragged) { p->x = windowStartX; p->y = windowStartY; return; }
+        }
+        p->x = (int)MathF.Round(cursor.X - grabX * Scale);
+        p->y = (int)MathF.Round(cursor.Y - grabY * Scale);
+    }
+
+    private void Expand(bool expanded)
+    {
+        if (state.Expanded == expanded) return;
+        state.SetExpanded(expanded);
+        if (expanded)
+        {
+            Volatile.Write(ref reserveExpanded, true);
+            var rect = Rect;
+            Place(rect.Left, rect.Top);
+            EnsureOnScreen(state.TargetH);
+        }
+        UpdateCaptureAllowed();
+        Persist?.Invoke(WeatherJson.ToJson(new { expanded }));
+        AgeChanged?.Invoke();
+        wake();
+    }
+
+    private float WindowHeight => reserveExpanded ? CardState.WinH : CardState.CompactWinH;
+    private void Place(int x, int y) => SetWindowPos(Hwnd, 0, x, y,
+        (int)MathF.Round(CardState.WinW * Scale), (int)MathF.Round(WindowHeight * Scale), SWP_NOZORDER | SWP_NOACTIVATE);
+
+    private void PlaceDefault()
+    {
+        var a = WorkAreaAt(new POINT());
+        var s = Scale;
+        Place((int)(a.Right - (24 + CardState.CARD_W + CardState.PAD) * s), (int)(a.Top + (24 - CardState.PAD) * s));
+    }
+
+    private void ResetPosition()
+    {
+        PlaceDefault();
+        SavePosition();
+    }
+
+    private void SavePosition()
+    {
+        var r = Rect;
+        PositionChanged?.Invoke(new(r.Left, r.Top, (int)MathF.Round(Scale * 96)));
+    }
+
+    private void Snap()
+    {
+        var r = Rect;
+        var a = WorkAreaAt(new POINT { X = r.Left + r.Width / 2, Y = r.Top + (int)(state.TargetH * Scale / 2) });
+        var s = Scale;
+        var left = r.Left + CardState.PAD * s;
+        var top = r.Top + CardState.PAD * s;
+        var right = left + CardState.CARD_W * s;
+        int x = r.Left, y = r.Top;
+        if (MathF.Abs(left - a.Left - 10 * s) <= 18 * s) x = (int)(a.Left + (10 - CardState.PAD) * s);
+        if (MathF.Abs(right - a.Right + 10 * s) <= 18 * s) x = (int)(a.Right - (10 + CardState.CARD_W + CardState.PAD) * s);
+        if (MathF.Abs(top - a.Top - 10 * s) <= 18 * s) y = (int)(a.Top + (10 - CardState.PAD) * s);
+        if (x != r.Left || y != r.Top) Place(x, y);
+    }
+
+    private void EnsureOnScreen(float cardH)
+    {
+        var r = Rect;
+        var s = Scale;
+        var a = WorkAreaAt(new POINT { X = r.Left + r.Width / 2, Y = r.Top + (int)((CardState.PAD + cardH / 2) * s) });
+        var minX = a.Left + (8 - CardState.PAD) * s;
+        var minY = a.Top + (8 - CardState.PAD) * s;
+        var x = (int)Math.Clamp(r.Left, minX, Math.Max(minX, a.Right - (8 + CardState.PAD + CardState.CARD_W) * s));
+        var y = (int)Math.Clamp(r.Top, minY, Math.Max(minY, a.Bottom - (8 + CardState.PAD + cardH) * s));
+        if (x != r.Left || y != r.Top) Place(x, y);
+    }
+
+    private void ShowMenu(bool fromTray)
+    {
+        var menu = CreatePopupMenu();
+        var levels = CreatePopupMenu();
+        AppendMenu(menu, 0, 1, "立即刷新");
+        AppendMenu(menu, locked ? MenuChecked : 0, 2, "锁定位置");
+        AppendMenu(levels, 0, 10, "在桌面上");
+        AppendMenu(levels, 0, 11, "普通窗口");
+        AppendMenu(levels, 0, 12, "始终置顶");
+        CheckMenuRadioItem(levels, 10, 12, (uint)(10 + (int)layer), 0);
+        AppendMenu(menu, MenuPopup, levels, "显示层级");
+        AppendMenu(menu, (clickThrough ? MenuChecked : 0) | (layer == Layer.Top ? 0 : MenuDisabled), 3, "鼠标穿透（仅\"始终置顶\"时）");
+        AppendMenu(menu, MenuSeparator, 0, null);
+        AppendMenu(menu, 0, 4, "重置位置");
+        AppendMenu(menu, 0, 5, "设置…");
+        AppendMenu(menu, 0, 6, !IsVisible ? "显示小组件" : "隐藏小组件");
+        if (fromTray)
+        {
+            AppendMenu(menu, MenuSeparator, 0, null);
+            AppendMenu(menu, 0, 7, "退出");
+        }
+        GetCursorPos(out var cursor);
+        SetForegroundWindow(menuOwner);
+        int cmd;
+        try { cmd = TrackPopupMenuEx(menu, 0x100 | 0x2, cursor.X, cursor.Y, menuOwner, 0); }
+        finally { PostMessage(menuOwner, 0, 0, 0); DestroyMenu(menu); }
+        switch (cmd)
+        {
+            case 1: Refresh?.Invoke(); break;
+            case 2: SetLocked(!locked); break;
+            case 3: SetClickThrough(!clickThrough); break;
+            case 4: ResetPosition(); break;
+            case 5: OpenSettings?.Invoke(); break;
+            case 6: SetVisible(!IsVisible); break;
+            case 7: Close(); break;
+            case >= 10 and <= 12: SetLayer((Layer)(cmd - 10)); break;
+        }
+    }
+
+    public void Dispose()
+    {
+        tray?.Dispose();
+        if (hook != 0) UnhookWinEvent(hook);
+        if (!options.Isolated) UnregisterHotKey(Hwnd, 1);
+        WTSUnRegisterSessionNotification(Hwnd);
+        if (menuOwner != 0) DestroyWindow(menuOwner);
+        if (!destroyed) DestroyWindow(Hwnd);
+    }
+}

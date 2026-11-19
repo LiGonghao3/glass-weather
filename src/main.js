@@ -27,6 +27,22 @@ const profileArg = args.find(a => a.startsWith('--profile='));
 // isolated runs (tests with their own data folder, debug snapshots) must not touch anything global:
 // shortcuts, autostart, the Ctrl+Alt+W hotkey, the first-run balloon
 const ISOLATED = !!profileArg || DEBUG_SNAPSHOT;
+
+// Stale development or pinned launchers should follow the installed native app after cutover.
+// Explicit isolated runs still serve as the Electron reference for visual and integration tests.
+if (!ISOLATED && process.platform === 'win32' && process.env.LOCALAPPDATA) {
+  const native = path.join(process.env.LOCALAPPDATA, 'Programs', 'GlassWeather.Native', 'GlassWeather.Widget.exe');
+  if (fs.existsSync(native) && fs.existsSync(path.join(path.dirname(native), 'native-default'))) {
+    const forwarded = args.filter(a => /^(?:--(?:show|hide|reset-position|snapshot)|--(?:layer|position-locked|click-through)=.+)$/.test(a));
+    const child = require('node:child_process').spawn(native, forwarded, {
+      cwd: path.dirname(native), detached: true, windowsHide: true, stdio: 'ignore',
+    });
+    child.once('spawn', () => { child.unref(); app.exit(0); });
+    child.once('error', error => { console.error('Could not start Glass Weather Native:', error.message); app.exit(1); });
+    return;
+  }
+}
+
 // Pin the data folder to %APPDATA%\glass-weather so a future installer/productName change can't "lose" user settings.
 app.setPath('userData', profileArg ? path.resolve(profileArg.slice(10)) : path.join(app.getPath('appData'), 'glass-weather'));
 

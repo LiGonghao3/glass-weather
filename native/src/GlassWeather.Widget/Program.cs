@@ -1,0 +1,196 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using GlassWeather.Core;
+using GlassWeather.Core.Storage;
+using static GlassWeather.Widget.Native;
+
+namespace GlassWeather.Widget;
+
+internal static class Program
+{
+    [DllImport("shell32", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern int SetCurrentProcessExplicitAppUserModelID(string id);
+
+    [STAThread]
+    private static int Main(string[] args)
+    {
+        var code = 0;
+        NativeLog? log = null;
+        try
+        {
+            var options = WidgetOptions.Parse(args);
+            log = new NativeLog(options.Profile);
+            using var instance = options.Shots == null ? new InstanceChannel(options) : null;
+            if (instance?.Primary == false)
+            {
+                instance.ForwardAsync(args).GetAwaiter().GetResult();
+                return 0;
+            }
+            if (!options.Isolated) SetCurrentProcessExplicitAppUserModelID("io.github.glassweather.widget");
+            Run(options, instance, log);
+            code = Environment.ExitCode;
+        }
+        catch (Exception ex)
+        {
+            if (log != null) SafeLog(log, "Widget could not start: " + ex);
+            else Console.Error.WriteLine(ex.Message);
+            code = 1;
+        }
+        return code;
+    }
+
+    private static void SafeLog(NativeLog log, string message)
+    {
+        try { log.AppendAsync(message).GetAwaiter().GetResult(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    private static void Run(WidgetOptions options, InstanceChannel? instance, NativeLog log)
+    {
+        Directory.CreateDirectory(options.Profile);
+        var preview = options.Preview ? new WidgetPreview() : null;
+        using var stop = new CancellationTokenSource();
+        using var config = ConfigStore.OpenAsync(options.Profile, token: stop.Token).GetAwaiter().GetResult();
+        using var weather = preview != null || options.Shots != null ? null :
+            new WeatherService(options.Profile, config.WeatherPreferences, config.QWeatherCredentials);
+        var settings = preview?.Config ?? config.Data;
+        var card = new CardState();
+        card.SetExpanded(options.Expanded ?? settings.Flag("expanded"), immediate: true);
+        GraphicsHost? graphics = null;
+        using var window = new WidgetWindow(options, card, () => graphics?.Wake(), settings);
+        using var host = new GraphicsHost(window, card, options, s => SafeLog(log, s));
+        graphics = host;
+        window.SetLocations(preview?.State() ?? weather?.State() ?? CachedLocations(config),
+            (int)(settings.Num("cityIndex") ?? 0), preview?.Time);
+        Task writes = Task.CompletedTask;
+        var previousConfig = config.Data;
+        using var age = new Timer(_ => window.Dispatch(window.RefreshAge), null, Timeout.Infinite, Timeout.Infinite);
+
+        void ScheduleAge()
+        {
+            if (!options.Preview && card.Expanded && window.IsVisible)
+                age.Change(TimeSpan.FromSeconds(60), Timeout.InfiniteTimeSpan);
+            else age.Change(Timeout.Infinite, Timeout.Infinite);
+        }
+
+        void Observe(Task task)
+        {
+            _ = task.ContinueWith(t => SafeLog(log, $"Background operation failed: {t.Exception!.GetBaseException().GetType().Name}"),
+                CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+        }
+
+        void Persist(JsonElement patch)
+        {
+            if (preview != null || options.Shots != null) return;
+            writes = writes.ContinueWith(_ => config.SetAsync(patch), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default).Unwrap();
+            Observe(writes);
+        }
+
+        window.Persist += Persist;
+        window.PositionChanged += pos => Persist(WeatherJson.ToJson(new { nativePosition = pos }));
+        window.OpenSettings += () => OpenSettings(options, log);
+        window.AgeChanged += ScheduleAge;
+        if (weather != null)
+        {
+            window.Refresh += () => Observe(Task.Run(() => weather.RefreshAllAsync(true, stop.Token)));
+            window.ViewLocation += id => Observe(Task.Run(() => weather.RefreshIfStaleAsync(id, token: stop.Token)));
+            window.Resume += () => Observe(Task.Run(async () =>
+            {
+                await Task.Delay(TimeSpan.FromSeconds(5), stop.Token).ConfigureAwait(false);
+                await weather.RefreshAllAsync(true, stop.Token).ConfigureAwait(false);
+            }));
+            weather.Updated += () => window.Dispatch(() => window.SetLocations(weather.State()));
+        }
+
+        config.Changed += () => window.Dispatch(() =>
+        {
+            if (preview != null || options.Shots != null) return;
+            var data = config.Data;
+            window.ApplyConfig(data);
+            if (weather != null)
+            {
+                var changedLocations = Different("locations", "homeId");
+                if (changedLocations) window.SetLocations(weather.State());
+                if (changedLocations || Different("refreshMinutes")) weather.ConfigurationChanged();
+                if (Different("qweather", "weights", "providers") || changedLocations)
+                    Observe(Task.Run(() => weather.RefreshAllAsync(true, stop.Token)));
+            }
+            previousConfig = data;
+            bool Different(params string[] keys) => keys.Any(key => !Equal(previousConfig.Get(key), data.Get(key)));
+        });
+
+        using var reload = new Timer(_ => Observe(config.ReloadAsync(stop.Token)), null, Timeout.Infinite, Timeout.Infinite);
+        using var watcher = preview != null || options.Shots != null ? null : new FileSystemWatcher(options.Profile, "config.json");
+        if (watcher != null)
+        {
+            void Changed(object _, FileSystemEventArgs e) => reload.Change(160, Timeout.Infinite);
+            watcher.Created += Changed;
+            watcher.Changed += Changed;
+            watcher.Renamed += Changed;
+            watcher.EnableRaisingEvents = true;
+        }
+        instance?.Listen(command =>
+        {
+            var parsed = WidgetOptions.Parse(command);
+            var snapshot = parsed.Snapshot;
+            window.Dispatch(() =>
+            {
+                if (snapshot) host.Snapshot(Path.Combine(options.Profile, "widget.bmp"));
+                window.ApplyCommands(parsed, requestShow: !snapshot);
+            });
+        }, s => SafeLog(log, s));
+
+        window.Initialize(config.ReadPosition((int)MathF.Round(window.Scale * 96)));
+        if (options.Shots == null)
+        {
+            window.ApplyCommands(options, requestShow: false);
+            if (options.Snapshot && window.IsVisible) host.Snapshot(Path.Combine(options.Profile, "widget.bmp"));
+            if (config.Fresh && !options.Isolated)
+                Observe(Task.Delay(800, stop.Token).ContinueWith(t => { if (!t.IsCanceled) window.Dispatch(() => OpenSettings(options, log)); }, TaskScheduler.Default));
+        }
+        host.Start();
+        weather?.Start();
+        using var end = options.ExitAfterSeconds == 0 ? null : new Timer(_ => window.Close(), null,
+            TimeSpan.FromSeconds(options.ExitAfterSeconds), Timeout.InfiniteTimeSpan);
+        while (GetMessage(out var msg, 0, 0, 0) > 0) { TranslateMessage(ref msg); DispatchMessage(ref msg); }
+        if (watcher != null) watcher.EnableRaisingEvents = false;
+        weather?.Stop();
+        stop.Cancel();
+        try { writes.GetAwaiter().GetResult(); }
+        catch (Exception ex) { SafeLog(log, $"Final configuration save failed: {ex.GetType().Name}"); }
+    }
+
+    private static bool Equal(JsonElement a, JsonElement b) => a.ValueKind == b.ValueKind &&
+        (a.ValueKind == JsonValueKind.Undefined || JsonElement.DeepEquals(a, b));
+
+    private static IReadOnlyList<WeatherLocationState> CachedLocations(ConfigStore config)
+    {
+        var settings = config.WeatherPreferences();
+        var cache = default(JsonElement);
+        try
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(config.Profile, "weather-cache.json")));
+            cache = doc.RootElement.Clone();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { }
+        return settings.Locations.Select(loc => new WeatherLocationState(loc, loc.Id == settings.HomeId, cache.Get(loc.Id), false)).ToArray();
+    }
+
+    private static void OpenSettings(WidgetOptions options, NativeLog log)
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "settings", "GlassWeather.Settings.exe");
+        if (!File.Exists(path))
+        {
+            SafeLog(log, "Could not find GlassWeather.Settings.exe.");
+            return;
+        }
+        var start = new ProcessStartInfo(path) { UseShellExecute = false };
+        start.ArgumentList.Add("--profile=" + options.Profile);
+        try { using var process = Process.Start(start); }
+        catch (System.ComponentModel.Win32Exception ex)
+        {
+            _ = Task.Run(() => SafeLog(log, $"Could not start settings (Win32 {ex.NativeErrorCode})."));
+        }
+    }
+}

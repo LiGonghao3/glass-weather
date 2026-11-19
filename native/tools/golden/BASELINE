@@ -1,0 +1,3 @@
+3707553
+# Base commit for src/core. The checked-in oracle uses the committed weather inputs.
+# Use --out to generate a separate oracle for pending changes in a working tree.

@@ -1,0 +1,612 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Numerics;
+using System.Text;
+using System.Text.Json;
+using GlassWeather.Core;
+using SharpGen.Runtime.Win32;
+using Vortice;
+using Vortice.Direct2D1;
+using Vortice.DirectWrite;
+using Vortice.DXGI;
+using Vortice.Mathematics;
+using static GlassWeather.Widget.CardContent;
+using RectangleF = System.Drawing.RectangleF;
+
+namespace GlassWeather.Widget;
+
+internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 factory) : IDisposable
+{
+    private const float Width = CardState.CARD_W, CompactHeight = CardState.CARD_H_COMPACT;
+    private const float PanelX = 14, PanelWidth = 312, InnerX = 27, InnerWidth = 286, HeadingY = 11, BodyY = 34;
+    private const float HourHeight = 77, DetailHeight = 70;
+    private static readonly Color4 White = Color(0xffffff), Fg2 = Color(0xffffff, .72f), Fg3 = Color(0xffffff, .5f);
+    private static readonly Color4 Blue = Color(0x8fd0ff), Error = Color(0xffb4a8), Shadow = Color(0, .22f);
+    private static readonly Color4 Chip = Color(0xffffff, .14f), BlockFill = Color(0xffffff, .08f), BlockEdge = Color(0xffffff, .10f);
+    private static readonly Lazy<Dictionary<string, string>> Icons = new(() =>
+    {
+        using var stream = typeof(CardPainter).Assembly.GetManifestResourceStream("GlassWeather.Widget.Assets.Icons.json")!;
+        return JsonSerializer.Deserialize<Dictionary<string, string>>(stream)!;
+    });
+    private readonly ID2D1DeviceContext5 svg = context.QueryInterface<ID2D1DeviceContext5>();
+    private readonly IDWriteFactory write = DWrite.DWriteCreateFactory<IDWriteFactory>(Vortice.DirectWrite.FactoryType.Shared);
+    private readonly ID2D1SolidColorBrush brush = context.CreateSolidColorBrush(White);
+    private readonly Dictionary<(float Size, FontWeight Weight, bool Wrap), IDWriteTextFormat> formats = new();
+    private readonly Dictionary<string, ID2D1SvgDocument> documents = new();
+    private PageTexture? current, previous;
+    private ID2D1RoundedRectangleGeometry? clip;
+    private float clipHeight;
+    private float hoverArrow;
+    private float arrowRotate;
+    private float panelOpacity;
+    private float dotBackground;
+    private float scrollX;
+    private int scrollCity = -1;
+    private readonly Dictionary<int, float> dotScale = new();
+    private bool animated;
+
+    private sealed record Texture(ID2D1Bitmap1 Bitmap, float Width, float Height, float Scale) : IDisposable
+    {
+        public void Dispose() => Bitmap.Dispose();
+    }
+
+    private sealed record PageTexture(CardPage Page, float Scale, Texture Compact, Texture? Panel, Texture? Hours,
+        PanelGeometry Geometry) : IDisposable
+    {
+        public void Dispose() { Compact.Dispose(); Panel?.Dispose(); Hours?.Dispose(); }
+    }
+
+    public PanelGeometry Prepare(CardView view, float scale, ID2D1Bitmap1 target)
+    {
+        if (current?.Page != view.Page || current.Scale != scale)
+        {
+            // A city transition can reuse the previous city's already rasterized textures.
+            if (current?.Page == view.Previous && current?.Scale == scale)
+            {
+                previous?.Dispose();
+                previous = current;
+            }
+            else
+            {
+                current?.Dispose();
+                if (previous?.Page != view.Previous || previous?.Scale != scale)
+                {
+                    previous?.Dispose();
+                    previous = null;
+                }
+            }
+            current = Build(view.Page, scale, target);
+        }
+        if (view.Previous == null && previous != null)
+        {
+            previous.Dispose();
+            previous = null;
+        }
+        return current.Geometry;
+    }
+
+    private PageTexture Build(CardPage page, float scale, ID2D1Bitmap1 target)
+    {
+        var compact = Raster(Width, CompactHeight, scale, target, () => DrawCompact(page));
+        if (!page.Current.HasValue()) return new(page, scale, compact, null, null, new(page, 0, default, 0, 0));
+
+        var minutes = page.Result.Get("minutely").Get("items").Rows().Take(120).ToArray();
+        var hours = page.Result.Get("hourly").Rows().Take(25).ToArray();
+        var days = page.Result.Get("daily").Rows().Take(7).ToArray();
+        float y = 0, minuteY = 0, hourY = 0, dayY = 0;
+        if (minutes.Length > 0) { minuteY = y + 10; y = minuteY + 94; }
+        if (hours.Length > 0) { hourY = y + 10; y = hourY + BodyY + HourHeight + 11; }
+        if (days.Length > 0) { dayY = y + 10; y = dayY + BodyY + 30 * days.Length + 11; }
+        var detailY = y + 10;
+        var footerY = detailY + DetailHeight * 2 + 8 + 10;
+        var lines = FooterLines(page);
+        var footerHeight = Math.Max(28, lines.Sum(line => MathF.Max(14, Measure(line.Text, 10.5f, 240, wrap: true).Height)));
+        var height = footerY + footerHeight + 12;
+        var panel = Raster(Width, height, scale, target, () =>
+        {
+            if (minutes.Length > 0) DrawMinutes(minutes, minuteY);
+            if (hours.Length > 0) Block(hourY, BodyY + HourHeight + 11, "逐小时预报", "滚轮横向滑动");
+            if (days.Length > 0) DrawDays(page, days, dayY);
+            DrawDetails(page, days.FirstOrDefault(), detailY);
+            var fy = footerY;
+            foreach (var line in lines)
+                fy += MathF.Max(14, Text(line.Text, 14, fy, 240, 0, 10.5f, FontWeight.Normal, line.Color, wrap: true).Height);
+        });
+        var hourWidth = hours.Length > 0 ? hours.Length * 44 - 2 : 0;
+        var hourTex = hours.Length > 0
+            ? Raster(hourWidth, HourHeight, scale, target, () => DrawHours(page, hours)) : null;
+        return new(page, scale, compact, panel, hourTex,
+            new(page, height, hours.Length > 0 ? new(InnerX, hourY + BodyY, InnerWidth, HourHeight) : default,
+                hours.Length, footerY + (footerHeight - 28) / 2));
+    }
+
+    private Texture Raster(float w, float h, float scale, ID2D1Bitmap1 target, Action draw)
+    {
+        var bitmap = context.CreateBitmap(new SizeI((int)MathF.Ceiling(w * scale), (int)MathF.Ceiling(h * scale)), 0, 0,
+            new BitmapProperties1(new Vortice.DCommon.PixelFormat(Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied),
+                96, 96, BitmapOptions.Target));
+        context.Target = bitmap;
+        context.BeginDraw();
+        try
+        {
+            context.Transform = Matrix3x2.CreateScale(scale);
+            context.Clear(new Color4(0, 0, 0, 0));
+            draw();
+        }
+        catch
+        {
+            bitmap.Dispose();
+            throw;
+        }
+        finally
+        {
+            var result = context.EndDraw();
+            context.Target = target;
+            result.CheckError();
+        }
+        return new(bitmap, w, h, scale);
+    }
+
+    private void DrawCompact(CardPage page)
+    {
+        if (page.Location == null)
+        {
+            Text("还没有设置常用地址", 18, 64, 304, 21, 15, FontWeight.SemiBold, White, TextAlignment.Center);
+            Text("点击这里打开设置", 18, 91, 304, 19, 12, FontWeight.Normal, Fg2, TextAlignment.Center);
+            return;
+        }
+
+        var r = page.Result;
+        var c = page.Current;
+        var tag = SourceTag(r);
+        float left = 18;
+        var right = page.Count > 1 ? DotsLeft(page.Count) - 10 : Width - 20;
+        if (page.Location.IsHome)
+        {
+            Svg("pin", left, 18, 12, opacity: .9f);
+            left += 17;
+        }
+        var tagWidth = tag == null ? 0 : MathF.Min(116, Measure(tag, 10.5f, 300, FontWeight.SemiBold).Width) + 12;
+        var name = Text(page.Location.Location.Name, left, 14, MathF.Max(1, right - left - tagWidth - (tag == null ? 0 : 5)),
+            20, 13.5f, FontWeight.SemiBold, White);
+        if (tag != null && right - tagWidth >= 18)
+        {
+            var tagLeft = MathF.Min(left + name.Width + 5, right - tagWidth);
+            RoundRect(tagLeft, 15.5f, tagWidth, 17, 8, Color(0xff9f0a, .35f));
+            Text(tag, tagLeft + 6, 15.5f, tagWidth - 12, 17, 10.5f, FontWeight.SemiBold, White);
+        }
+        if (!c.HasValue())
+        {
+            var loading = page.Location.Loading;
+            Text(loading ? "正在获取天气…" : "暂无数据", 18, 65, 304, 21, 15, FontWeight.SemiBold, White, TextAlignment.Center);
+            Text(r.Text("lastError"), 18, 91, 304, 19, 12, FontWeight.Normal, Fg2, TextAlignment.Center);
+            return;
+        }
+
+        var temperature = Text(Value(c.Num("temp")), 16, 32, 192, 62, 58, FontWeight.Light, White, tracking: -2);
+        Text("°", 15 + temperature.Width, 45, 36, 43, 34, FontWeight.Light, White);
+        Svg(Icon(c), 248, 34, 74);
+        var cond = Text(c.Text("catZh"), 18, 94, 190, 19, 13.5f, FontWeight.SemiBold, White);
+        var day = r.Get("daily").At(0);
+        if (day.HasValue())
+            Text($"{Value(day.Num("max"))}° / {Value(day.Num("min"))}°", 24 + cond.Width, 94,
+                Math.Max(1, 216 - cond.Width), 19, 13.5f, FontWeight.Normal, Fg2);
+        var (text, wet) = Nowcast(page);
+        var now = Text(text, 18, 114, 304, 17, 11.5f, wet ? FontWeight.SemiBold : FontWeight.Normal, wet ? Blue : Fg2);
+        if (c.Num("spread") is { } spread && now.Width < 302)
+            Text($" · {Value(c.Num("n"))} 个数据源 ±{spread.ToString("F1", CultureInfo.InvariantCulture)}°", 18 + now.Width,
+                114, 304 - now.Width, 17, 11.5f, FontWeight.Normal, Fg2);
+
+        var air = r.Get("air");
+        var unit = (Width - 24) / 4.4f;
+        Metric(12, unit, "体感", Value(c.Num("feels")) + "°", false);
+        Metric(12 + unit, unit, "湿度", Value(c.Num("humidity")) + "%");
+        var windX = 12 + unit * 2;
+        var windWidth = unit * 1.25f;
+        var wind = Metric(windX, windWidth, c.NonEmpty("windDir") ?? "风",
+            $"{Value(c.Num("windScale"))} 级 · {Value(c.Num("wind"))}");
+        Text(" km/h", windX + 6 + wind, 149, Math.Max(1, windWidth - 12 - wind), 16, 10, FontWeight.Normal, White);
+        Metric(windX + windWidth, unit * 1.15f, "空气质量",
+            air.HasValue() ? (air.Text("display") ?? Value(air.Num("aqi"))) + " " + (air.Text("category") ?? "").Replace("污染", "", StringComparison.Ordinal) : "--",
+            dot: air.HasValue() ? Aqi(air.Num("aqi")) : null);
+    }
+
+    private float Metric(float x, float width, string label, string value, bool divider = true, Color4? dot = null)
+    {
+        if (divider) Line(x, 134, x, 164, Color(0xffffff, .16f));
+        Text(label, x + 6, 135, width - 12, 12, 10, FontWeight.Normal, Fg3);
+        if (dot is { } color) Circle(x + 9.5f, 155, 3.5f, color);
+        var offset = dot.HasValue ? 11 : 0;
+        return Text(value, x + 6 + offset, 147, width - 12 - offset, 16, 12.5f, FontWeight.SemiBold, White).Width;
+    }
+
+    private void Block(float y, float h, string label, string? right = null)
+    {
+        RoundRect(PanelX, y, PanelWidth, h, 16, BlockFill, BlockEdge);
+        Text(label, InnerX, y + HeadingY, 135, 15, 11, FontWeight.SemiBold, Fg2, tracking: .3f);
+        Text(right, InnerX + 135, y + HeadingY, InnerWidth - 135, 15, 11, FontWeight.Normal, Fg3, TextAlignment.Trailing, tracking: .3f);
+    }
+
+    private void DrawMinutes(JsonElement[] minutes, float y)
+    {
+        Block(y, 94, "降水预报", "两小时 · 1km");
+        var max = Math.Max(.3, minutes.Max(m => m.Num("precip") ?? 0));
+        var width = MathF.Max(.75f, (InnerWidth + 2) / minutes.Length - 2);
+        for (var i = 0; i < minutes.Length; i++)
+        {
+            var p = minutes[i].Num("precip") ?? 0;
+            var h = p > 0 ? (float)Math.Clamp(p / max, .08, 1) * 34 : 2.04f;
+            var x = InnerX + i * (width + 2);
+            var top = y + BodyY + 34 - h;
+            if (p > 0) Gradient(x, top, width, h, 2, Blue, Color(0x3b9dff), true, .9f);
+            else RoundRect(x, top, width, h, 1, Color(0xffffff, .162f));
+        }
+        var labels = new[] { "现在", "30分", "1小时", "90分", "2小时" };
+        for (var i = 0; i < labels.Length; i++)
+        {
+            var x = i == 0 ? InnerX : i == 4 ? InnerX + InnerWidth - 44 : InnerX + InnerWidth * i / 4 - 22;
+            Text(labels[i], x, y + 71, 44, 13, 9.5f, FontWeight.Normal, Fg3,
+                i == 0 ? TextAlignment.Leading : i == 4 ? TextAlignment.Trailing : TextAlignment.Center);
+        }
+    }
+
+    private void DrawHours(CardPage page, JsonElement[] hours)
+    {
+        for (var i = 0; i < hours.Length; i++)
+        {
+            var h = hours[i];
+            var x = i * 44;
+            Text(i == 0 ? "现在" : LocalHour(h.Epoch("t"), page.Offset), x, 0, 42, 14, 10.5f, FontWeight.Normal, Fg2, TextAlignment.Center);
+            Svg(Icon(i == 0 ? page.Current : h), x + 7, 16, 28);
+            Text(Value((i == 0 ? page.Current : h).Num("temp")) + "°", x, 46, 42, 17, 13, FontWeight.SemiBold, White, TextAlignment.Center);
+            if (h.Num("pop") >= 20)
+            Text(Value(h.Num("pop")) + "%", x, 65, 42, 12, 9.5f, FontWeight.Normal, Blue, TextAlignment.Center);
+        }
+    }
+
+    private void DrawDays(CardPage page, JsonElement[] days, float y)
+    {
+        Block(y, BodyY + 30 * days.Length + 11, "7 日预报");
+        var low = days.Min(d => d.Num("min") ?? 0);
+        var high = days.Max(d => d.Num("max") ?? 0);
+        var range = Math.Max(1, high - low);
+        const float trackX = InnerX + 38 + 26 + 34 + 30, trackWidth = InnerWidth - 38 - 26 - 34 - 30 - 30;
+        for (var i = 0; i < days.Length; i++)
+        {
+            var day = days[i];
+            var row = y + BodyY + 30 * i;
+            var min = day.Num("min");
+            var max = day.Num("max");
+            if (i != 0) Line(InnerX, row, InnerX + InnerWidth, row, BlockFill);
+            Text(Weekday(day.Text("date"), i), InnerX, row, 38, 30, 13, FontWeight.Normal, White);
+            Svg(Icon(day, true), InnerX + 38, row + 3, 24);
+            if (day.Num("pop") >= 20)
+                Text(Value(day.Num("pop")) + "%", InnerX + 64, row, 34, 30, 10, FontWeight.Normal, Blue);
+            Text(Value(min) + "°", InnerX + 98, row, 22, 30, 13, FontWeight.Normal, Fg2, TextAlignment.Trailing);
+            Text(Value(max) + "°", trackX + trackWidth, row, 30, 30, 13, FontWeight.SemiBold, White, TextAlignment.Trailing);
+            var ty = row + 12.5f;
+            RoundRect(trackX, ty, trackWidth, 5, 3, Chip);
+            var a = (float)(((min ?? 0) - low) / range);
+            var b = (float)(((max ?? 0) - low) / range);
+            Gradient(trackX + trackWidth * a, ty, trackWidth * Math.Max(.04f, b - a), 5, 3,
+                TemperatureColor(min ?? 0), TemperatureColor(max ?? 0));
+            if (i == 0 && page.Current.Num("temp") is { } temp)
+            {
+                var x = trackX + trackWidth * (float)Math.Clamp((temp - low) / range, 0, 1);
+                Circle(x, ty + 2.5f, 4.5f, Color(0, .25f));
+                Circle(x, ty + 2.5f, 2.75f, White);
+            }
+        }
+    }
+
+    private void DrawDetails(CardPage page, JsonElement day, float y)
+    {
+        var c = page.Current;
+        var air = page.Result.Get("air");
+        var feels = c.Num("feels");
+        var temp = c.Num("temp");
+        var humidity = c.Num("humidity");
+        var uv = c.Num("uv");
+        var aqiDesc = string.Join(" · ", new[] { air.NonEmpty("category"), air.NonEmpty("primary") }.OfType<string>());
+        if (air.Text("standard") == "US") aqiDesc += " (美标)";
+        Detail(0, "体感温度", Value(feels) + "°", feels == null || temp == null ? "" : feels < temp - 1 ? "比实际更冷" : feels > temp + 1 ? "比实际更热" : "与实际接近");
+        Detail(1, "湿度", Value(humidity) + "%", humidity >= 80 ? "潮湿" : (humidity ?? 0) <= 30 ? "干燥" : "舒适");
+        Detail(2, "气压", Value(c.Num("pressure")), "hPa");
+        Detail(3, "紫外线", Value(uv), uv switch { null => "", <= 2 => "弱", <= 5 => "中等", <= 7 => "强", _ => "很强" });
+        Detail(4, "空气质量", air.Text("display") ?? Value(air.Num("aqi")), aqiDesc, Aqi(air.Num("aqi")));
+        Detail(5, "日出 / 日落", LocalClock(day.Epoch("sunrise"), page.Offset, "--"), LocalClock(day.Epoch("sunset"), page.Offset, ""), White, 13);
+
+        void Detail(int i, string name, string value, string description, Color4? color = null, float fontSize = 16)
+        {
+            const float w = (PanelWidth - 16) / 3;
+            var x = PanelX + (i % 3) * (w + 8);
+            var top = y + (i / 3) * (DetailHeight + 8);
+            RoundRect(x, top, w, DetailHeight, 14, BlockFill, BlockEdge);
+            Text(name, x + 11, top + 9, w - 22, 13, 10, FontWeight.Normal, Fg3);
+            Text(value, x + 11, top + 24, w - 22, 21, fontSize, FontWeight.SemiBold, color ?? White);
+            Text(description, x + 11, top + 46, w - 22, 13, 10, FontWeight.Normal, Fg2);
+        }
+    }
+
+    private static (string Text, Color4 Color)[] FooterLines(CardPage page)
+    {
+        var r = page.Result;
+        var sources = r.Get("sources").Rows().ToArray();
+        var used = sources.Where(s => s.Num("share") > 0).Select(s => $"{ShortLabel(s.Text("label"))} {Value(s.Num("share") * 100)}%");
+        var lines = new List<(string, Color4)> { ("数据源（按权重）：" + string.Join("、", used), Fg3) };
+        Add("stale", "未采集到，沿用旧数据：", s => $"{ShortLabel(s.Text("label"))}（{Value(s.Num("ageMin"))} 分钟前）");
+        Add("failed", "未采集到：");
+        Add("rejected", "与其他源偏差过大，已剔除：");
+        var age = Updated(r, page.Now);
+        if (r.Flag("failed")) age += " · 刷新失败，显示缓存";
+        if (r.Flag("testWeights")) age += " · 测试权重";
+        lines.Add((age, r.Flag("failed") ? Error : Fg3));
+        return lines.ToArray();
+
+        void Add(string status, string label, Func<JsonElement, string>? format = null)
+        {
+            var entries = sources.Where(s => s.Text("status") == status)
+                .Select(format ?? (s => ShortLabel(s.Text("label")))).ToArray();
+            if (entries.Length > 0) lines.Add((label + string.Join("、", entries), Error));
+        }
+    }
+
+    public bool Draw(CardView view, CardState state, Matrix3x2 transform, long now, float dt)
+    {
+        if (current == null) return false;
+        animated = false;
+        var h = state.CardH;
+        hoverArrow = Approach(hoverArrow, view.Hover ? 1 : 0, dt, .2f);
+        arrowRotate = Approach(arrowRotate, state.Expanded ? 1 : 0, dt, .3f);
+        panelOpacity = Approach(panelOpacity, state.Expanded ? 1 : 0, dt, .25f);
+        dotBackground = Approach(dotBackground, view.DotsHover ? 1 : 0, dt, .2f);
+        if (view.Page.Selected != scrollCity) { scrollCity = view.Page.Selected; scrollX = 0; }
+        var nextScroll = scrollX + (view.Horizontal - scrollX) * (1 - MathF.Exp(-dt * 20));
+        scrollX = MathF.Abs(nextScroll - view.Horizontal) <= .2f ? view.Horizontal : nextScroll;
+        if (scrollX != view.Horizontal) animated = true;
+
+        context.Transform = transform;
+        bool transition = previous != null && view.Previous != null;
+        bool useLayer = h > CompactHeight || transition || state.Opacity < 1;
+        if (useLayer)
+        {
+            if (clip == null || Math.Abs(clipHeight - h) > .01f)
+            {
+                clip?.Dispose();
+                clipHeight = h;
+                clip = factory.CreateRoundedRectangleGeometry(new RoundedRectangle(new RectangleF(0, 0, Width, h), CardState.RADIUS, CardState.RADIUS));
+            }
+            var layer = new LayerParameters1
+            {
+                ContentBounds = new RawRectF(0, 0, Width, h), GeometricMask = clip, MaskTransform = Matrix3x2.Identity,
+                MaskAntialiasMode = AntialiasMode.PerPrimitive, Opacity = state.Opacity
+            };
+            context.PushLayer(ref layer, null!);
+        }
+        if (previous != null && view.Previous != null)
+        {
+            var shift = Progress(view.SwitchedAt, 320, now);
+            var fade = Progress(view.SwitchedAt, 280, now);
+            if (shift < 1)
+            {
+                animated = true;
+                var x = 24 * Ease(shift, .2f, .8f, .2f, 1) * view.Direction;
+                var alpha = Ease(fade, .25f, .1f, .25f, 1);
+                DrawPage(previous, view with { Vertical = 0, Horizontal = 0, Hover = false, DotsHover = false, ButtonHover = CardAction.None },
+                    transform, h, -x, 1 - alpha, now, 0);
+                DrawPage(current, view, transform, h, 24 * view.Direction - x, alpha, now, dt);
+            }
+            else
+            {
+                previous.Dispose();
+                previous = null;
+                DrawPage(current, view, transform, h, 0, 1, now, dt);
+            }
+        }
+        else DrawPage(current, view, transform, h, 0, 1, now, dt);
+
+        context.Transform = transform;
+        DrawToast(view, h, now);
+        if (useLayer) context.PopLayer();
+        return animated;
+    }
+
+    private void DrawPage(PageTexture page, CardView view, Matrix3x2 transform, float height, float shift, float opacity, long now, float dt)
+    {
+        if (opacity <= 0) return;
+        context.Transform = Matrix3x2.CreateTranslation(shift, 0) * transform;
+        Blit(page.Compact, 0, 0, opacity);
+        DrawDots(page.Page, view, opacity, dt);
+
+        if (page.Panel is not { } panel) return;
+        if (hoverArrow > 0 && (view.Hover || shift == 0))
+        {
+            // The source SVG's square viewBox is centered inside the original 18x10 CSS viewport.
+            Svg("chevron", 165, 162, 10, opacity * hoverArrow * .5f, arrowRotate * MathF.PI);
+        }
+        if (height <= CompactHeight || panelOpacity == 0) return;
+        var top = CompactHeight - Math.Clamp(view.Vertical, 0, page.Geometry.MaxVertical);
+        var panelAlpha = opacity * panelOpacity;
+        context.PushAxisAlignedClip(new Rect(0, CompactHeight, Width, height - CompactHeight), AntialiasMode.Aliased);
+        Blit(panel, 0, top, panelAlpha);
+        if (page.Hours is { } hours)
+        {
+            var row = page.Geometry.Hours;
+            context.PushAxisAlignedClip(new Rect(row.X, top + row.Y, row.Width, row.Height), AntialiasMode.Aliased);
+            Blit(hours, row.X - Math.Clamp(dt == 0 ? 0 : scrollX, 0, page.Geometry.MaxHorizontal), top + row.Y, panelAlpha);
+            context.PopAxisAlignedClip();
+        }
+
+        var y = top + page.Geometry.FooterY;
+        var busy = page.Page.Location?.Loading == true;
+        if (busy && y + 28 > CompactHeight && y < height) animated = true;
+        Button("refresh", PanelGeometry.RefreshX, y, view.ButtonHover == CardAction.Refresh, panelAlpha,
+            busy ? (float)(now % Stopwatch.Frequency) / Stopwatch.Frequency * MathF.Tau : 0);
+        Button("gear", PanelGeometry.SettingsX, y, view.ButtonHover == CardAction.Settings, panelAlpha, 0);
+        context.PopAxisAlignedClip();
+    }
+
+    private void DrawDots(CardPage page, CardView view, float opacity, float dt)
+    {
+        if (page.Count <= 1) return;
+        var left = DotsLeft(page.Count);
+        if (view.DotsHover || dotBackground > 0)
+            RoundRect(left, 12, page.Count * 14 + 4, 26, 13, Color(0xffffff, .12f * opacity * dotBackground));
+        for (var i = 0; i < page.Count; i++)
+        {
+            var scale = dt == 0 ? 1 : Approach(dotScale.GetValueOrDefault(i, 1), view.DotHover == i ? 1.35f : 1, dt, .2f);
+            if (dt != 0) dotScale[i] = scale;
+            var alpha = page.Selected == i ? 1 : view.DotHover == i ? .72f : .5f;
+            Circle(left + 9 + i * 14, 25, 3 * scale, Color(0xffffff, alpha * opacity));
+        }
+    }
+
+    private void Button(string icon, float x, float y, bool hover, float opacity, float angle)
+    {
+        Circle(x + 14, y + 14, 14, Color(0xffffff, (hover ? .24f : .14f) * opacity));
+        Svg(icon, x + 6.5f, y + 6.5f, 15, opacity, angle);
+    }
+
+    private void DrawToast(CardView view, float h, long now)
+    {
+        if (view.ToastAt == 0) return;
+        var elapsed = Stopwatch.GetElapsedTime(view.ToastAt, now).TotalMilliseconds;
+        if (elapsed > 1800) return;
+        animated = true;
+        var alpha = (float)Math.Clamp(Math.Min(elapsed, 1800 - elapsed) / 200, 0, 1);
+        var y = h - 36 + (1 - alpha) * 6;
+        RoundRect(78, y, 184, 24, 12, Color(0, .45f * alpha));
+        Text("位置已锁定 · 右键可解锁", 90, y + 1, 160, 22, 12, FontWeight.Normal, Color(0xffffff, alpha), TextAlignment.Center);
+    }
+
+    private float Approach(float current, float target, float dt, float duration)
+    {
+        if (current == target) return target;
+        var next = current + Math.Clamp(target - current, -dt / duration, dt / duration);
+        if (next != target) animated = true;
+        return next;
+    }
+
+    private void Blit(Texture t, float x, float y, float opacity) =>
+        context.DrawBitmap(t.Bitmap, new Rect(x, y, t.Width, t.Height), opacity, BitmapInterpolationMode.Linear,
+            new Rect(0, 0, t.Width * t.Scale, t.Height * t.Scale));
+
+    private IDWriteTextFormat FormatFor(float size, FontWeight weight, bool wrap)
+    {
+        if (formats.TryGetValue((size, weight, wrap), out var found)) return found;
+        var format = write.CreateTextFormat("Segoe UI Variable Display", null!, weight, FontStyle.Normal,
+            FontStretch.Normal, size, "zh-CN");
+        format.WordWrapping = wrap ? WordWrapping.Wrap : WordWrapping.NoWrap;
+        if (!wrap)
+        {
+            using var ellipsis = write.CreateEllipsisTrimmingSign(format);
+            format.SetTrimming(new Trimming { Granularity = TrimmingGranularity.Character }, ellipsis);
+        }
+        formats.Add((size, weight, wrap), format);
+        return format;
+    }
+
+    private (float Width, float Height) Measure(string text, float size, float width, FontWeight weight = FontWeight.Normal, bool wrap = false)
+    {
+        using var layout = write.CreateTextLayout(text, FormatFor(size, weight, wrap), width, 2048);
+        var m = layout.Metrics;
+        return (m.WidthIncludingTrailingWhitespace, m.Height);
+    }
+
+    private (float Width, float Height) Text(string? text, float x, float y, float w, float h, float size, FontWeight weight,
+        Color4 color, TextAlignment align = TextAlignment.Leading, bool wrap = false, float tracking = 0)
+    {
+        if (string.IsNullOrEmpty(text) || w <= 0) return (0, wrap ? 14 : h);
+        using var layout = write.CreateTextLayout(text, FormatFor(size, weight, wrap), w, wrap ? 2048 : Math.Max(1, h));
+        layout.TextAlignment = align;
+        if (tracking != 0)
+        {
+            using var styled = layout.QueryInterface<IDWriteTextLayout1>();
+            styled.SetCharacterSpacing(0, tracking, 0, new TextRange(0, (uint)text.Length));
+        }
+        var metrics = layout.Metrics;
+        var lineY = y + (h > 0 ? (h - metrics.Height) / 2 : 0);
+        brush.Color = new Color4(0, 0, 0, Shadow.A * color.A);
+        context.DrawTextLayout(new Vector2(x, lineY + 1), layout, brush, DrawTextOptions.Clip);
+        brush.Color = color;
+        context.DrawTextLayout(new Vector2(x, lineY), layout, brush, DrawTextOptions.Clip);
+        return (Math.Min(w, metrics.WidthIncludingTrailingWhitespace), metrics.Height);
+    }
+
+    private void Svg(string id, float x, float y, float size, float opacity = 1, float rotation = 0)
+    {
+        var markup = Icons.Value.GetValueOrDefault(id);
+        if (markup == null) id = "unknown";
+        if (!documents.TryGetValue(id, out var doc))
+        {
+            var bytes = Encoding.UTF8.GetBytes(markup ?? Icons.Value[id]);
+            using var memory = new MemoryStream(bytes, writable: false);
+            using var stream = new ComStreamProxy(memory);
+            var viewport = id is "gear" or "refresh" or "pin" or "chevron" ? 24 : 64;
+            doc = svg.CreateSvgDocument(stream, new Size(viewport, viewport));
+            documents.Add(id, doc);
+        }
+        var world = context.Transform;
+        var scale = size / doc.ViewportSize.Width;
+        var local = Matrix3x2.CreateScale(scale);
+        if (rotation != 0) local *= Matrix3x2.CreateRotation(rotation, new Vector2(size / 2));
+        context.Transform = local * Matrix3x2.CreateTranslation(x, y) * world;
+        if (opacity < 1)
+        {
+            var parameters = new LayerParameters1
+            {
+                ContentBounds = new RawRectF(0, 0, doc.ViewportSize.Width, doc.ViewportSize.Height),
+                MaskTransform = Matrix3x2.Identity, Opacity = opacity
+            };
+            context.PushLayer(ref parameters, null!);
+        }
+        svg.DrawSvgDocument(doc);
+        if (opacity < 1) context.PopLayer();
+        context.Transform = world;
+    }
+
+    private void RoundRect(float x, float y, float w, float h, float radius, Color4 color, Color4? border = null)
+    {
+        if (w <= 0 || h <= 0) return;
+        var rect = new RoundedRectangle(new RectangleF(x, y, w, h), radius, radius);
+        brush.Color = color;
+        context.FillRoundedRectangle(rect, brush);
+        if (border == null) return;
+        brush.Color = border.Value;
+        rect = new RoundedRectangle(new RectangleF(x + .5f, y + .5f, w - 1, h - 1), radius - .5f, radius - .5f);
+        context.DrawRoundedRectangle(rect, brush, 1);
+    }
+
+    private void Gradient(float x, float y, float w, float h, float radius, Color4 a, Color4 b, bool vertical = false, float opacity = 1)
+    {
+        using var stops = context.CreateGradientStopCollection([new GradientStop(0, a), new GradientStop(1, b)], Gamma.StandardRgb, ExtendMode.Clamp);
+        using var gradient = context.CreateLinearGradientBrush(new LinearGradientBrushProperties(
+            new Vector2(x, y), new Vector2(x + (vertical ? 0 : w), y + (vertical ? h : 0))), stops);
+        gradient.Opacity = opacity;
+        context.FillRoundedRectangle(new RoundedRectangle(new RectangleF(x, y, w, h), radius, radius), gradient);
+    }
+
+    private void Circle(float x, float y, float radius, Color4 color)
+    {
+        brush.Color = color;
+        context.FillEllipse(new Ellipse(new Vector2(x, y), radius, radius), brush);
+    }
+
+    private void Line(float x, float y, float x2, float y2, Color4 color)
+    {
+        brush.Color = color;
+        context.DrawLine(new Vector2(x + .5f, y), new Vector2(x2 + .5f, y2), brush, 1);
+    }
+
+    public void Dispose()
+    {
+        current?.Dispose();
+        previous?.Dispose();
+        clip?.Dispose();
+        foreach (var doc in documents.Values) doc.Dispose();
+        foreach (var format in formats.Values) format.Dispose();
+        brush.Dispose();
+        write.Dispose();
+        svg.Dispose();
+    }
+}
