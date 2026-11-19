@@ -21,6 +21,7 @@ const DEFAULTS = {
   cityIndex: 0,
   position: null,             // {x, y} window position (DIP)
   autostart: false,
+  trayHintShown: false,       // first-run balloon "the icon is in the ^ overflow" shown once
 };
 
 // fromVersion -> fn(data) returning data at fromVersion + 1. A file without schemaVersion is version 1.

@@ -292,6 +292,11 @@ function wire() {
     const r = await window.gw.exportConfig();
     if (r.ok) cfgStatus(`已导出到 ${r.file}`, 'ok'); else if (!r.canceled) cfgStatus(`导出失败：${r.error}`, 'err');
   };
+  $('#openData').onclick = () => window.gw.openDataDir();
+  $('#copyDiag').onclick = async () => {
+    const r = await window.gw.copyDiagnostics();
+    cfgStatus(r.ok ? '诊断信息已复制到剪贴板（不含 API Key、坐标和地名），可以直接贴到 GitHub issue 里' : '复制失败', r.ok ? 'ok' : 'err');
+  };
   $('#cfgImport').onclick = async () => {
     const r = await window.gw.importConfig();
     if (r.ok) { cfg = r.config; renderAll(); renderSliders(); cfgStatus('已导入，正在刷新天气…', 'ok'); }

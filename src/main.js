@@ -11,10 +11,15 @@ const { init: initLog, log } = require('./log');
 const PAD = 28, CARD_W = 340, CARD_H_MAX = 600;
 const WIN_W = CARD_W + PAD * 2, WIN_H = CARD_H_MAX + PAD * 2;
 const CARD_H_COMPACT = 176;
+// must match build.appId in package.json (installer shortcuts carry it; notifications and taskbar grouping use it)
+const APP_ID = 'io.github.glassweather.widget';
 
 const args = process.argv.slice(1);
 const DEBUG_SNAPSHOT = args.includes('--debug-snapshot');
 const profileArg = args.find(a => a.startsWith('--profile='));
+// isolated runs (tests with their own data folder, debug snapshots) must not touch anything global:
+// shortcuts, autostart, the Ctrl+Alt+W hotkey, the first-run balloon
+const ISOLATED = !!profileArg || DEBUG_SNAPSHOT;
 // Pin the data folder to %APPDATA%\glass-weather so a future installer/productName change can't "lose" user settings.
 app.setPath('userData', profileArg ? path.resolve(profileArg.slice(10)) : path.join(app.getPath('appData'), 'glass-weather'));
 
@@ -206,6 +211,44 @@ function buildTray() {
   ]));
 }
 
+// Windows 11 puts new tray icons in the ^ overflow, where users don't find them: say so once.
+function showTrayHintOnce() {
+  if (config.get().trayHintShown || ISOLATED || process.platform !== 'win32' || !tray) return;
+  setTimeout(() => {
+    try {
+      tray.displayBalloon({
+        iconType: 'info', title: 'Glass Weather 在后台运行',
+        content: '图标在任务栏右下角的 ^ 里，可以把它拖到任务栏上常驻。Ctrl+Alt+W 显示或隐藏小组件。',
+      });
+      config.set({ trayHintShown: true });
+    } catch (e) { log('tray hint failed', e); }
+  }, 3000);
+}
+
+// Plain-text report for bug reports: versions, OS, config summary and the end of main.log.
+// No API key, no host, no coordinates or location names.
+function diagnostics() {
+  const os = require('os');
+  const c = config.get();
+  let logTail = '';
+  const NL = String.fromCharCode(10);
+  try { logTail = fs.readFileSync(path.join(app.getPath('userData'), 'main.log'), 'utf8').split(NL).slice(-120).join(NL); } catch (e) { logTail = `(main.log unreadable: ${e.code || e.message})`; }
+  const summary = {
+    app: app.getVersion(), packaged: app.isPackaged, electron: process.versions.electron, chrome: process.versions.chrome,
+    os: `${os.type()} ${os.release()} ${os.arch()}`, locale: app.getLocale(),
+    displays: screen.getAllDisplays().map(d => `${d.size.width}x${d.size.height}@${d.scaleFactor}`),
+    config: { schemaVersion: c.schemaVersion, locations: c.locations.length, regions: c.locations.map(l => l.region),
+      qweather: { host: !!c.qweather.host, key: !!c.qweather.keyEnc }, providers: c.providers, locked: c.locked, expanded: c.expanded,
+      autostart: c.autostart, recovered: config.public().recovered },
+    sources: weather.state().map(l => (l.result?.sources || []).map(s => `${s.source}:${s.status}`).join(' ')),
+  };
+  return `Glass Weather diagnostics ${new Date().toISOString()}
+${JSON.stringify(summary, null, 2)}
+
+--- main.log (tail) ---
+${logTail}`;
+}
+
 function broadcastWeather(state) {
   send('weather', state);
   if (settingsWin && !settingsWin.isDestroyed()) settingsWin.webContents.send('weather', state);
@@ -285,6 +328,12 @@ function setupIpc() {
     try { return await qw.test(cfg); } catch (e) { return { ok: false, error: e.message, status: e.status }; }
   });
   ipcMain.on('open-external', (_e, url) => { if (/^https:\/\//.test(url)) shell.openExternal(url); });
+  ipcMain.handle('open-data-dir', () => shell.openPath(app.getPath('userData')));
+  ipcMain.handle('copy-diagnostics', () => {
+    const { clipboard } = require('electron');
+    const text = diagnostics(); clipboard.writeText(text); log('diagnostics copied');
+    return { ok: true, chars: text.length };
+  });
 }
 
 function shortcutPath(where) {
@@ -299,15 +348,27 @@ function writeShortcut(where) {
     target: process.execPath,
     args: app.isPackaged ? '' : `"${path.resolve(app.getAppPath())}"`,
     cwd: app.isPackaged ? path.dirname(process.execPath) : path.resolve(app.getAppPath()),
-    icon: icoPath, iconIndex: 0, appUserModelId: 'GlassWeather', description: 'Glass Weather 液态玻璃天气小组件',
+    icon: icoPath, iconIndex: 0, appUserModelId: APP_ID, description: 'Glass Weather 液态玻璃天气小组件',
   });
 }
 
 // The program folder may have moved (or the app was updated): re-point autostart and existing shortcuts at this copy.
+// Only repair what is broken: a shortcut whose target no longer exists (the folder was moved / an old version was
+// removed). A shortcut pointing at another working copy (installed + dev build side by side) is left alone.
 function repairLaunchPaths() {
-  if (config.get().autostart) applyAutostart(true);
+  if (ISOLATED) return;
+  if (config.get().autostart) {
+    const s = app.getLoginItemSettings(app.isPackaged ? {} : { path: process.execPath, args: [path.resolve(app.getAppPath())] });
+    if (!s.openAtLogin) applyAutostart(true);
+  }
   for (const where of ['startmenu', 'desktop']) {
-    if (fs.existsSync(shortcutPath(where))) { try { writeShortcut(where); } catch (e) { console.error('shortcut', e); } }
+    const file = shortcutPath(where);
+    if (!fs.existsSync(file)) continue;
+    try {
+      const target = shell.readShortcutLink(file).target;
+      if (target && fs.existsSync(target)) continue;
+      writeShortcut(where); log('repaired shortcut', where);
+    } catch (e) { log('shortcut repair failed', where, e); }
   }
 }
 
@@ -384,7 +445,7 @@ function watchContents(win, name) {
 
 app.whenReady().then(() => {
   if (!gotLock) return;
-  app.setAppUserModelId('GlassWeather');
+  app.setAppUserModelId(APP_ID);
   config = new Config();
   log('config', JSON.stringify({ fresh: config.fresh, recovered: config.recovered, unreadable: config.unreadable, locations: config.get().locations.length }), ...config.loadLog);
   if (config.unreadable) {
@@ -412,10 +473,11 @@ app.whenReady().then(() => {
   step('capture', setupCapture);
   step('widget', createWidget);
   step('tray', buildTray);
+  step('tray hint', showTrayHintOnce);
   step('cursor poll', startCursorPoll);
   step('weather', () => weather.start());
 
-  globalShortcut.register('Control+Alt+W', () => toggleWidget());
+  if (!ISOLATED) globalShortcut.register('Control+Alt+W', () => toggleWidget());
 
   powerMonitor.on('suspend', () => send('capture', false));
   powerMonitor.on('lock-screen', () => send('capture', false));

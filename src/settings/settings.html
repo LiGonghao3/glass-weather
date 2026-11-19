@@ -102,7 +102,8 @@
     <label class="check"><input type="checkbox" id="scStart"> 在开始菜单中显示（可以在开始菜单里搜索 Glass Weather 启动）</label>
     <label class="check"><input type="checkbox" id="scDesktop"> 桌面快捷方式</label>
     <div id="scStatus" class="status"></div>
-    <div class="row"><button id="cfgExport">导出配置…</button><button id="cfgImport">导入配置…</button></div>
+    <div class="row"><button id="cfgExport">导出配置…</button><button id="cfgImport">导入配置…</button>
+      <button id="openData" class="ghost">打开数据文件夹</button><button id="copyDiag" class="ghost">复制诊断信息</button></div>
     <div id="cfgStatus" class="status"></div>
     <p class="hint">配置（地点、权重、外观）保存在 %APPDATA%\glass-weather，与程序文件分开，更新或移动程序都不会丢；每次保存都会留一份备份。导出的文件不含 API Key（Key 只能在本机账户下解密），换电脑后需要重新填一次。</p>
     <p class="hint">小组件只在托盘里运行，不占任务栏。快捷键 Ctrl+Alt+W 显示或隐藏小组件；托盘里点了「退出」以后，可以从开始菜单或桌面快捷方式重新打开，已经在运行时再打开会直接把小组件显示出来。锁定后鼠标会穿透卡片，只有右上角的锁按钮和小圆点可以操作；解锁后可以拖动、点击展开。注意：为了实现玻璃折射，小组件不会出现在截图和屏幕共享里。</p>
