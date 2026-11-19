@@ -1,0 +1,335 @@
+# Glass Weather 原生重写：交接文档与验收要求
+
+写于 2026-11-19，作者是 Claude（总设计）。接手的人或代理（Codex 等）**先通读本文**，再读：
+- `docs/native-rewrite-research.md`：为什么这么选，成熟软件是怎么做的；
+- `native/spikes/GlassSpike/README.md`：原型实测数据。
+
+本文的"要求"都是**验收标准**：做不到就不算完成。如果有更好的做法，可以改，但要在本文末尾的「变更记录」里写明改了什么、为什么改，并附上实测数据。
+
+---
+
+## 0. 一页摘要
+
+- **目标**：把 Electron 版小组件重写成原生 Windows 程序（C# / .NET 10），**外观和交互与原版一致**，同时做到实时渲染、轻量、低占用、可扩展。
+  - Electron 版保留在原处（`src/`），新版本验收通过之前**不改、不删**。
+- **现状**：
+  - 已经做完三个原型，在 `native/spikes/GlassSpike/`：玻璃、拖动、桌面层级。已验证的点见第 3 节。
+  - 天气引擎移植还没开始。**要等主工作区里 `src/core/` 的改动提交之后**才能开始（权重训练会话在改它）。
+  - 用户暂时不想动前端，所以正式应用要等用户说开始才做。
+- **接下来**：按第 5 节的里程碑 M1 → M6 依次做。每个里程碑都有验收清单，**过了一个再做下一个**。
+
+---
+
+## 1. 不可违背的规则
+
+1. **只在 `native/` 里工作。**
+   - 不改 `src/`、`test/`、`tools/`、`docs/weight-training-plan.md`、`docs/current-weights.md`、`docs/training-spec.md`、`docs/data-sources.md`、根目录的 `.gitignore`。这些属于 Electron 版和权重训练。
+   - 唯一的例外：`src/core/fusion/priors.json` 由权重训练维护，原生引擎**只读不写**。
+2. **用户数据**：
+   - 位置：`%APPDATA%\glass-weather\`。
+   - 开发和测试一律加 `--profile=<临时目录>`，不碰真实配置，不改快捷方式、开机自启和全局热键。
+3. **会动鼠标或弹出窗口的测试**（模拟输入、Win+D、显示桌面）：
+   - 运行前必须先告诉用户；
+   - 用户在全屏程序或游戏里时不跑（本机用户经常开着英雄联盟）；
+   - 每次按下鼠标前，都要确认光标下面确实是被测窗口。
+4. **DeepSeek Harness（dsh）**：不要在仓库里用 `--permission-mode workspace-write` 运行。它会给目录打上低完整性标签，导致仓库里的所有 exe 崩溃。要委托它干活，就在仓库外的副本里做。
+5. **提交**：只提交 `native/` 下自己改的文件。工作区里有别的会话未提交的改动（`docs/*`、`src/core/*`、`tools/archive/`），不要动，也不要 stash、reset 或切换分支。
+6. **不复制 GPL 代码**：Rainmeter 和 Lively 是 GPL 协议，只学思路，代码自己写。
+7. **完成的标准是实测通过，不是"看起来写好了"**：每个里程碑都要附上测试输出和实测数字。
+
+---
+
+## 2. 已定的技术方案
+
+| 部分 | 决定 | 不要改成 |
+|---|---|---|
+| 运行时 | .NET 10 LTS（SDK 10.0.404 已装） | .NET 8（已停止支持） |
+| 小组件窗口 | 纯 Win32（P/Invoke），`WS_POPUP` + `WS_EX_TOOLWINDOW \| WS_EX_NOACTIVATE \| WS_EX_NOREDIRECTIONBITMAP \| WS_EX_LAYERED` | WPF、WinUI、WinForms、WebView2 |
+| 渲染 | D3D11 + DirectComposition（预乘 alpha 交换链，FLIP_SEQUENTIAL，帧延迟可等待对象，最大帧延迟 1）；文字和图标用 Direct2D/DirectWrite 画在同一块表面上；绑定库用 Vortice.Windows 3.8.x | GDI、`UpdateLayeredWindow` 软件路径 |
+| 背景采集 | DXGI Desktop Duplication，后台线程运行，只拷脏矩形和移动矩形（GPU→GPU），有帧率上限；窗口设 `WDA_EXCLUDEFROMCAPTURE` | Windows.Graphics.Capture（Win10 上有黄框）、BitBlt |
+| 拖动 | 系统移动循环（`SC_MOVE`）；位置、阈值和锁定在 `WM_WINDOWPOSCHANGING` 里处理 | 自己轮询光标再 `SetWindowPos`（Electron 版就是这么做的，所以拖不稳） |
+| 桌面层级 | `SetWindowPos(HWND_BOTTOM)`；按 z 序判断是否正在显示桌面，是就临时置顶 | 挂到 `WorkerW` 或 `Progman` 下当子窗口；把 owner 设成桌面；插到别的进程的窗口后面 |
+| 设置窗口 | 单独的 WPF 程序（`GlassWeather.Settings.exe`，.NET 10 Fluent 主题），按需启动，用命名管道和小组件通信 | 在小组件进程里加载 WPF |
+| 天气引擎 | C# 类库 `GlassWeather.Core`，逐模块移植 `src/core/`；用 Node 版生成的标准答案做测试 | Node 侧车 |
+| 测试 | xUnit；标准答案 JSON 由 `native/tools/golden/*.js` 调用 Node 版生成 | — |
+
+建议的目录结构：
+
+```
+native/
+  GlassWeather.sln
+  src/GlassWeather.Core/        天气引擎 + 配置 + 日志（不依赖任何 UI）
+  src/GlassWeather.Widget/      小组件 exe（Win32 + D3D）
+  src/GlassWeather.Settings/    设置窗口 exe（WPF）
+  src/GlassWeather.Ipc/         两个进程共用的命名管道消息定义
+  tests/GlassWeather.Core.Tests/
+  tools/golden/                 生成标准答案的 Node 脚本
+  spikes/                       原型（只作参考，不进正式构建）
+```
+
+---
+
+## 3. 原型已经证明的结论（`native/spikes/GlassSpike/`）
+
+测试环境：RTX 4070 SUPER，2560×1440@279Hz，Windows 25H2，UAC 关闭（explorer 以高完整性运行）。
+
+| 结论 | 证据 |
+|---|---|
+| 玻璃着色器可以一比一移植，画面一致 | `--shot` 截图与原版对比 |
+| 背景一直在变时：上限 60 fps 约单核 5–6%，上限 30 fps 约 2–4%；Electron 约 22% | `spike.log` 里的 stats 行 |
+| 每帧 CPU 0.3 ms；背景变化到上屏 2–5 ms；悬停到上屏 0.2–2 ms | 同上 |
+| 系统移动循环拖动：落点准确；点击和 2 px 抖动都算点击 | `spikes/tools/spike-input-test.ps1` |
+| `WS_EX_LAYERED` + DComp 能正常显示；卡片外的区域切换 `WS_EX_TRANSPARENT` 后可以点穿 | `--no-exclude` 截屏；`WindowFromPoint` |
+| `HWND_BOTTOM` 会落在 Progman 正上方 | `--diag` 日志："next window down is Progman" |
+
+**原型阶段踩到的坑**（正式代码必须照此处理）：
+1. **带 `WS_EX_NOACTIVATE` 的窗口，`DefWindowProc` 收到 `WM_NCLBUTTONDOWN(HTCAPTION)` 不会进入移动循环。** 要自己处理：`WM_NCLBUTTONDOWN` → 调用 `DefWindowProc(hwnd, WM_SYSCOMMAND, SC_MOVE|HTCAPTION, lParam)`。
+2. **显示器是 279Hz 时，Desktop Duplication 每次刷新都会给一帧。** 必须限制取帧频率（默认 60，高精度等待计时器），中间的脏矩形 DXGI 会自动累积。
+3. **`SetWindowPos` 插到别的进程窗口之后，会失败并返回错误 5**（本机 UAC 关闭；任务栏在另一个 z-order band）。所以只用 `HWND_BOTTOM` / `HWND_TOP` / `HWND_TOPMOST` / `HWND_NOTOPMOST`。
+4. **25H2 上 Win+D 之后，前台窗口是 `ForegroundStaging` / `XamlExplorerHostIslandWindow`**，不是 Progman/WorkerW。判断"桌面正在显示"要看 z 序：从上往下，跳过隐藏、cloaked、置顶和自己的窗口，第一个碰到的是 Progman 就说明桌面正在显示。
+5. **不要用 CS_DBLCLKS**，否则快速的第二次点击会变成双击。右键要自己处理 `WM_NCRBUTTONDOWN`/`UP`，否则会弹出系统菜单。
+6. **弹出菜单需要一个能成为前台的 owner 窗口**（小组件本身不激活）：用一个隐藏的 owner 窗口，先 `SetForegroundWindow(owner)`，再 `TrackPopupMenuEx`，最后 `PostMessage(owner, WM_NULL)`。
+7. **用 `SendInput` 写测试时**：x64 上 `INPUT` 结构体是 **40 字节**（多一个字段就会被系统静默拒绝）；还要按 `SM_SWAPBUTTON` 选主键。
+8. **Windows PowerShell 5.1 会把没有 BOM 的 .ps1 当成 ANSI 读**，路径里的"桌面"会变成乱码。测试脚本只用 ASCII，路径通过参数传进去。
+
+**原型里需要在正式代码里改掉的地方**：
+- 文字每帧都重新排版：改成文字变化时才排版，并缓存成纹理。
+- 菜单 owner 和小组件共用一个窗口类：分开注册。
+- 只支持和渲染设备在同一块显卡上的显示器。
+- 没处理屏幕旋转，也没处理 `DXGI_ERROR_DEVICE_REMOVED`（显卡驱动重置）。
+- 交换链的 Resize 和渲染线程之间有竞态（目前靠在渲染线程里应用"待处理尺寸"规避，要改成正式的线程模型）。
+
+---
+
+## 4. 功能规格（与 Electron 版对齐）
+
+所有常数都以 Electron 源码为准。下面列出出处，**移植时打开对应文件逐项对照**，不要凭记忆写。
+
+### 4.1 卡片尺寸与布局（`src/main.js`、`src/renderer/style.css`、`src/renderer/app.js`）
+
+- 布局：PAD = 28，卡片宽 340，紧凑高 176，展开高 600，圆角 28，玻璃 bezel 26。单位都是逻辑像素，乘以 DPI/96 换成物理像素。
+- 紧凑态各元素的位置、字号、颜色以 `style.css` 为准：
+  - `.place`、`.dots`、`.temp`（58px Light，° 为 34px）、`.bigicon`（74px）、`.cond`、`.nowcast`、`.metrics`（四列 1fr 1fr 1.25fr 1.15fr）。
+- 展开态：
+  - 分钟降水条形图（有数据时）、逐小时（25 格，每格 42px 宽，滚轮横向滚动）、7 日预报（温度条的渐变色用 `tempColor`）、详情 3×2 宫格、底部数据源说明，以及刷新和设置两个按钮。
+  - `.more` 区域超出时可以纵向滚动。
+- 文案、格式化规则逐字照抄 `app.js` 的 `renderLoc` / `renderMore` / `sourceTag` / `ago` / `aqiColor` / `tempColor`，包括：
+  - "未来 12 小时降水概率较低"；
+  - "· n 个数据源 ±x.x°"；
+  - 数据源占比；
+  - "测试权重"标记。
+- 字体按顺序回退：Segoe UI Variable Display → Segoe UI Variable Text → Segoe UI → Microsoft YaHei UI。文字带阴影 `0 1px 2px rgba(0,0,0,.22)`。
+- 图标：`src/renderer/icons.js` 里是 SVG。用 `ID2D1DeviceContext5::CreateSvgDocument` 直接渲染（Win10 1703+），不要手描。
+- 动画：
+  - 切换城市：旧页面淡出并左移或右移 24px，新页面从反方向进入，时长 0.28–0.32 s，曲线 `cubic-bezier(.2,.8,.2,1)`；
+  - 展开提示箭头只在悬停时显示，展开时旋转 180°；
+  - 刷新按钮在加载中转圈；
+  - 锁定位置时拖动：卡片抖一下，并提示"位置已锁定 · 右键可解锁"，1.6 s 后消失。
+- 没有地点时：显示"还没有设置常用地址 / 点击这里打开设置"，点击打开设置。
+
+### 4.2 玻璃（`src/renderer/glass.js` → `spikes/GlassSpike/Shaders/Glass.hlsl`）
+
+- 着色器已经移植，**数学上不得改动**。参数取自 `config.glass`：blur 4、refraction 1、dispersion 0.14、tint 0.07、dark 0.35；拖动时额外色散 = clamp(速度/2200, 0, 1) × 0.35。
+- 果冻弹簧：k = 220，c = 15；位移目标 −速度 × 0.006，限制在 ±10；缩放 ±5% / 2.5%；速度平滑公式 v = 0.6v + 0.4·瞬时速度；松手后速度按 e^(−10t) 衰减。原型的 `CardState.cs` 已经照抄。
+- 高度缓动 e^(−14t)，透明度缓动 e^(−12t)。
+- "始终置顶 + 鼠标穿透 + fadeLocked"三者同时开启时，悬停时透明度降到 0.22。
+- 背景重绘上限默认 60 fps。以下情况停止采集：小组件隐藏、系统锁屏或睡眠、卡片被别的窗口完全挡住（用 `DwmGetWindowAttribute` 或可见区域判断，参考 Lively 的 95% 覆盖规则）。
+
+### 4.3 交互（`src/main.js`、`app.js`，以及原型的 `WidgetWindow.cs`）
+
+| 操作 | 行为 |
+|---|---|
+| 左键点卡片 | 位移小于 4 逻辑 px 算点击：点在紧凑区，或卡片未展开时，切换展开/收起；展开时确保卡片不超出屏幕（`ensureOnScreen`） |
+| 左键拖卡片 | 系统移动循环；被抓住的点始终保持在光标下（逻辑坐标，跨 DPI 也成立）；松手后吸附：卡片边缘距工作区 10px 边距在 18px 以内就吸过去（左、右、上） |
+| 锁定位置时拖动 | 窗口不动，抖一下并提示 |
+| 圆点 | 点击切换到对应地点；悬停时圆点放大、底板变亮 |
+| 滚轮 | 在逐小时区域内横向滚动；在展开区域内纵向滚动；其他地方切换地点（350 ms 防抖） |
+| 右键 | 菜单：立即刷新、锁定位置、显示层级（单选）、鼠标穿透（仅"始终置顶"时可用）、重置位置、设置…、隐藏小组件 |
+| 悬停 | 事件驱动（`TrackMouseEvent`）：进入卡片的那一帧就显示悬停效果 |
+| 卡片外区域 | 光标进入时设 `WS_EX_TRANSPARENT`；光标回到卡片上或离开窗口时取消（期间允许 10ms 定时器检查，这是唯一允许的鼠标轮询） |
+
+### 4.4 显示层级
+
+- **在桌面上**（默认）：`HWND_BOTTOM`；在 `WM_WINDOWPOSCHANGING` 里给非自身发起的 z 序变化加 `SWP_NOZORDER`。桌面正在显示时临时置顶，离开后取消置顶再回到 `HWND_BOTTOM`。触发时机：`EVENT_SYSTEM_FOREGROUND` 事件，外加 1 s 兜底定时器。
+- **普通窗口**：`HWND_NOTOPMOST` 后再 `HWND_TOP`。
+- **始终置顶**：`HWND_TOPMOST`。只有这个层级允许开鼠标穿透。
+- explorer 重启时（`TaskbarCreated` 消息）重新应用层级，并重新添加托盘图标。
+
+### 4.5 系统集成（`src/main.js`）
+
+- **单实例**：用命名 mutex（`Local\io.github.glassweather.widget`）。第二个实例通过命名管道把命令行参数转发给第一个实例，然后退出。参数：`--show`、`--hide`、`--reset-position`、`--layer=`、`--position-locked=on|off`、`--click-through=on|off`、`--snapshot`；不带参数就是显示小组件。
+- **托盘**（`Shell_NotifyIcon`）：
+  - 单击切换显示/隐藏；
+  - 菜单同右键菜单，另加"设置…"、"开机自启"、"重置位置"、"退出"；
+  - 首次运行弹一次气泡提示"图标在 ^ 里"，之后在配置里记 `trayHintShown`。
+- **全局热键**：`RegisterHotKey`，Ctrl+Alt+W，切换显示/隐藏。隔离运行（`--profile`）时不注册。
+- **开机自启**：写 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 的 `io.github.glassweather.widget`。
+  - 本机现在有两个值指向 Electron：`GlassWeather` 和 `io.github.glassweather.widget`。
+  - **切换到原生版之前不要改它们**。切换时把这两个值都换成原生 exe（只保留一个），这一步要用户确认。
+- **快捷方式**：开始菜单和桌面的 `Glass Weather.lnk`，可以修复失效的目标。AppUserModelID 用 `io.github.glassweather.widget`。
+- **电源事件**：睡眠或锁屏时停止采集；唤醒或解锁后恢复，并在 5 s 后刷新天气。`WM_DISPLAYCHANGE` 或 DPI 变化时重建采集，并检查位置是否还在屏幕内。
+- **"隐藏"**：可以真正调用 `ShowWindow(SW_HIDE)`。Electron 版那些规避 Chromium 问题的写法，原生版不需要。
+
+### 4.6 设置窗口（`src/settings/*`，WPF 独立程序）
+
+功能逐项对齐 `settings.html` 和 `settings.js`：
+- **我的地点**：列表、★ 常用、排序、删除；搜索（和风 + OSM，最后用 Open-Meteo 兜底）；坐标输入，支持十进制、度分秒、"北纬23度7分45秒"三种格式，解析规则见 `src/settings/coords.js`，要移植并配测试；区域选择 CN / OTHER。
+- **数据源 API**：和风 Host + Key、测试连接、保存、清除；"其他平台"列表（`registry.publicInfo`）。
+- **数据源面板**：选择地点、按预报时段切换，展示每个源的状态、权重和占比；用户权重；刷新间隔 10/15/30 分钟。
+- **玻璃效果**滑块和"恢复默认"；**其他**：层级、锁定位置、鼠标穿透、开机自启、开始菜单和桌面快捷方式、导出/导入配置、打开数据文件夹、复制诊断信息。
+- 配置恢复提示条（`recovered` 为 backup、defaults 或 unreadable 时）。
+- 首次运行（没有任何配置）时自动打开设置。
+
+### 4.7 配置与数据兼容（`src/config.js`、`src/core/fsx.js`）
+
+文件：`%APPDATA%\glass-weather\config.json`、`config.json.bak`、`weather-cache.json`、`sources-cache.json`。
+
+- **读**：读出错时，按错误分三类处理：
+  - 文件不存在：首次运行；
+  - IO 错误（被杀毒软件或索引占用）：最多重试 12 次，退避 100–400 ms；仍失败就标记"不可读"，**之后绝不写这个文件**，每 2 s 重试一次，最长 10 分钟，期间的修改先挂起，能读了再应用；
+  - JSON 损坏：把原文件改名为 `config.json.corrupt-<毫秒时间戳>` 保留，然后读 `.bak`。
+  - 允许文件开头带 UTF-8 BOM。
+- **写**：
+  - 原子写入：写临时文件 `config.json.tmp-<8位hex>` → fsync → rename；遇到 EPERM/EBUSY/EACCES 时退避重试，最多 8 次；跨卷失败时退回拷贝。
+  - 写之前，如果现有文件是合法 JSON，先复制成 `.bak`。
+  - 启动时清理残留的临时文件。
+- **schemaVersion = 3**，迁移规则 1→2、2→3 照抄 `MIGRATIONS`。迁移前把原文件备份为 `config.json.v<旧版本>.bak`。
+- **合并默认值**：顶层浅合并；`qweather`、`weights`、`glass`、`providers` 四个对象做一层深合并。默认值照抄 `DEFAULTS`。
+- **未知字段原样保留**，不能丢（Electron 版可能还会读写同一个文件）。
+- **窗口位置**：Electron 存的 `position` 是 DIP 坐标。原生版写到**新字段** `nativePosition: {x, y, dpi}`（物理像素），不覆盖 `position`；没有 `nativePosition` 时，用 `position` × 缩放比例换算一次。
+- **和风 Key**：
+  - 解密旧值：`keyEnc = "dpapi:" + base64(...)`，解码后的内容以 `v10` 开头，是 Chromium OSCrypt 格式：12 字节 nonce + 密文 + 16 字节 tag，算法 AES-256-GCM。
+  - AES 密钥取自 `%APPDATA%\glass-weather\Local State` 里的 `os_crypt.encrypted_key`：base64 解码后去掉开头的 `DPAPI` 5 个字节，再用 `ProtectedData.Unprotect`（CurrentUser）解开。
+  - 读到旧格式的 Key 后**不要改写**它，保证 Electron 版还能读。只有用户在原生版里重新保存 Key 时，才写新格式 `dpapi-u:` + base64(DPAPI CurrentUser)，并在 README 里说明：Electron 版读不了新格式的 Key。
+  - 也要支持 `plain:` + base64。
+- **导出/导入**：导出时去掉 Key 和 position；导入时校验经纬度、拒绝更高的 schemaVersion、迁移，并保留本机的 Key。
+- **日志**：写 `%APPDATA%\glass-weather\native.log`，不和 Electron 的 `main.log` 混在一起，保留最近 1 MB。诊断信息里不能包含 Key、Host、坐标和地名。
+
+### 4.8 天气引擎（`src/core/` → `GlassWeather.Core`）
+
+- **开始前**：确认权重训练会话的改动已经提交（`git log -- src/core` 能看到 METAR、`priors.json`）。以那个提交号作为移植基线，写进 `native/tools/golden/BASELINE`。
+- **逐文件移植**：`codes.js`、`http.js`、`fsx.js`、`geo/geocode.js`、`providers/*`（openmeteo、qweather、hko、nws、brightsky、metar、registry）、`fusion/fuse.js`、`fusion/priors.js`、`fusion/nowcast.js`、`service.js`。
+- **priors.json**：**运行时直接读** `src/core/fusion/priors.json` 的同一份内容，打包时复制进安装目录。不要把数字抄进 C# 代码。
+- **HTTP**：用 `HttpClient`（默认走系统代理），超时 10 s，超时的错误文案是"请求超时"。
+- **调度**：常用地点每 `refreshMinutes` 分钟刷新，其他地点 60 分钟；失败 3 分钟后重试；切换到某个地点时，数据超过 15 分钟就刷新。
+- **单个数据源失败时**：沿用它最近一次成功的数据，最长 6 小时；模型类的"当前值"从逐小时序列重新取。
+- **缓存**：缓存文件格式和 Electron 版一致（双方可以互相读）。
+- **时间**：全部用 Unix 毫秒（`long`）。日期按 `tzOffset` 换算成本地日期，**不要**用 `DateTime.Now` 的本机时区。
+- **浮点**：用 `double`。排序、取中位数、`Math.Round` 的语义要和 JS 一致：JS 的 `Math.round` 是 0.5 向上取整，C# 默认是银行家舍入，要写 `Math.Floor(x + 0.5)`。
+
+### 4.9 一致性测试（"融合结果与 Node 版一致"的定义）
+
+1. `native/tools/golden/make-golden.js`：
+   - 读取 `test/fixtures/*` 和测试里的人造输入；
+   - 依次调用 Node 版的 parse、`fuse()`、`applyNowcast()`；
+   - 把**输入和输出**都写成 `native/tests/golden/*.json`。
+   - 至少覆盖：`test/fusion.test.js`、`test/providers.test.js` 里每个用例的输入；各数据源测试素材的解析结果；再加 10 组随机生成的多源输入（固定随机种子）。
+2. C# 测试读取同样的输入，逐字段比较：数值误差 ≤ 1e-9；字符串、分类、状态、数组顺序完全一致。
+3. `test/fusion.test.js`、`test/providers.test.js`、`test/config.test.js` 里的每一条断言都要移植成 xUnit 测试，通过数与 Node 版一致（目前 Node 版是 47 项）。
+4. Node 版引擎以后再改时：重新生成标准答案 → C# 测试变红 → 跟着改。
+
+---
+
+## 5. 里程碑与验收
+
+### M1　引擎移植（GlassWeather.Core）
+- [ ] BASELINE 写明了基线提交号；
+- [ ] 标准答案生成脚本可以重复运行，输出稳定；
+- [ ] `dotnet test` 全部通过：标准答案一致（1e-9），并且 Node 测试的每一条断言都有对应；
+- [ ] 小命令行 `GlassWeather.Core.Cli <lat> <lon> [--json]` 的输出与 `node tools/fuse-cli.js` 在同一时刻对比，字段一致（实时数据允许因请求时间不同而有差异，要记录对比结果）。
+
+### M2　配置与数据兼容
+- [ ] `test/config.test.js` 的每一种场景都有 C# 测试：损坏、备份恢复、不可读不覆盖、迁移、导入导出、BOM、临时文件清理；
+- [ ] 用**用户真实配置的拷贝**（复制到临时目录）测试：地点、权重、玻璃参数、和风 Key（能解出来，并且用它请求和风成功）全部读出；写回后，Electron 版读这份拷贝依然正常。
+
+### M3　小组件外壳
+- [ ] 由原型演进而来，第 3 节列出的"需要改掉的地方"全部改掉；
+- [ ] 托盘、单实例与参数转发、热键、开机自启（隔离模式下不注册）、快捷方式、电源事件、explorer 重启、显示器热插拔、跨显卡的显示器；
+- [ ] **Win+D 和"显示桌面"实测**：在桌面层级下，显示桌面时小组件可见、可点；切回窗口后回到桌面层；
+- [ ] **多显示器且不同缩放下的拖动**：需要用户提供两块屏，或者用虚拟显示器验证，抓住的点不漂移；
+- [ ] 显卡驱动重置（`dxcap -forcetdr` 或类似方法）之后能自动恢复。
+
+### M4　卡片界面
+- [ ] 第 4.1 节列出的全部元素和动画；
+- [ ] **视觉对比**：
+  - 用 Electron 的 `npx electron . --debug-snapshot --profile=<tmp>` 生成 `debug/compact.png`、`expanded.png`；
+  - 原生版用相同的配置和缓存数据，以 `--shot` 输出同样两张图；
+  - 两组并排放进 `native/tests/visual/`，元素位置偏差 ≤ 2px，字号和颜色一致；
+  - 差异列成清单交给用户确认。
+
+### M5　设置程序
+- [ ] 第 4.6 节的功能全部可用；
+- [ ] 保存后小组件即时生效（通过命名管道），并且只在地点、Host、Key、权重变化时才触发刷新；
+- [ ] 坐标解析测试：移植 `coords.js` 的规则，用例不少于 15 个。
+
+### M6　打包、交付、切换
+- [ ] 安装包：每用户安装，不需要管理员权限；卸载时不删 `%APPDATA%\glass-weather`；安装包里带 priors.json；
+- [ ] `native/README.md`：构建、运行、测试、目录结构、与 Electron 共存和切换的方法；
+- [ ] e2e 交互测试：把 `tools/e2e` 的思路移植到 `native/tools/e2e`，覆盖 3 种层级 × 是否锁定 × 是否显示，外加 Win+D、长时间被遮挡、长时间隐藏；
+- [ ] **切换**：用户确认后，把开机自启和快捷方式指向原生版。Electron 版是否删除，由用户决定。
+
+---
+
+## 6. 质量要求
+
+### 6.1 性能预算（必须实测并写进每个里程碑的报告）
+
+| 场景 | 预算 |
+|---|---|
+| 背景静止、无交互 | CPU < 0.5% 单核，每秒 0 帧 |
+| 背景一直在变（视频、游戏） | 默认上限 60 fps 时 ≤ 6% 单核；提供 30 fps 选项 |
+| 拖动、展开动画 | 跟随显示器刷新率，每帧 CPU < 0.5 ms，不掉帧 |
+| 悬停或点击到画面变化 | ≤ 1 帧 |
+| 内存 | 工作集目标 < 60 MB，硬上限 100 MB（原型 75–90 MB：用 NativeAOT、裁剪、文字纹理缓存来压） |
+| 冷启动到第一帧 | < 500 ms |
+| 设置程序 | 关闭后进程退出，不常驻 |
+
+### 6.2 代码要求
+
+- 小组件进程里**不允许**：WPF、WinForms、WebView、任何"每隔 N 毫秒检查一下"的循环。第 4.3 节的 10ms 穿透定时器和第 4.4 节的 1 s 层级兜底，是仅有的两个例外。
+- UI 线程上任何一次处理都不能超过 8 ms。网络、文件 IO 和引擎计算都放到后台。
+- 所有 COM 和 D3D 对象都要释放；设备丢失后要能重建。
+- 新增 NuGet 依赖要在变更记录里说明理由。现在允许的：Vortice.*、xUnit、Microsoft.Windows.CsWin32（如果要用的话）。
+- 注释写"为什么"，不写"做了什么"；踩过的坑要在对应代码旁边注明。
+
+### 6.3 交付报告
+
+每完成一个里程碑，在 `native/progress/Mx.md` 写：
+- 做了什么；
+- 测试命令和完整输出；
+- 实测的性能数字；
+- 和本文要求的偏差，以及原因；
+- 还没做的事。
+
+不允许只写"已完成"、不给证据。
+
+---
+
+## 7. 给验收人（Claude 或用户）的检查清单
+
+- [ ] `git diff --stat` 只有 `native/` 下的改动；
+- [ ] `dotnet build -c Release` 没有警告（spikes 目录除外），`dotnet test` 全部通过；
+- [ ] 标准答案测试的基线提交号就是当前 `src/core/` 的版本，不是过期的；
+- [ ] 抽查 3 处常数：果冻弹簧 k=220/c=15、吸附 10/18、色散 /2200×0.35；
+- [ ] 拖动代码里没有轮询光标再 `SetWindowPos` 的循环；
+- [ ] 小组件进程没有引用 WPF；
+- [ ] 用真实配置的拷贝跑一次，地点和 Key 都在；
+- [ ] 性能数字是在背景一直变化的条件下测的（开着视频或游戏）；
+- [ ] 视觉对比图存在，并且差异已经列明。
+
+---
+
+## 8. 没有定论的问题（遇到时先问用户）
+
+1. 背景重绘上限默认 60 还是 30？60 更跟手，30 更省电。建议默认 60，在设置里可选。
+2. 切换到原生版后，Electron 版删不删？
+3. 新格式的和风 Key 让 Electron 版读不了，用户能否接受？（切换之后可以接受；共存期间不要改写 Key）
+4. Windows 10 的验证环境：虚拟机还是另一台电脑？
+
+---
+
+## 变更记录
+
+| 日期 | 谁 | 改了什么 | 为什么 |
+|---|---|---|---|
+| 2026-11-19 | Claude | 初版 | — |

@@ -1,0 +1,97 @@
+using System.Diagnostics;
+
+namespace GlassSpike;
+
+// Card animation state. The UI thread sets targets and feeds drag samples; the render thread steps the physics.
+// Constants are copied from src/renderer/app.js (frame()) so the motion matches the Electron widget.
+internal sealed class CardState
+{
+    public const float PAD = 28, CARD_W = 340, CARD_H_COMPACT = 176, CARD_H_MAX = 600, RADIUS = 28, BEZEL = 26;
+    public static float WinW => CARD_W + PAD * 2;
+    public static float WinH => CARD_H_MAX + PAD * 2;
+
+    readonly object _lock = new();
+
+    // targets (UI thread)
+    float _targetH = CARD_H_COMPACT, _targetOpacity = 1;
+    bool _dragging;
+    double _lastSampleT; float _lastX, _lastY; bool _haveSample;
+    float _velX, _velY;              // logical px / s, written by drag samples, decayed by Step
+    public bool Hover;               // informational (latency measurement)
+    public long HoverChangedQpc;     // when hover last changed (for latency logging)
+
+    // animated (render thread)
+    public float CardH = CARD_H_COMPACT, Opacity = 1;
+    public float Ox, Oy, Sx = 1, Sy = 1;
+    float _vox, _voy, _vsx, _vsy;
+    public float Speed;
+
+    public bool Expanded { get; private set; }
+
+    public void SetExpanded(bool v) { lock (_lock) { Expanded = v; _targetH = v ? CARD_H_MAX : CARD_H_COMPACT; } }
+    public float TargetH { get { lock (_lock) return _targetH; } }
+
+    public void DragBegin(float x, float y) { lock (_lock) { _dragging = true; _haveSample = false; Feed(x, y); } }
+    public void DragMove(float x, float y) { lock (_lock) Feed(x, y); }
+    public void DragEnd() { lock (_lock) { _dragging = false; } }
+
+    // locked position: the "shake" from app.js onDragBlocked
+    public void Shake()
+    {
+        lock (_lock) _velX += 900;
+        _ = Task.Delay(90).ContinueWith(_ => { lock (_lock) _velX -= 1500; });
+    }
+
+    // positions in logical px (window top-left); same smoothing as app.js onDragMove
+    void Feed(float x, float y)
+    {
+        double t = Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
+        if (_haveSample)
+        {
+            double dt = Math.Max(0.001, t - _lastSampleT);
+            _velX = (float)(_velX * 0.6 + (x - _lastX) / dt * 0.4);
+            _velY = (float)(_velY * 0.6 + (y - _lastY) / dt * 0.4);
+        }
+        _lastX = x; _lastY = y; _lastSampleT = t; _haveSample = true;
+    }
+
+    static float Clamp(float v, float a, float b) => v < a ? a : v > b ? b : v;
+
+    // returns true while something is still moving
+    public bool Step(float dt)
+    {
+        dt = Math.Min(0.05f, dt);
+        bool animating = false;
+        float targetH, targetOp, vx, vy; bool dragging;
+        lock (_lock)
+        {
+            targetH = _targetH; targetOp = _targetOpacity; dragging = _dragging;
+            if (!dragging) { var d = MathF.Exp(-dt * 10); _velX *= d; _velY *= d; }
+            vx = _velX; vy = _velY;
+        }
+
+        if (MathF.Abs(targetH - CardH) > 0.3f) { CardH += (targetH - CardH) * (1 - MathF.Exp(-dt * 14)); animating = true; }
+        else CardH = targetH;
+        if (MathF.Abs(targetOp - Opacity) > 0.005f) { Opacity += (targetOp - Opacity) * (1 - MathF.Exp(-dt * 12)); animating = true; }
+        else Opacity = targetOp;
+
+        const float k = 220, c = 15;
+        float tox = Clamp(-vx * 0.006f, -10, 10), toy = Clamp(-vy * 0.006f, -10, 10);
+        float ax = MathF.Abs(vx) / 2500, ay = MathF.Abs(vy) / 2500;
+        float tsx = 1 + Clamp(ax, 0, 1) * 0.05f - Clamp(ay, 0, 1) * 0.025f;
+        float tsy = 1 + Clamp(ay, 0, 1) * 0.05f - Clamp(ax, 0, 1) * 0.025f;
+        Spring(ref Ox, ref _vox, tox, k, c, dt);
+        Spring(ref Oy, ref _voy, toy, k, c, dt);
+        Spring(ref Sx, ref _vsx, tsx, k, c, dt);
+        Spring(ref Sy, ref _vsy, tsy, k, c, dt);
+        bool jelly = MathF.Abs(Ox) + MathF.Abs(Oy) + MathF.Abs(Sx - 1) + MathF.Abs(Sy - 1) + MathF.Abs(_vox) + MathF.Abs(_voy) > 0.02f;
+        if (!jelly) { Ox = Oy = 0; Sx = Sy = 1; _vox = _voy = _vsx = _vsy = 0; }
+        Speed = MathF.Sqrt(vx * vx + vy * vy);
+        return animating || jelly || dragging || Speed > 5;
+    }
+
+    static void Spring(ref float x, ref float v, float target, float k, float c, float dt)
+    {
+        float a = k * (target - x) - c * v; v += a * dt; x += v * dt;
+    }
+}
