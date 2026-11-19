@@ -14,7 +14,10 @@
   - Electron 版保留在原处（`src/`），新版本验收通过之前**不改、不删**。
 - **现状**：
   - 已经做完三个原型，在 `native/spikes/GlassSpike/`：玻璃、拖动、桌面层级。已验证的点见第 3 节。
-  - 天气引擎移植还没开始。**要等主工作区里 `src/core/` 的改动提交之后**才能开始（权重训练会话在改它）。
+  - 天气引擎移植还没开始，**已经可以开始**：
+    - 权重训练的改动已提交到分支 `feat/weights-metar-native`；
+    - 移植基线是提交 **`3707553`**（共享的 `priors.json`、METAR、观测距离和海拔订正，Node 测试 47 项通过）；
+    - 原生相关的工作也在这个分支上（`5891948` 起），后续继续提交到这里。
   - 用户暂时不想动前端，所以正式应用要等用户说开始才做。
 - **接下来**：按第 5 节的里程碑 M1 → M6 依次做。每个里程碑都有验收清单，**过了一个再做下一个**。
 
@@ -207,7 +210,7 @@ native/
 
 ### 4.8 天气引擎（`src/core/` → `GlassWeather.Core`）
 
-- **开始前**：确认权重训练会话的改动已经提交（`git log -- src/core` 能看到 METAR、`priors.json`）。以那个提交号作为移植基线，写进 `native/tools/golden/BASELINE`。
+- **基线**：提交 `3707553`（分支 `feat/weights-metar-native`），写进 `native/tools/golden/BASELINE`。开始前先运行 `git log --oneline -- src/core`：如果 `3707553` 之后 `src/core/` 又有新提交，就以最新的那个为基线，并在变更记录里注明。
 - **逐文件移植**：`codes.js`、`http.js`、`fsx.js`、`geo/geocode.js`、`providers/*`（openmeteo、qweather、hko、nws、brightsky、metar、registry）、`fusion/fuse.js`、`fusion/priors.js`、`fusion/nowcast.js`、`service.js`。
 - **priors.json**：**运行时直接读** `src/core/fusion/priors.json` 的同一份内容，打包时复制进安装目录。不要把数字抄进 C# 代码。
 - **HTTP**：用 `HttpClient`（默认走系统代理），超时 10 s，超时的错误文案是"请求超时"。
@@ -333,3 +336,4 @@ native/
 | 日期 | 谁 | 改了什么 | 为什么 |
 |---|---|---|---|
 | 2026-11-19 | Claude | 初版 | — |
+| 2026-11-19 | Claude | 写明引擎基线 `3707553` 和工作分支 `feat/weights-metar-native` | 权重训练的改动已提交 |
