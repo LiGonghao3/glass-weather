@@ -15,6 +15,12 @@ const CARD_H_COMPACT = 176;
 // must match build.appId in package.json (installer shortcuts carry it; notifications and taskbar grouping use it)
 const APP_ID = 'io.github.glassweather.widget';
 
+// Chromium marks a window's page "hidden" when Windows reports it fully covered / transparent for a while (native
+// occlusion tracking). Once that happened to this non-focusable widget, the page stopped receiving mouse buttons
+// after it became visible again — the widget looked frozen after sitting under other windows on the desktop layer.
+// The widget renders continuously anyway (it samples the screen behind it), so occlusion tracking buys nothing here.
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
+
 const args = process.argv.slice(1);
 const DEBUG_SNAPSHOT = args.includes('--debug-snapshot');
 const profileArg = args.find(a => a.startsWith('--profile='));
@@ -66,6 +72,7 @@ function setInteractive(on) {
 
 function createWidget() {
   const c = config.get();
+  widgetShown = true;
   const pos = validPosition(c.position) ? c.position : defaultPosition();
   widget = new BrowserWindow({
     x: Math.round(pos.x), y: Math.round(pos.y), width: WIN_W, height: WIN_H,
@@ -87,7 +94,7 @@ function createWidget() {
     if (quitting) return;
     e.preventDefault();
     send('capture', false);
-    widget.hide();
+    hideWidget();
     buildTray();
   });
   widget.on('closed', () => { widget = null; });
@@ -134,7 +141,7 @@ function hitAt(lx, ly) {
 }
 function startCursorPoll() {
   setInterval(() => {
-    if (!widget || widget.isDestroyed() || !widget.isVisible()) return;
+    if (!isShown()) return;
     const p = screen.getCursorScreenPoint(), b = widget.getBounds();
     const inside = p.x >= b.x && p.x < b.x + b.width && p.y >= b.y && p.y < b.y + b.height;
     const h = inside ? hitAt(p.x - b.x, p.y - b.y) : 'none';
@@ -176,10 +183,31 @@ function ensureWidget() {
   return false;
 }
 
+// "Hidden" never really hides the window: once a non-focusable Electron window has been hidden and shown again,
+// Chromium stops delivering mouse button events to the page (wheel still works) — the "frozen widget" bug.
+// So hiding = fully transparent + click-through + capture paused; the OS window itself stays shown.
+let widgetShown = true;
+function isShown() { return !!widget && !widget.isDestroyed() && widget.isVisible() && widgetShown; }
+function hideWidget() {
+  if (!widget || widget.isDestroyed()) return;
+  widgetShown = false;
+  send('capture', false);
+  widget.setOpacity(0);
+  setInteractive(false);
+}
+function showWidget() {
+  if (!widget || widget.isDestroyed()) return;
+  widgetShown = true;
+  if (!widget.isVisible()) widget.showInactive();
+  widget.setOpacity(1);
+  applyLayer();
+  send('capture', true);
+}
+
 function toggleWidget(show) {
   if (ensureWidget()) { buildTray(); return; } // freshly created windows show themselves
-  const vis = show ?? !widget.isVisible();
-  if (vis) { widget.showInactive(); applyLayer(); send('capture', true); } else { send('capture', false); widget.hide(); }
+  const vis = show ?? !isShown();
+  if (vis) showWidget(); else hideWidget();
   buildTray();
 }
 
@@ -192,12 +220,17 @@ function currentLayer() {
   if (l === 'desktop' && !desktopLayer.supported()) return 'normal';
   return LAYERS[l] ? l : 'desktop';
 }
+function setTop(on, level, why) {
+  if (!widget || widget.isDestroyed()) return;
+  if (process.env.GW_DIAG) log('[diag] alwaysOnTop', on, level || '', why);
+  widget.setAlwaysOnTop(on, level);
+}
 function applyLayer() {
   if (!widget || widget.isDestroyed()) return;
   const layer = currentLayer();
   desktopLayer.clearOwner(widget);
   liftedForDesktop = false;
-  widget.setAlwaysOnTop(layer === 'top', 'floating');
+  setTop(layer === 'top', 'floating', 'applyLayer ' + layer);
   if (layer === 'desktop') desktopLayer.placeAboveDesktop(widget);
   else if (layer === 'normal') widget.moveTop();
 }
@@ -216,12 +249,22 @@ function watchDesktopHost() {
   if (process.platform !== 'win32' || !desktopLayer.supported()) return;
   let tick = 0;
   setInterval(() => {
+    // self-healing invariant: the real topmost state must match the layer (and say so when something else changed it)
+    if (widget && !widget.isDestroyed() && isShown() && !dragging) {
+      const want = currentLayer() === 'top' || (currentLayer() === 'desktop' && liftedForDesktop);
+      const real = desktopLayer.isTopmost(widget);
+      if (real !== null && real !== want) {
+        log('layer invariant restored: topmost', want, 'layer', currentLayer(), 'electron thought', widget.isAlwaysOnTop());
+        setTop(!want, undefined, 'invariant reset'); setTop(want, currentLayer() === 'top' ? 'floating' : 'normal', 'invariant');
+        if (!want && currentLayer() === 'desktop') desktopLayer.placeAboveDesktop(widget);
+      }
+    }
     if (currentLayer() !== 'desktop') return;
     if (!widget || widget.isDestroyed()) { if (!quitting) { log('widget window gone, recreating'); ensureWidget(); buildTray(); } return; }
-    if (!widget.isVisible() || dragging) return;
+    if (!isShown() || dragging) return;
     const desk = desktopLayer.foregroundIsDesktop();
-    if (desk && !liftedForDesktop) { liftedForDesktop = true; widget.setAlwaysOnTop(true, 'normal'); }
-    else if (!desk && liftedForDesktop) { liftedForDesktop = false; widget.setAlwaysOnTop(false); desktopLayer.placeAboveDesktop(widget); }
+    if (desk && !liftedForDesktop) { liftedForDesktop = true; setTop(true, 'normal', 'desktop shown'); }
+    else if (!desk && liftedForDesktop) { liftedForDesktop = false; setTop(false, undefined, 'desktop left'); desktopLayer.placeAboveDesktop(widget); }
     else if (!desk && ++tick % 12 === 0) desktopLayer.placeAboveDesktop(widget);   // every ~3 s
   }, 250);
 }
@@ -279,7 +322,7 @@ function buildTray() {
   }
   const c = config.get();
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: widget && !widget.isDestroyed() && widget.isVisible() ? '隐藏小组件' : '显示小组件', accelerator: 'Ctrl+Alt+W', click: () => toggleWidget() },
+    { label: isShown() ? '隐藏小组件' : '显示小组件', accelerator: 'Ctrl+Alt+W', click: () => toggleWidget() },
     ...widgetMenuItems().filter(i => i.label !== '立即刷新' && i.label !== '重置位置'),
     { label: '立即刷新', click: () => weather.refreshAll(true) },
     { type: 'separator' },
@@ -354,13 +397,17 @@ function setupIpc() {
   };
   ipcMain.on('drag-begin', (_e, { ox, oy }) => {
     if (!widget || widget.isDestroyed()) return;
+    if (process.env.GW_DIAG) log('[diag] drag-begin', ox, oy, drag ? '(previous still open)' : '');
     if (drag) finishDrag();
     const start = screen.getCursorScreenPoint();
     drag = { ox, oy, start, moved: false, released: false, t0: Date.now() };
     drag.timer = setInterval(() => {
       if (!drag || !widget || widget.isDestroyed()) return finishDrag();
       const p = screen.getCursorScreenPoint();
-      if (!drag.moved && !config.get().positionLocked && Math.hypot(p.x - start.x, p.y - start.y) >= 4) {
+      const far = Math.hypot(p.x - start.x, p.y - start.y) >= 4;
+      // position locked: tell the user instead of silently not moving (that looked like a frozen widget)
+      if (!drag.moved && far && config.get().positionLocked && !drag.blocked) { drag.blocked = true; send('drag-blocked'); }
+      if (!drag.moved && !config.get().positionLocked && far) {
         drag.moved = true; dragging = true; setInteractive(true);
         if (process.env.GW_DIAG) log('[diag] drag start');
       }
@@ -379,6 +426,7 @@ function setupIpc() {
     }, 8);
   });
   ipcMain.on('drag-release', () => {
+    if (process.env.GW_DIAG) log('[diag] drag-release', drag ? (drag.moved ? 'moved' : 'click') : '(no drag)');
     if (!drag) return;
     drag.released = true;
     if (!drag.moved || desktopLayer.primaryButtonDown() !== true) finishDrag();
@@ -400,8 +448,11 @@ function setupIpc() {
     ]);
     // The widget window can't take focus, and Windows closes a popup menu owned by such a window immediately.
     // The tray icon may open a menu at the cursor from anywhere, so the menu is shown through it.
+    const t0 = Date.now();
+    if (process.env.GW_DIAG) menu.once('menu-will-close', () => log('[diag] context menu closed after', Date.now() - t0, 'ms'));
     if (tray && !tray.isDestroyed() && process.platform === 'win32') tray.popUpContextMenu(menu, screen.getCursorScreenPoint());
     else menu.popup({ window: widget });
+    if (process.env.GW_DIAG) log('[diag] popUpContextMenu returned after', Date.now() - t0, 'ms');
   });
   ipcMain.on('set-layer', (_e, v) => setLayer(String(v)));
   ipcMain.handle('set-expanded', (_e, v, cardH) => {
@@ -524,8 +575,8 @@ function debugSnapshot() {
     [7000, () => shot('compact')],
     [7300, () => widget.webContents.executeJavaScript(`document.querySelector('.dots i[data-idx="1"]').click()`)],
     [8200, () => shot('dot-switched')],
-    [8400, () => { widget.close(); log('after close: destroyed=', widget ? widget.isDestroyed() : 'null', 'visible=', widget && !widget.isDestroyed() && widget.isVisible()); }],
-    [8800, () => { toggleWidget(); log('after tray toggle: visible=', widget && !widget.isDestroyed() && widget.isVisible()); }],
+    [8400, () => { widget.close(); log('after close: destroyed=', widget ? widget.isDestroyed() : 'null', 'visible=', isShown()); }],
+    [8800, () => { toggleWidget(); log('after tray toggle: visible=', isShown()); }],
     [9000, () => send('debug', 'expand')],
     [11000, () => shot('expanded')],
     [12600, () => log('config.locations=', JSON.stringify(config.get().locations.map(l => [l.id, l.name, l.kind])), 'homeId=', config.get().homeId)],
@@ -553,6 +604,12 @@ function debugSnapshot() {
 app.on('second-instance', (_e, argv) => {
   if (argv.includes('--snapshot')) { selfSnapshot(); return; }
   if (argv.includes('--reset-position')) { log('reset position from command line'); resetPosition(); return; }
+  if (argv.includes('--show')) { toggleWidget(true); return; }
+  if (argv.includes('--hide')) { toggleWidget(false); return; }
+  const lockArg = argv.find(a => a.startsWith('--position-locked='));
+  if (lockArg) { setOption({ positionLocked: lockArg.endsWith('=on') }); return; }
+  const ctArg = argv.find(a => a.startsWith('--click-through='));
+  if (ctArg) { setOption({ clickThrough: ctArg.endsWith('=on') }); return; }
   const layerArg = argv.find(a => a.startsWith('--layer='));
   if (layerArg) { log('layer from command line', layerArg); setLayer(layerArg.slice(8)); return; }
   log('second-instance -> show');
@@ -561,10 +618,13 @@ app.on('second-instance', (_e, argv) => {
 
 function selfSnapshot() {
   const dir = app.getPath('userData');
-  const st = { visible: widget && !widget.isDestroyed() && widget.isVisible(), bounds: widget && !widget.isDestroyed() ? widget.getBounds() : null,
+  const st = { visible: isShown(), bounds: widget && !widget.isDestroyed() ? widget.getBounds() : null,
     interactive, cursorInside, layer: currentLayer(), positionLocked: config.get().positionLocked, clickThrough: config.get().clickThrough, expanded: config.get().expanded, tray: !!tray && !tray.isDestroyed(),
-    settingsOpen: !!(settingsWin && !settingsWin.isDestroyed()), displays: screen.getAllDisplays().map(d => d.bounds), cursor: screen.getCursorScreenPoint() };
+    settingsOpen: !!(settingsWin && !settingsWin.isDestroyed()), displays: screen.getAllDisplays().map(d => d.bounds), cursor: screen.getCursorScreenPoint(),
+    cityIndex: config.get().cityIndex, dragging, lifted: liftedForDesktop, hover: lastHover, regions: !!hitRegions,
+    alwaysOnTop: widget && !widget.isDestroyed() ? widget.isAlwaysOnTop() : null, topmost: desktopLayer.isTopmost(widget), desktopForeground: desktopLayer.foregroundIsDesktop() };
   log('snapshot state', st);
+  try { fs.writeFileSync(path.join(dir, 'state.json'), JSON.stringify({ t: Date.now(), ...st })); } catch {}
   const shot = (win, name) => win && !win.isDestroyed() && win.webContents.capturePage()
     .then(img => { fs.writeFileSync(path.join(dir, `snapshot-${name}.png`), img.toPNG()); log('snapshot saved', name); })
     .catch(e => log('snapshot failed', name, e));
@@ -621,7 +681,7 @@ app.whenReady().then(() => {
 
   powerMonitor.on('suspend', () => send('capture', false));
   powerMonitor.on('lock-screen', () => send('capture', false));
-  const wake = () => { if (widget && !widget.isDestroyed() && widget.isVisible()) send('capture', true); setTimeout(() => weather.refreshAll(false), 5000); };
+  const wake = () => { if (isShown()) send('capture', true); setTimeout(() => weather.refreshAll(false), 5000); };
   powerMonitor.on('resume', wake);
   powerMonitor.on('unlock-screen', wake);
   screen.on('display-metrics-changed', () => send('display-changed', displayInfo()));

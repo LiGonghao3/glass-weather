@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('gw', {
   dragRelease: () => ipcRenderer.send('drag-release'),
   onDragMove: (fn) => on('drag-move', fn),
   onDragEnd: (fn) => on('drag-ended', fn),
+  onDragBlocked: (fn) => on('drag-blocked', fn),
   display: () => ipcRenderer.invoke('display'),
   contextMenu: () => ipcRenderer.send('context-menu'),
   setExpanded: (v, h) => ipcRenderer.invoke('set-expanded', v, h),

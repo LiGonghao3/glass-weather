@@ -6,3 +6,7 @@ out/
 .DS_Store
 Thumbs.db
 .cache/
+tools/e2e/e2e-report.txt
+tools/e2e/e2e-main.log
+tools/e2e/probe-report.txt
+tools/e2e/probe-main.log

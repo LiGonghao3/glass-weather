@@ -23,6 +23,7 @@ function load() {
       SetWindowPos: u.func('bool __stdcall SetWindowPos(void* hwnd, void* after, int x, int y, int cx, int cy, uint flags)'),
       SetWindowLongPtrW: u.func('intptr __stdcall SetWindowLongPtrW(void* hwnd, int index, intptr value)'),
       GetAsyncKeyState: u.func('int16 __stdcall GetAsyncKeyState(int vkey)'),
+      GetWindowLongW: u.func('int32 __stdcall GetWindowLongW(void* hwnd, int index)'),
       GetSystemMetrics: u.func('int __stdcall GetSystemMetrics(int index)'),
     };
   } catch (e) { api = false; module.exports.loadError = e; }
@@ -81,4 +82,10 @@ function primaryButtonDown() {
   return (a.GetAsyncKeyState(swapped ? 0x02 : 0x01) & 0x8000) !== 0;
 }
 
-module.exports = { supported, foregroundIsDesktop, placeAboveDesktop, clearOwner, primaryButtonDown, loadError: null };
+// the window's REAL topmost state (WS_EX_TOPMOST), independent of what Electron thinks
+function isTopmost(win) {
+  const a = load(); if (!a || !win || win.isDestroyed()) return null;
+  return (a.GetWindowLongW(ptr(a, hwndOf(win)), -20) & 0x8) !== 0;
+}
+
+module.exports = { supported, foregroundIsDesktop, placeAboveDesktop, clearOwner, primaryButtonDown, isTopmost, loadError: null };

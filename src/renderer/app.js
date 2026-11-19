@@ -251,8 +251,21 @@ window.gw.onDragMove(({ x, y }) => {
   S.winOverride = { x, y };
   S.dirty = true;
 });
+// position locked: a short shake + a hint, so a blocked drag doesn't look like a frozen widget
+let toastTimer = null;
+function toast(text) {
+  let el = document.getElementById('toast');
+  if (!el) { el = document.createElement('div'); el.id = 'toast'; cardEl.appendChild(el); }
+  el.textContent = text; el.classList.add('on');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('on'), 1600);
+}
+window.gw.onDragBlocked(() => {
+  toast('位置已锁定 · 右键可解锁');
+  S.vel.x += 900; S.dirty = true; setFps(60);
+  setTimeout(() => { S.vel.x -= 1500; S.dirty = true; }, 90);
+});
 window.gw.onDragEnd(({ moved }) => {
-  diag('drag end', moved);
+  diag('drag end', moved, 'press', !!S.press, 'released', !!(S.press && S.press.target));
   const press = S.press; S.press = null;
   if (moved) { S.dragging = false; setTimeout(() => { S.winOverride = null; }, 120); }
   else if (press && press.target) onCardClick(press.target);

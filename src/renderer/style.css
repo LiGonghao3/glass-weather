@@ -107,4 +107,8 @@ body { font-family: var(--font); color: var(--fg); -webkit-font-smoothing: antia
 #card:not(.collapsed) .expand-hint { transform: rotate(180deg); }
 #card:not(:hover) .expand-hint { opacity: 0; }
 
-
+/* ---------- transient hint (e.g. "位置已锁定") ---------- */
+#toast { position: absolute; left: 50%; bottom: 12px; transform: translate(-50%, 6px); padding: 4px 12px; border-radius: 12px;
+  background: rgba(0, 0, 0, .45); color: #fff; font-size: 12px; white-space: nowrap; pointer-events: none; opacity: 0;
+  transition: opacity .2s, transform .2s; z-index: 5; }
+#toast.on { opacity: 1; transform: translate(-50%, 0); }
