@@ -1,10 +1,11 @@
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-let cfg, weather = [], renaming = null;
+let cfg, weather = [], providers = [], renaming = null;
 
 const SOURCE_LABELS = {
-  qw: '和风天气', om_best: 'Open-Meteo 最优匹配', om_ecmwf: 'ECMWF IFS', om_gfs: 'NOAA GFS / HRRR', om_icon: 'DWD ICON',
+  qw: '和风天气', hko: '香港天文台', nws: '美国国家气象局 NWS', dwd: '德国气象局 DWD（Bright Sky）',
+  om_best: 'Open-Meteo 最优匹配', om_ecmwf: 'ECMWF IFS', om_gfs: 'NOAA GFS / HRRR', om_icon: 'DWD ICON',
   om_jma: '日本气象厅 JMA', om_ukmo: '英国气象局 UKMO', om_mf: '法国气象局 ARPEGE/AROME', om_gem: '加拿大环境部 GEM',
   om_cma: '中国气象局 GRAPES（仅大陆）', om_knmi: '荷兰 KNMI HARMONIE（欧洲）', om_dmi: '丹麦 DMI HARMONIE（欧洲）',
   om_metno: '挪威 MET Nordic（北欧）', om_ch: '瑞士 ICON-CH（阿尔卑斯）', om_it: '意大利 ICON-2I（意大利）',
@@ -145,7 +146,30 @@ const STATUS = {
   rejected: ['偏差过大，已剔除', 'warn'], na: ['此地点不适用', 'muted'],
 };
 
+const inBbox = (loc, bbox) => (bbox || []).some(([a, b, c, d]) => loc.lat >= a && loc.lat <= b && loc.lon >= c && loc.lon <= d);
+
+function renderProviders() {
+  const el = $('#provList');
+  if (!el) return;
+  el.innerHTML = providers.map((p) => {
+    const enabled = cfg.providers?.[p.id]?.enabled !== false;
+    const here = (cfg.locations || []).filter((l) => inBbox(l, p.bbox)).map((l) => l.name);
+    const applicable = here.length ? `适用于你的地点：${here.join('、')}` : '你目前的地点都不在覆盖范围内';
+    return `<div class="p">
+      <div class="head"><input type="checkbox" id="prov-${esc(p.id)}" data-prov="${esc(p.id)}" ${enabled ? 'checked' : ''}><b>${esc(p.label)}</b><small class="rec">${esc(p.recommend)}</small></div>
+      <div class="meta">覆盖：${esc(p.coverageText)} · 免 Key · <a href="#" data-link="${esc(p.homepage)}">官网</a></div>
+      <div class="meta">${esc(applicable)}</div>
+    </div>`;
+  }).join('');
+}
+
+let srcHorizon = 'now';
+const HORIZONS = [['now', '现在'], ['h48', '48 小时内'], ['d37', '3–7 天']];
+
 function renderSources() {
+  const tabs = $('#srcHorizon');
+  tabs.innerHTML = HORIZONS.map(([k, t]) => `<button class="tab ${k === srcHorizon ? 'on' : ''}" data-h="${k}">${t}</button>`).join('');
+  tabs.onclick = (e) => { const b = e.target.closest('[data-h]'); if (b) { srcHorizon = b.dataset.h; renderSources(); } };
   const sel = $('#srcLoc');
   if (!weather.some((w) => w.id === srcLocId)) srcLocId = (weather.find((w) => w.isHome) || weather[0])?.id ?? null;
   sel.innerHTML = weather.map((w) => `<option value="${esc(w.id)}" ${w.id === srcLocId ? 'selected' : ''}>${w.isHome ? '★ ' : ''}${esc(w.name)}</option>`).join('');
@@ -153,15 +177,21 @@ function renderSources() {
   const loc = weather.find((w) => w.id === srcLocId);
   const r = loc?.result, src = r?.sources || [];
   if (!src.length) { $('#sources').innerHTML = '<div class="hint">暂无数据</div>'; return; }
-  $('#sources').innerHTML = `<div class="s head"><span>数据源</span><span>气温</span><span>权重占比</span><span>状态</span></div>` + src.map((s) => {
+  const shareOf = (s) => (srcHorizon === 'now' ? s.share : s.shares?.[srcHorizon]) || 0;
+  const shown = src.filter((s) => s.status !== 'na').sort((a, b) => shareOf(b) - shareOf(a));
+  const na = src.filter((s) => s.status === 'na');
+  const head = srcHorizon === 'now' ? '当前气温' : srcHorizon === 'h48' ? '未来 48 小时（逐小时）' : '第 3–7 天（逐日）';
+  $('#sources').innerHTML = `<div class="s head"><span>数据源</span><span>${srcHorizon === 'now' ? '气温' : ''}</span><span>${head}权重</span><span>状态</span></div>` + shown.map((s) => {
+    const share = shareOf(s);
     const [txt, cls] = STATUS[s.status] || ['', ''];
     const detail = s.status === 'stale' ? `${s.ageMin} 分钟前` : (s.status === 'failed' || s.status === 'na') ? (s.error || '') : '';
     return `<div class="s ${cls}"><span>${esc(s.label)}</span>
-      <span>${s.temp != null && s.status !== 'failed' && s.status !== 'na' ? s.temp.toFixed(1) + '°' : '—'}</span>
-      <span class="share"><i style="width:${Math.round((s.share || 0) * 100)}%"></i><em>${s.share ? Math.round(s.share * 100) + '%' : '—'}</em></span>
+      <span>${srcHorizon === 'now' && s.temp != null && s.status !== 'failed' ? s.temp.toFixed(1) + '°' : ''}</span>
+      <span class="share"><i style="width:${Math.round(share * 100)}%"></i><em>${share ? Math.round(share * 100) + '%' : (srcHorizon !== 'now' && s.ok ? '无此时段' : '—')}</em></span>
       <span class="st" title="${esc(detail)}">${txt}${detail && s.status === 'stale' ? '（' + esc(detail) + '）' : ''}</span></div>`;
   }).join('')
-    + (r.current ? `<div class="s total"><b>融合结果</b><b>${r.current.temp.toFixed(1)}°</b><span>±${(r.current.spread ?? 0).toFixed(1)}°</span><span>${r.current.n} 个源参与</span></div>` : '');
+    + (r.current && srcHorizon === 'now' ? `<div class="s total"><b>融合结果</b><b>${r.current.temp.toFixed(1)}°</b><span>±${(r.current.spread ?? 0).toFixed(1)}°</span><span>${r.current.n} 个源参与</span></div>` : '')
+    + (na.length ? `<div class="na-line">此地点不适用：${na.map((s) => esc(s.label)).join('、')}</div>` : '');
 }
 
 function slider(container, label, min, max, step, value, onChange) {
@@ -200,7 +230,7 @@ function renderBanner() {
   b.hidden = !msg; b.textContent = msg;
 }
 
-function renderAll() { renderBanner(); renderLocations(); renderQw(); renderSources(); }
+function renderAll() { renderBanner(); renderLocations(); renderQw(); renderProviders(); renderSources(); }
 
 function wire() {
   $$('.tab').forEach((t) => t.onclick = () => {
@@ -237,6 +267,12 @@ function wire() {
   };
   $('#qwClear').onclick = async () => { await save({ qweatherKey: '' }); status('已清除 Key'); };
 
+  $('#provList').onchange = (e) => {
+    const cb = e.target.closest('input[data-prov]');
+    if (!cb) return;
+    save({ providers: { [cb.dataset.prov]: { enabled: cb.checked } } });
+  };
+
   $('#fadeLocked').onchange = (e) => save({ glass: { fadeLocked: e.target.checked } });
   $('#autostart').onchange = (e) => save({ autostart: e.target.checked });
   $('#refresh').onchange = (e) => save({ refreshMinutes: Number(e.target.value) });
@@ -271,7 +307,7 @@ function wire() {
 
 (async () => {
   const s = await window.gw.getSettings();
-  cfg = s.config; weather = s.weather;
+  cfg = s.config; weather = s.weather; providers = s.providers || [];
   wire(); renderAll(); renderSliders(); renderShortcuts(s.shortcuts);
   window.gw.onWeather((w) => { weather = w; renderSources(); });
 })();

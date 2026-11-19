@@ -163,6 +163,15 @@ function fuse(sources, { region = 'OTHER', userWeights = {}, now = Date.now(), t
 
   // ---- per-source report (for the card footer and the settings "数据源" panel)
   const keptW = C.filter(s => temp.kept.includes(s.source)).reduce((a, s) => a + wc(s), 0);
+  // shares per forecast horizon: who contributes to the next 48 h and to days 3–7 (regional models stop after 2–3 days)
+  const H48 = startHour + 48 * H;
+  const farDates = new Set(daily.slice(2, 7).map(d => d.date));
+  const covers = {
+    h48: s => (s.hourly || []).some(h => h.t >= startHour && h.t < H48 && h.temp != null),
+    d37: s => (s.daily || []).some(d => farDates.has(d.date) && d.max != null),
+  };
+  const horizonTotal = Object.fromEntries(Object.entries(covers).map(([k, f]) => [k, ok.filter(f).reduce((a, s) => a + wf(s), 0)]));
+  const horizonShare = (s, k) => (ok.includes(s) && covers[k](s) && horizonTotal[k] > 0 ? wf(s) / horizonTotal[k] : 0);
   const report = sources.filter(Boolean).map((s) => {
     const usable = ok.includes(s);
     const status = s.na ? 'na' : !usable ? 'failed' : tempRejected.has(s.source) ? 'rejected' : s.staleAgeMs ? 'stale' : 'ok';
@@ -173,6 +182,7 @@ function fuse(sources, { region = 'OTHER', userWeights = {}, now = Date.now(), t
       temp: s.current?.temp ?? null,
       weight: usable ? Math.round(w * 100) / 100 : null,
       share: usable && keptW > 0 && temp.kept.includes(s.source) ? w / keptW : 0,
+      shares: { h48: horizonShare(s, 'h48'), d37: horizonShare(s, 'd37') },
       ageMin: s.staleAgeMs ? Math.round(s.staleAgeMs / 60e3) : 0,
     };
   }).sort((a, b) => (b.share - a.share) || ((b.weight ?? -1) - (a.weight ?? -1)));

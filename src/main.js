@@ -220,7 +220,10 @@ function setupIpc() {
   ipcMain.on('refresh', () => weather.refreshAll(true));
 
   // settings window
-  ipcMain.handle('settings:get', () => ({ config: config.public(), weather: weather.state(), shortcuts: shortcutStatus() }));
+  ipcMain.handle('settings:get', () => {
+    const registry = require('./core/providers/registry');
+    return { config: config.public(), weather: weather.state(), shortcuts: shortcutStatus(), providers: registry.publicInfo(config.get().providers) };
+  });
   ipcMain.handle('settings:export', async () => {
     const r = await dialog.showSaveDialog(settingsWin, {
       title: '导出配置', defaultPath: path.join(app.getPath('documents'), `glass-weather-配置-${new Date().toISOString().slice(0, 10)}.json`),
@@ -249,7 +252,7 @@ function setupIpc() {
   });
   ipcMain.handle('settings:save', (_e, patch) => {
     const { qweatherKey, ...rest } = patch;
-    const sig = () => JSON.stringify([config.get().locations.map(l => [l.id, l.lat, l.lon, l.region]), config.get().homeId, config.get().qweather.host, config.get().weights]);
+    const sig = () => JSON.stringify([config.get().locations.map(l => [l.id, l.lat, l.lon, l.region]), config.get().homeId, config.get().qweather.host, config.get().weights, config.get().providers]);
     const before = sig();
     config.set(rest);
     if (qweatherKey !== undefined) config.setQWeatherKey(qweatherKey);

@@ -46,7 +46,8 @@
   </section>
 
   <section>
-    <h2>和风天气</h2>
+    <h2>数据源 API</h2>
+    <h3>和风天气（中国大陆推荐）</h3>
     <p class="hint">可选。不填也能用（只用免费的 Open-Meteo）；填好后国内实况更准，并多出分钟级降水。<b>两项都要填才会启用</b>：Key 证明是你，Host 是和风分配给你账号的专属请求地址。</p>
     <div id="qwState" class="qw-state"></div>
     <label>API Host <span class="req">必填</span><input id="qwHost" placeholder="例如 abc1234xyz.re.qweatherapi.com" spellcheck="false">
@@ -59,13 +60,26 @@
       <button id="qwClear" class="ghost">清除 Key</button>
     </div>
     <div id="qwStatus" class="status"></div>
+
+    <h3>其他平台（当地推荐）</h3>
+    <p class="hint">可选，用来提升当地的精度。只会用在覆盖范围内的地点上，范围外不会发出请求。以下平台都免费、不需要 Key。</p>
+    <div id="provList" class="prov-list"></div>
+    <details>
+      <summary>规划中的平台</summary>
+      <p class="hint">英国气象局 Met Office DataHub（英国，需免费 Key）</p>
+      <p class="hint">法国气象局 Météo-France（法国，需免费账号）</p>
+      <p class="hint">挪威气象局 MET Norway（北欧，需要在请求中提供联系方式）</p>
+      <p class="hint">韩国气象厅 KMA（韩国，需免费 Key）</p>
+      <p class="hint">台湾交通部中央气象署（台湾，需免费授权码）</p>
+    </details>
   </section>
 
   <section>
     <h2>数据源</h2>
     <label class="inline">查看地点 <select id="srcLoc"></select></label>
+    <div id="srcHorizon" class="tabs"></div>
     <div id="sources" class="sources"></div>
-    <p class="hint">卡片上的每个数字都是多源融合的结果。下表是"当前气温"各数据源的读数和所占权重，从高到低排列。目前用的是<b>测试权重</b>（各模型等权，和风实况更高），之后会换成按地区训练出来的权重。</p>
+    <p class="hint">卡片上的每个数字都是多源融合的结果。下表是各数据源所占的权重，从高到低排列，可以切换查看"现在""48 小时内""3–7 天"：区域高分辨率模型通常只算 2–3 天，所以远期的权重分配会不一样。目前用的是<b>测试权重</b>（各模型等权，和风实况更高），之后会换成按地区训练出来的权重。</p>
     <details><summary>高级：手动调整权重倍率</summary>
       <p class="hint">倍率会乘在系统权重上；设为 0 表示停用这个数据源。一般不需要调整。</p>
       <div id="weights" class="weights"></div>

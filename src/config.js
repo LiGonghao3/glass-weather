@@ -14,6 +14,7 @@ const DEFAULTS = {
   qweather: { host: '', keyEnc: '' },
   weights: { qw: 1, om_best: 1, om_cma: 1, om_ecmwf: 1, om_gfs: 1, om_icon: 1, om_jma: 1 },
   glass: { blur: 4, refraction: 1, dispersion: 0.14, tint: 0.07, dark: 0.35, fadeLocked: true },
+  providers: {},
   refreshMinutes: 15,
   locked: false,
   expanded: false,
@@ -87,6 +88,7 @@ class Config {
       qweather: { ...DEFAULTS.qweather, ...(saved.qweather || {}) },
       weights: { ...DEFAULTS.weights, ...(saved.weights || {}) },
       glass: { ...DEFAULTS.glass, ...(saved.glass || {}) },
+      providers: { ...DEFAULTS.providers, ...(saved.providers || {}) },
     };
     // persist a migration or a restore right away; a fresh start or a defaults-recovery waits for the first real change
     if ((m.migrated && loadedSomething) || this.recovered === 'backup') this.save();

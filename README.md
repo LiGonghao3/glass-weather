@@ -30,4 +30,6 @@
 ## 测试
 - `node test/fusion.test.js`：融合引擎的抗异常测试（主力源出错、缺失、过期、模型分歧）。
 - `node test/config.test.js`：配置不丢失测试（损坏恢复、备份、迁移、导出 / 导入）。
+- `node test/providers.test.js`：香港天文台 / NWS / DWD 的解析和覆盖范围判断（离线 fixture）。
+- `node tools/fuse-cli.js <纬度> <经度> [--region CN|OTHER] [--json]`：不启动界面，直接看某个坐标的各源读数和融合结果。
 - `python tools/backtest.py`：用机场实测回测各融合方案（结果写到 `debug/backtest.json`）。

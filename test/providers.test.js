@@ -1,0 +1,285 @@
+// node test/providers.test.js — offline checks for local providers + selection (no network, no Electron)
+const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
+const { CATEGORIES } = require('../src/core/codes');
+const hko = require('../src/core/providers/hko');
+const nws = require('../src/core/providers/nws');
+const brightsky = require('../src/core/providers/brightsky');
+const registry = require('../src/core/providers/registry');
+
+let passed = 0;
+const t = (name, fn) => { fn(); passed++; console.log('ok -', name); };
+
+const fixture = (name) => JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', name), 'utf8'));
+const validCat = (cat) => assert.ok(cat == null || Object.prototype.hasOwnProperty.call(CATEGORIES, cat), `invalid cat ${cat}`);
+const H = 3600e3;
+
+function checkCurrent(c) {
+  assert.ok(c, 'current exists');
+  for (const k of ['time', 'temp', 'feels', 'humidity', 'wind', 'windDeg', 'gust', 'pressure', 'precip', 'cat', 'isDay']) {
+    assert.ok(k in c, `current.${k}`);
+  }
+  validCat(c.cat);
+}
+
+function checkHourly(h) {
+  for (const k of ['t', 'temp', 'humidity', 'feels', 'cat', 'pop', 'precip', 'pressure', 'wind', 'windDeg', 'gust', 'isDay']) {
+    assert.ok(k in h, `hourly.${k}`);
+  }
+  assert.ok(Number.isFinite(h.t), 'hourly t is epoch ms');
+  validCat(h.cat);
+}
+
+// ------------------------------------------------------------------ HKO
+const rhr = fixture('hko-rhrread.json');
+const fnd = fixture('hko-fnd.json');
+
+t('HKO current: shapes, °C, % and icon -> cat', () => {
+  const c = hko.parseRhrread(rhr);
+  checkCurrent(c);
+  assert.equal(c.temp, 20);
+  assert.equal(c.humidity, 73);
+  assert.equal(c.cat, 'overcast'); // icon 60
+  assert.ok(Number.isFinite(c.time));
+});
+
+t('HKO current: Observatory station preferred, median fallback', () => {
+  const j = {
+    temperature: { data: [{ place: '甲', value: 10 }, { place: '香港天文台', value: 21 }, { place: '乙', value: 30 }] },
+    humidity: { data: [{ place: '甲', value: 50 }, { place: '乙', value: 70 }, { place: '丙', value: 90 }] },
+    icon: [50], updateTime: '2026-11-19T14:00:00+08:00',
+  };
+  const c = hko.parseRhrread(j);
+  assert.equal(c.temp, 21);
+  assert.equal(c.humidity, 70);
+  assert.equal(c.cat, 'clear');
+  const only = hko.parseRhrread({
+    temperature: { data: [{ place: '甲', value: 10 }, { place: '乙', value: 20 }, { place: '丙', value: 30 }] },
+    humidity: { data: [] }, icon: [64], updateTime: '2026-11-19T14:00:00+08:00',
+  });
+  assert.equal(only.temp, 20, 'median of all temperatures');
+  assert.equal(only.humidity, null);
+  assert.equal(only.cat, 'heavyRain');
+});
+
+t('HKO icon codes and PSR -> pop', () => {
+  const map = { 50: 'clear', 51: 'few', 52: 'partly', 53: 'shower', 54: 'shower', 60: 'overcast', 61: 'overcast',
+    62: 'lightRain', 63: 'rain', 64: 'heavyRain', 65: 'thunder', 70: 'clear', 77: 'clear', 80: 'partly',
+    81: 'clear', 82: 'partly', 83: 'fog', 84: 'fog', 85: 'haze', 90: 'clear', 91: 'clear', 92: 'partly',
+    93: 'partly', 99: 'overcast' };
+  for (const [code, cat] of Object.entries(map)) assert.equal(hko.hkoIconToCat(Number(code)), cat, `icon ${code}`);
+  assert.equal(hko.psrToPop('高'), 80);
+  assert.equal(hko.psrToPop('中高'), 60);
+  assert.equal(hko.psrToPop('中'), 45);
+  assert.equal(hko.psrToPop('中低'), 25);
+  assert.equal(hko.psrToPop('低'), 10);
+  assert.equal(hko.psrToPop('未知'), null);
+});
+
+t('HKO daily forecast: local dates, max/min, cat, pop, no hourly', () => {
+  const days = hko.parseFnd(fnd);
+  assert.equal(days.length, fnd.weatherForecast.length);
+  for (const d of days) {
+    assert.match(d.date, /^\d{4}-\d{2}-\d{2}$/);
+    assert.ok(Number.isFinite(d.max) && Number.isFinite(d.min));
+    assert.ok(d.max >= d.min);
+    validCat(d.cat);
+    assert.ok(d.pop == null || (d.pop >= 0 && d.pop <= 100));
+    assert.equal(d.sunrise, null); assert.equal(d.uv, null);
+  }
+  assert.equal(days[0].date, '2026-11-20');
+  assert.equal(days[0].pop, 10); // PSR 低
+});
+
+// ------------------------------------------------------------------ NWS
+const nwsHourly = fixture('nws-hourly.json');
+const nwsStations = fixture('nws-stations.json');
+const nwsLatest = fixture('nws-latest.json');
+
+t('NWS compass -> degrees and wind speed parsing', () => {
+  assert.equal(nws.compassToDeg('N'), 0);
+  assert.equal(nws.compassToDeg('NNE'), 22.5);
+  assert.equal(nws.compassToDeg('W'), 270);
+  assert.equal(nws.compassToDeg('ESE'), 112.5);
+  assert.equal(nws.compassToDeg('nw'), 315);
+  assert.equal(nws.compassToDeg('VRB'), null);
+  assert.equal(nws.parseWindSpeed('15 km/h'), 15);
+  assert.equal(nws.parseWindSpeed('10 to 20 km/h'), 15);
+  assert.equal(nws.parseWindSpeed('5 to 15 km/h'), 10);
+  assert.equal(nws.parseWindSpeed('Calm'), 0);
+  assert.equal(nws.parseWindSpeed(''), null);
+});
+
+t('NWS shortForecast keywords (first match wins)', () => {
+  assert.equal(nws.shortForecastToCat('Thunderstorms Likely'), 'thunder');
+  assert.equal(nws.shortForecastToCat('Blizzard'), 'blizzard');
+  assert.equal(nws.shortForecastToCat('Heavy Snow'), 'heavySnow');
+  assert.equal(nws.shortForecastToCat('Snow Showers'), 'lightSnow');
+  assert.equal(nws.shortForecastToCat('Sleet And Freezing Rain'), 'freezing');
+  assert.equal(nws.shortForecastToCat('Heavy Rain'), 'heavyRain');
+  assert.equal(nws.shortForecastToCat('Rain Showers'), 'shower');
+  assert.equal(nws.shortForecastToCat('Rain'), 'rain');
+  assert.equal(nws.shortForecastToCat('Drizzle'), 'drizzle');
+  assert.equal(nws.shortForecastToCat('Fog'), 'fog');
+  assert.equal(nws.shortForecastToCat('Haze'), 'haze');
+  assert.equal(nws.shortForecastToCat('Mostly Cloudy'), 'overcast');
+  assert.equal(nws.shortForecastToCat('Cloudy'), 'overcast');
+  assert.equal(nws.shortForecastToCat('Partly Sunny'), 'partly');
+  assert.equal(nws.shortForecastToCat('Mostly Sunny'), 'few');
+  assert.equal(nws.shortForecastToCat('Sunny'), 'clear');
+  assert.equal(nws.shortForecastToCat('Breezy'), 'partly');
+});
+
+t('NWS hourly: shapes, °C, km/h, %, tz offset, cat', () => {
+  const { hourly, tzOffset } = nws.parseHourly(nwsHourly);
+  assert.equal(hourly.length, 72);
+  assert.equal(tzOffset, -5 * 3600);
+  for (const h of hourly) checkHourly(h);
+  assert.equal(hourly[0].temp, 10);
+  assert.equal(hourly[0].wind, 11);
+  assert.equal(hourly[0].windDeg, 270);
+  assert.equal(hourly[0].cat, 'clear');
+  assert.equal(hourly[0].isDay, false);
+  assert.ok(hourly[0].humidity >= 0 && hourly[0].humidity <= 100);
+});
+
+t('NWS daily: derived from hourly, only dates with >= 20 hours, worst cat wins', () => {
+  const { hourly, tzOffset } = nws.parseHourly(nwsHourly);
+  const days = nws.aggregateDaily(hourly, tzOffset);
+  assert.ok(days.length >= 2);
+  for (const d of days) {
+    assert.match(d.date, /^\d{4}-\d{2}-\d{2}$/);
+    assert.ok(d.max >= d.min);
+    validCat(d.cat);
+    const n = hourly.filter((h) => new Date(h.t + tzOffset * 1000).toISOString().slice(0, 10) === d.date).length;
+    assert.ok(n >= 20, `${d.date} has ${n} hourly values`);
+  }
+  // 19 hours on one day -> dropped; 24 hours on the next -> kept; a single thunder hour makes the day thunder
+  const t0 = Date.parse('2026-11-19T00:00:00-05:00');
+  const synthetic = [];
+  for (let i = 0; i < 19; i++) synthetic.push({ t: t0 + i * H, temp: 10, pop: 0, cat: 'clear' });
+  for (let i = 24; i < 48; i++) synthetic.push({ t: t0 + i * H, temp: 10, pop: 15, cat: i === 30 ? 'thunder' : 'clear' });
+  const agg = nws.aggregateDaily(synthetic, -5 * 3600);
+  assert.deepEqual(agg.map((d) => d.date), ['2026-11-20']);
+  assert.equal(agg[0].cat, 'thunder');
+});
+
+t('NWS latest observation: °C, km/h, Pa -> hPa, < 2 h freshness', () => {
+  const ts = Date.parse(nwsLatest.properties.timestamp);
+  const c = nws.parseLatest(nwsLatest, ts + 30 * 60e3);
+  checkCurrent(c);
+  assert.equal(c.temp, 11.7);
+  assert.ok(Math.abs(c.wind - 5.4) < 1e-9);
+  assert.ok(c.pressure > 850 && c.pressure < 1100, `pressure ${c.pressure} hPa`);
+  assert.ok(Math.abs(c.pressure - 1031.2) < 1e-9);
+  assert.equal(c.cat, 'clear');
+  assert.equal(nws.parseLatest(nwsLatest, ts + 3 * H), null, 'older than 2 h is not used');
+});
+
+t('NWS station parse + haversine distance', () => {
+  const st = nws.parseStations(nwsStations);
+  assert.equal(st.id, 'KNYC');
+  assert.ok(Math.abs(st.lat - 40.78333) < 1e-5 && Math.abs(st.lon + 73.96667) < 1e-5);
+  const km = nws.haversineKm({ lat: 40.71, lon: -74 }, st);
+  assert.ok(km > 5 && km < 12, `distance ${km} km`);
+});
+
+// ------------------------------------------------------------------ Bright Sky / DWD
+const bsCurrent = fixture('brightsky-current.json');
+const bsWeather = fixture('brightsky-weather.json');
+
+t('Bright Sky current: shapes, °C, km/h, hPa, icon -> cat', () => {
+  const c = brightsky.parseCurrent(bsCurrent);
+  checkCurrent(c);
+  assert.equal(c.temp, 5.9);
+  assert.equal(c.humidity, 88);
+  assert.ok(Math.abs(c.wind - 5.8) < 1e-9);
+  assert.equal(c.windDeg, 180);
+  assert.ok(c.pressure > 850 && c.pressure < 1100, `pressure ${c.pressure} hPa`);
+  assert.equal(c.pressure, 990.9);
+  assert.equal(c.cat, 'overcast'); // icon cloudy
+  assert.equal(brightsky.parseCurrent({ ...bsCurrent, sources: [{ distance: 31000 }] }), null);
+});
+
+t('Bright Sky icon/condition -> cat', () => {
+  const map = {
+    'clear-day': 'clear', 'clear-night': 'clear', 'partly-cloudy-day': 'partly',
+    'partly-cloudy-night': 'partly', cloudy: 'overcast', fog: 'fog', wind: 'partly',
+    rain: 'rain', sleet: 'sleet', snow: 'lightSnow', hail: 'thunder', thunderstorm: 'thunder',
+  };
+  for (const [icon, cat] of Object.entries(map)) assert.equal(brightsky.brightskyIconToCat(icon, null), cat, icon);
+  assert.equal(brightsky.brightskyIconToCat(null, 'dry'), 'partly');
+  assert.equal(brightsky.brightskyIconToCat(null, 'fog'), 'fog');
+  assert.equal(brightsky.brightskyIconToCat(null, 'rain'), 'rain');
+  assert.equal(brightsky.brightskyIconToCat(null, 'sleet'), 'sleet');
+  assert.equal(brightsky.brightskyIconToCat(null, 'snow'), 'lightSnow');
+  assert.equal(brightsky.brightskyIconToCat(null, 'hail'), 'thunder');
+  assert.equal(brightsky.brightskyIconToCat(null, 'thunderstorm'), 'thunder');
+});
+
+t('Bright Sky hourly/daily: shapes, local dates, >= 20 hours', () => {
+  const { hourly, tzOffset } = brightsky.parseWeather(bsWeather);
+  assert.equal(hourly.length, 72);
+  assert.equal(tzOffset, 3600);
+  for (const h of hourly) checkHourly(h);
+  assert.equal(hourly[0].temp, 8.9);
+  assert.ok(hourly[0].pressure > 850 && hourly[0].pressure < 1100);
+  const days = brightsky.aggregateDaily(hourly, tzOffset);
+  assert.ok(days.length >= 2);
+  for (const d of days) {
+    assert.match(d.date, /^\d{4}-\d{2}-\d{2}$/);
+    assert.ok(d.max >= d.min);
+    validCat(d.cat);
+    const n = hourly.filter((h) => new Date(h.t + tzOffset * 1000).toISOString().slice(0, 10) === d.date).length;
+    assert.ok(n >= 20, `${d.date} has ${n} hourly values`);
+  }
+});
+
+// ------------------------------------------------------------------ registry
+const hk = { lat: 22.30, lon: 114.17 };
+const ny = { lat: 40.71, lon: -74.00 };
+const berlin = { lat: 52.52, lon: 13.40 };
+const ids = (r) => r.use.map((p) => p.id);
+const naFor = (r, id) => r.na.find((x) => x.source === id);
+
+t('registry: Hong Kong -> HKO only, NWS/DWD not applicable', () => {
+  const r = registry.localProvidersFor(hk, {});
+  assert.deepEqual(ids(r), ['hko']);
+  assert.equal(naFor(r, 'nws').na, true);
+  assert.equal(naFor(r, 'nws').reason, `仅覆盖${registry.LOCAL_PROVIDERS.find((p) => p.id === 'nws').coverageText}`);
+  assert.equal(naFor(r, 'dwd').reason, '仅覆盖德国');
+});
+
+t('registry: New York -> NWS, Berlin -> DWD', () => {
+  assert.deepEqual(ids(registry.localProvidersFor(ny, {})), ['nws']);
+  assert.deepEqual(ids(registry.localProvidersFor(berlin, {})), ['dwd']);
+});
+
+t('registry: disabled provider is not used and says why', () => {
+  const r = registry.localProvidersFor(hk, { hko: { enabled: false } });
+  assert.deepEqual(ids(r), []);
+  assert.equal(naFor(r, 'hko').na, true);
+  assert.equal(naFor(r, 'hko').reason, '已在设置中停用');
+  const all = registry.localProvidersFor(ny, { hko: { enabled: false }, nws: { enabled: false }, dwd: { enabled: false } });
+  assert.deepEqual(all.use, []);
+  assert.equal(all.na.filter((x) => x.reason === '已在设置中停用').length, 3);
+});
+
+t('registry: provider interface + publicInfo enables by default', () => {
+  assert.equal(registry.LOCAL_PROVIDERS.length, 3);
+  for (const p of registry.LOCAL_PROVIDERS) {
+    assert.ok(p.id && p.label && p.recommend && p.coverageText);
+    assert.equal(p.auth, 'none');
+    assert.match(p.homepage, /^https:\/\//);
+    assert.ok(Array.isArray(p.bbox) && p.bbox.length && p.bbox.every((b) => b.length === 4));
+    assert.equal(typeof p.fetch, 'function');
+  }
+  const info = registry.publicInfo({ dwd: { enabled: false } });
+  assert.deepEqual(info.map((x) => x.id), ['hko', 'nws', 'dwd']);
+  assert.equal(info.find((x) => x.id === 'dwd').enabled, false);
+  assert.equal(info.find((x) => x.id === 'hko').enabled, true);
+  for (const x of info) assert.ok(Array.isArray(x.bbox));
+});
+
+console.log(`\n${passed} passed`);

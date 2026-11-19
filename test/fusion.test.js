@@ -80,4 +80,19 @@ t('nowcast: rain falling now overrides a dry condition, not a wet one', () => {
   assert.equal(applyNowcast(wet, mins([[0, 0.1, 'rain']]), now), wet);
 });
 
+t('per-horizon shares: a short-range model drops out of days 3–7', () => {
+  const now = Date.UTC(2026, 10, 19, 0);
+  const hours = (n) => Array.from({ length: n }, (_, i) => ({ t: now + i * 3600e3, temp: 10 }));
+  const days = (n) => Array.from({ length: n }, (_, i) => ({ date: new Date(now + i * 864e5).toISOString().slice(0, 10), max: 12, min: 5 }));
+  const S = [
+    { source: 'om_ecmwf', label: 'E', upstream: 'ecmwf', current: { temp: 10 }, hourly: hours(168), daily: days(7) },
+    { source: 'om_knmi', label: 'K', upstream: 'harmonie', current: { temp: 10 }, hourly: hours(60), daily: days(2) },
+  ];
+  const r = fuse(S, { region: 'OTHER', now, tzOffset: 0 });
+  const k = r.sources.find(s => s.source === 'om_knmi');
+  assert.ok(Math.abs(k.shares.h48 - 0.5) < 1e-9, k.shares.h48);
+  assert.equal(k.shares.d37, 0);
+  assert.equal(r.sources.find(s => s.source === 'om_ecmwf').shares.d37, 1);
+});
+
 console.log(`\n${passed} passed`);

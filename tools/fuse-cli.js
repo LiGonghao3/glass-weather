@@ -2,11 +2,13 @@
 // Headless fusion CLI: fetch Open-Meteo (and optional QWeather) for a coordinate and fuse it.
 // Plain Node, no Electron. Usage: node tools/fuse-cli.js <lat> <lon> [--region CN|OTHER] [--json]
 const { fuse, openmeteo, qweather } = require('../src/core');
+const registry = require('../src/core/providers/registry');
 
 const USAGE = `Usage: node tools/fuse-cli.js <lat> <lon> [--region CN|OTHER] [--json]
 
 Fetch all Open-Meteo models applicable to the region, plus QWeather when
-QWEATHER_HOST and QWEATHER_KEY are both set in the environment, and fuse them.
+QWEATHER_HOST and QWEATHER_KEY are both set in the environment, plus the local
+official providers (HKO / NWS / DWD) inside their coverage, and fuse them.
 
   <lat> <lon>   WGS-84 coordinates (decimal degrees)
   --region      CN or OTHER. Default: CN when 18 <= lat <= 54 and 73 <= lon <= 135,
@@ -69,6 +71,11 @@ async function fetchSources(loc, region, now) {
       sources.push({ source: 'qw', label: '和风天气', error: String(e.message || e) });
     }
   }
+
+  const { use, na: localNa } = registry.localProvidersFor(loc, {});
+  const localResults = await Promise.all(use.map((p) => p.fetch(loc, { now })
+    .catch((e) => ({ source: p.id, label: p.label, upstream: p.id, error: String(e.message || e) }))));
+  sources.push(...localResults, ...localNa);
 
   if (!sources.some((s) => s && !s.error && !s.na)) {
     const reasons = sources.filter((s) => s && s.error).map((s) => `${s.label || s.source}: ${s.error}`);

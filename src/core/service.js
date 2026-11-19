@@ -4,6 +4,7 @@ const { writeFileAtomic } = require('./fsx');
 const { EventEmitter } = require('events');
 const om = require('./providers/openmeteo');
 const qw = require('./providers/qweather');
+const registry = require('./providers/registry');
 const geocode = require('./geo/geocode');
 const { fuse } = require('./fusion/fuse');
 const { applyNowcast } = require('./fusion/nowcast');
@@ -99,6 +100,10 @@ class WeatherService extends EventEmitter {
       air = await om.fetchAir(loc).catch(() => null);
       if (air) air.category = aqiCategory(air.aqi);
     }
+    const { use, na: localNa } = registry.localProvidersFor(loc, this.getConfig().providers);
+    const localResults = await Promise.all(use.map(p => p.fetch(loc, { now })
+      .catch(e => ({ source: p.id, label: p.label, upstream: p.id, error: String(e.message || e) }))));
+    sources.push(...localResults, ...localNa);
     const used = this.withFallback(loc, sources, now);
     const okCount = used.filter(s => !s.error && !s.na).length;
     if (!okCount) throw new Error(sources.filter(s => s.error).map(s => `${s.label}: ${s.error}`).join('; '));

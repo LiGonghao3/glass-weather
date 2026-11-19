@@ -1,0 +1,173 @@
+{
+  "updateTime": "2026-11-19T11:30:00+08:00",
+  "weatherForecast": [
+    {
+      "forecastDate": "20261120",
+      "week": "星期五",
+      "forecastWind": "北至东北风4至5级，离岸及高地间中6级。",
+      "forecastWeather": "气温进一步下降。多云，天气相当清凉，有几阵雨。",
+      "forecastMaxtemp": {
+        "value": 18,
+        "unit": "C"
+      },
+      "forecastMintemp": {
+        "value": 15,
+        "unit": "C"
+      },
+      "forecastMaxrh": {
+        "value": 95,
+        "unit": "percent"
+      },
+      "forecastMinrh": {
+        "value": 75,
+        "unit": "percent"
+      },
+      "ForecastIcon": 92,
+      "PSR": "低"
+    },
+    {
+      "forecastDate": "20261121",
+      "week": "星期六",
+      "forecastWind": "北至东北风4级，初时5级，高地间中6级。",
+      "forecastWeather": "渐转天晴干燥。早上相当清凉。",
+      "forecastMaxtemp": {
+        "value": 22,
+        "unit": "C"
+      },
+      "forecastMintemp": {
+        "value": 15,
+        "unit": "C"
+      },
+      "forecastMaxrh": {
+        "value": 80,
+        "unit": "percent"
+      },
+      "forecastMinrh": {
+        "value": 55,
+        "unit": "percent"
+      },
+      "ForecastIcon": 51,
+      "PSR": "低"
+    },
+    {
+      "forecastDate": "20261122",
+      "week": "星期日",
+      "forecastWind": "东风5级，离岸及高地6级。",
+      "forecastWeather": "大致多云，初时部分时间天色明朗。稍后有一两阵微雨。",
+      "forecastMaxtemp": {
+        "value": 22,
+        "unit": "C"
+      },
+      "forecastMintemp": {
+        "value": 19,
+        "unit": "C"
+      },
+      "forecastMaxrh": {
+        "value": 85,
+        "unit": "percent"
+      },
+      "forecastMinrh": {
+        "value": 60,
+        "unit": "percent"
+      },
+      "ForecastIcon": 60,
+      "PSR": "低"
+    },
+    {
+      "forecastDate": "20261123",
+      "week": "星期一",
+      "forecastWind": "东风4级，初时5级，离岸及高地间中6级。",
+      "forecastWeather": "多云，有一两阵微雨。",
+      "forecastMaxtemp": {
+        "value": 24,
+        "unit": "C"
+      },
+      "forecastMintemp": {
+        "value": 21,
+        "unit": "C"
+      },
+      "forecastMaxrh": {
+        "value": 90,
+        "unit": "percent"
+      },
+      "forecastMinrh": {
+        "value": 70,
+        "unit": "percent"
+      },
+      "ForecastIcon": 60,
+      "PSR": "低"
+    },
+    {
+      "forecastDate": "20261124",
+      "week": "星期二",
+      "forecastWind": "东风4级，渐转吹北风4至5级。",
+      "forecastWeather": "多云，有几阵雨。稍后气温下降。",
+      "forecastMaxtemp": {
+        "value": 22,
+        "unit": "C"
+      },
+      "forecastMintemp": {
+        "value": 19,
+        "unit": "C"
+      },
+      "forecastMaxrh": {
+        "value": 95,
+        "unit": "percent"
+      },
+      "forecastMinrh": {
+        "value": 80,
+        "unit": "percent"
+      },
+      "ForecastIcon": 62,
+      "PSR": "中低"
+    },
+    {
+      "forecastDate": "20261125",
+      "week": "星期三",
+      "forecastWind": "北至东北风4级，初时间中5级。",
+      "forecastWeather": "多云，有几阵雨。天气转凉。",
+      "forecastMaxtemp": {
+        "value": 21,
+        "unit": "C"
+      },
+      "forecastMintemp": {
+        "value": 17,
+        "unit": "C"
+      },
+      "forecastMaxrh": {
+        "value": 95,
+        "unit": "percent"
+      },
+      "forecastMinrh": {
+        "value": 80,
+        "unit": "percent"
+      },
+      "ForecastIcon": 92,
+      "PSR": "中低"
+    },
+    {
+      "forecastDate": "20261126",
+      "week": "星期四",
+      "forecastWind": "北至东北风3至4级。",
+      "forecastWeather": "大致多云，有一两阵雨。日间部分时间天色明朗。",
+      "forecastMaxtemp": {
+        "value": 22,
+        "unit": "C"
+      },
+      "forecastMintemp": {
+        "value": 18,
+        "unit": "C"
+      },
+      "forecastMaxrh": {
+        "value": 90,
+        "unit": "percent"
+      },
+      "forecastMinrh": {
+        "value": 75,
+        "unit": "percent"
+      },
+      "ForecastIcon": 60,
+      "PSR": "低"
+    }
+  ]
+}
