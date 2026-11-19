@@ -141,7 +141,9 @@ function fuse(sources, { region = 'OTHER', userWeights = {}, now = Date.now(), t
 
   // ---- current: models get one vote each; an observation is weighed against the models' mean by inverse variance
   const C = ok.filter(s => s.current);
-  const isObs = s => !!s.observed;
+  // a source without its own station position counts as an observation only in the regions priors.json lists for it
+  // (QWeather: mainland China only); elsewhere its "now" is one more model-like vote
+  const isObs = s => !!s.observed && (!!s.obs || !ASSUMED_OBS[s.source] || ASSUMED_OBS[s.source][region] != null);
   const modelW = s => forecastWeight(s.source) * user(s) * fam(s) * staleFactor(s.staleAgeMs, 'current');
   const models = C.filter(s => !isObs(s) && modelW(s) > 0);
   const W_M = models.reduce((a, s) => a + modelW(s), 0);
@@ -149,7 +151,7 @@ function fuse(sources, { region = 'OTHER', userWeights = {}, now = Date.now(), t
   const obsMeta = new Map(C.filter(isObs).map((s) => {
     const assumed = !s.obs;
     const a = ASSUMED_OBS[s.source] || {};
-    const meta = s.obs || a[region] || a.OTHER || { distKm: DEFAULT_OBS_DIST_KM };
+    const meta = s.obs || a[region] || { distKm: DEFAULT_OBS_DIST_KM };
     const dz = meta.elev != null && elevation != null ? meta.elev - elevation : 0;
     const ageMin = Math.max(0, (now - (s.current.time || now)) / 60e3);
     return [s, { station: meta.station || null, distKm: meta.distKm ?? DEFAULT_OBS_DIST_KM, dz, ageMin, assumed }];

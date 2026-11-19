@@ -77,6 +77,15 @@ t('observation weight: a near, fresh station outweighs the models; a far or old 
   assert.equal(share({ distKm: 2 }, 200), 0);                  // older than 3 h: dropped
 });
 
+t('QWeather "now" is an observation only in mainland China; elsewhere it is one model-like vote', () => {
+  const S = region => fuse([src('om_ecmwf', 20), src('om_gfs', 20), src('qw', 22, { observed: true })], { now: NOW, region });
+  const cn = S('CN').sources.find(s => s.source === 'qw'), other = S('OTHER').sources.find(s => s.source === 'qw');
+  assert.ok(cn.obs && cn.obs.assumed && cn.obs.distKm === 10);
+  assert.equal(other.obs, null);
+  assert.equal(other.weight, 1);
+  assert.ok(Math.abs(other.share - 1 / 3) < 1e-9, `share ${other.share}`);
+});
+
 t('one station reported by two services counts once (NWS KJFK + METAR KJFK)', () => {
   const ms = [src('om_ecmwf', 20), src('om_gfs', 20)];
   const one = fuse([...ms, obsSrc('metar', 22, { station: 'KJFK', distKm: 3 })], { now: NOW });

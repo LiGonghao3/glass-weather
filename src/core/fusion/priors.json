@@ -21,8 +21,9 @@
     },
     "lapseCPerM": 0.0065,
     "maxObsAgeMin": 180,
+    "assumedObsNote": "QWeather 'now' is a 1 km global grid (sources: CMA, DWD, ECMWF, NOAA). Only mainland China has CMA's dense station network behind it; elsewhere it counts as one model-like vote, not as an observation.",
     "assumedObs": {
-      "qw": { "CN": { "distKm": 10 }, "OTHER": { "distKm": 25 } }
+      "qw": { "CN": { "distKm": 10 } }
     },
     "defaultObsDistKm": 15
   }
