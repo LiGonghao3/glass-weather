@@ -1,5 +1,10 @@
 # Glass Weather 原生重写：交接文档与验收要求
 
+> **现状（2026-11-20）**：原生版已经是唯一的版本。Electron 版（`src/main.js`、`src/renderer/`、`src/settings/`、`src/config.js` 等）、
+> 原型 `native/spikes/` 和各阶段报告 `native/progress/` 都已删除；本文提到它们的地方，要看原文请到提交 `c30fc17` 之前的历史里找
+> （例如 `git show c30fc17:src/renderer/app.js`）。仍然保留的是 `src/core/`（Node 参考引擎）和 `test/`。
+> 着色器现在在 `src/GlassWeather.Widget/Shaders/Glass.hlsl`，安装用 `tools/install.ps1`。
+
 写于 2026-11-19，作者是 Claude（总设计）。接手的人或代理（Codex 等）**先通读本文**，再读：
 - `docs/native-rewrite-research.md`：为什么这么选，成熟软件是怎么做的；
 - `native/spikes/GlassSpike/README.md`：原型实测数据。
@@ -342,3 +347,6 @@ native/
 | 2026-11-20 | Codex | 接入 Win32 小组件、原版天气卡片布局和独立 WPF 设置程序，新增隔离预览和离屏截图 | 用户确认开始移植前端。构建、画面对照与未验证项见 [M3](progress/M3.md)、[M4](progress/M4.md)、[M5](progress/M5.md) |
 | 2026-11-20 | Codex | 原生设置通过配置文件变更通知生效，两个原生进程用写入锁合并配置修改 | 可与 Electron 文件兼容，避免原生窗口位置与设置同时保存覆盖不同字段。命令转发使用当前用户的命名管道。 |
 | 2026-11-20 | Codex | 用户确认切换。把桌面、开始菜单和当前用户开机自启切到已部署的 Win32 小组件，并更新仓库启动入口 | 关闭 Electron 日常进程并避免重复自启。迁移、隔离验证及备份见 [M6](progress/M6.md) |
+| 2026-11-20 | Claude | 设置窗口按原版 `src/settings/*` 重写：`SettingsTheme.xaml/.cs`（CSS 变量、控件样式、Mica 背景）+ `SettingsWindow.cs`（文案逐字照抄，结构和交互对应 settings.html/js）；窗口 560×760；补回开机自启、开始菜单和桌面快捷方式开关 | 用户要求恢复原来那版。对照工具：`tools/settings-reference.cjs`（原版整页截图）、`tools/settings-shot`（WPF 整页截图） |
+| 2026-11-20 | Claude | 删除 Electron 版、原型、Electron 对照工具和阶段报告；着色器和图标移进 `src/GlassWeather.Widget`；`switch-to-native.ps1` 换成 `tools/install.ps1`；旧格式和风 Key 启动时自动转存为 `dpapi-u:`，不再依赖 Chromium 的 `Local State` | 用户要求只保留原生版、保持代码简洁 |
+| 2026-11-20 | Claude | 小组件：卡片内容缓存成图层，只在内容或动画变化时重画；着色器每个进程只编译一次；渲染出错不再退出；忽略陌生的命令行参数；单实例管道启动时就开始监听；滚轮每格 100 px；位置检查改回 main.js 规则（启动和显示器变化时校验，展开时只调 Y）；菜单文案和顺序对齐 main.js，托盘加回"开机自启"；首次运行托盘提示；GC 改为非并发、ConserveMemory=7 | 审查结论见本次对话；同位置、同配置实测：CPU 7.3% → 4.3%，工作集 136 → 108 MB（仍超 100 MB 上限，下一步 NativeAOT） |

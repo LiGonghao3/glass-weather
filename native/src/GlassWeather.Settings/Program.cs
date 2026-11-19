@@ -20,10 +20,8 @@ internal static class Program
         try
         {
             using var config = ConfigStore.OpenAsync(profile, cleanTemps: false).GetAwaiter().GetResult();
-            // WPF's built-in Fluent system theme is opt-in on .NET 10.
-#pragma warning disable WPF0001
-            var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose, ThemeMode = ThemeMode.System };
-#pragma warning restore WPF0001
+            // The window carries its own styles (SettingsTheme.xaml, a port of the original settings.css), so no WPF theme here.
+            var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
             return app.Run(new SettingsWindow(config));
         }
         finally { singleton.ReleaseMutex(); }

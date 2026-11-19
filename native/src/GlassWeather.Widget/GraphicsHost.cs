@@ -71,9 +71,10 @@ internal sealed class GraphicsHost(WidgetWindow window, CardState card, WidgetOp
             {
                 if (shutdown.IsCancellationRequested) return;
                 // Desktop changes and driver resets can invalidate the D3D device, swap chain and DXGI output together.
+                // Never give up: a driver reset, a long lock or an RDP session can take a while. Back off to 5 s.
                 log($"Rebuilding graphics after 0x{ex.ResultCode.Code:X8}");
-                if (++failures > 5) throw;
-                shutdown.Token.WaitHandle.WaitOne(TimeSpan.FromMilliseconds(250 * failures));
+                failures = Math.Min(failures + 1, 20);
+                shutdown.Token.WaitHandle.WaitOne(TimeSpan.FromMilliseconds(Math.Min(250 * failures, 5000)));
             }
         }
     }

@@ -1,64 +1,11 @@
 {
   "name": "glass-weather",
-  "version": "0.1.0",
-  "description": "Liquid-glass desktop weather widget for Windows",
-  "main": "src/main.js",
+  "version": "0.2.0",
+  "description": "Liquid-glass desktop weather widget for Windows (native app in native/; src/core is the Node reference engine)",
   "private": true,
   "scripts": {
-    "start": "cscript.exe //Nologo 启动天气组件.vbs",
-    "debug": "cscript.exe //Nologo 启动天气组件.vbs --debug",
-    "test": "node test/fusion.test.js && node test/config.test.js && node test/providers.test.js",
-    "icon": "electron tools/make-icon.js",
-    "pack": "dotnet publish native/src/GlassWeather.Widget -c Release -o native/dist/GlassWeather",
-    "dist": "npm run pack",
-    "pack:electron": "npm run icon && electron-builder --win --dir",
-    "dist:electron": "npm run icon && electron-builder --win nsis"
-  },
-  "devDependencies": {
-    "electron": "^45.4.1",
-    "electron-builder": "25.1.8"
-  },
-  "productName": "Glass Weather",
-  "build": {
-    "appId": "io.github.glassweather.widget",
-    "productName": "Glass Weather",
-    "directories": {
-      "output": "dist",
-      "buildResources": "build"
-    },
-    "files": [
-      "src/**/*",
-      "package.json"
-    ],
-    "asar": true,
-    "win": {
-      "target": [
-        {
-          "target": "nsis",
-          "arch": [
-            "x64"
-          ]
-        }
-      ],
-      "icon": "build/icon.ico"
-    },
-    "nsis": {
-      "oneClick": false,
-      "perMachine": false,
-      "allowElevation": false,
-      "allowToChangeInstallationDirectory": true,
-      "deleteAppDataOnUninstall": false,
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true,
-      "shortcutName": "Glass Weather",
-      "artifactName": "GlassWeather-Setup-${version}.exe"
-    },
-    "asarUnpack": [
-      "node_modules/koffi/**"
-    ]
-  },
-  "author": "Glass Weather contributors",
-  "dependencies": {
-    "koffi": "3.3.6"
+    "test": "node test/fusion.test.js && node test/providers.test.js",
+    "golden": "node native/tools/golden/make-golden.js",
+    "install-app": "powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/install.ps1"
   }
 }

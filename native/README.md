@@ -1,27 +1,42 @@
-# Glass Weather 原生内核
+# Glass Weather（原生版）
 
-C# 原生版使用 .NET 10。小组件用 Win32 和 DirectComposition 绘制，设置使用独立 WPF 进程。
+.NET 10。小组件用 Win32 + D3D11 + DirectComposition 绘制，设置是一个按需启动的独立 WPF 程序。
 
 | 项目 | 用途 |
 |---|---|
-| `GlassWeather.Core` | 预报与实况数据源、融合、分钟降水订正、地点搜索、刷新调度、缓存、配置及日志 |
-| `GlassWeather.Core.Cli` | 获取和打印指定坐标的融合结果。支持 `--json`，可用环境变量 `QWEATHER_HOST` 和 `QWEATHER_KEY` 启用和风数据源 |
-| `GlassWeather.Widget` | 液态玻璃窗口、天气卡片、托盘、桌面层级和系统拖动 |
-| `GlassWeather.Settings` | 原生设置窗口，随小组件构建发布 |
-| `GlassWeather.Core.Tests` | Node 结果逐字段对照、配置及密钥兼容、缓存和调度测试 |
+| `src/GlassWeather.Core` | 数据源、融合、分钟降水订正、地点搜索、刷新调度、缓存、配置和日志 |
+| `src/GlassWeather.Core.Cli` | 打印某个坐标的各源读数和融合结果（`--json`；环境变量 `QWEATHER_HOST`/`QWEATHER_KEY` 启用和风） |
+| `src/GlassWeather.Widget` | 液态玻璃卡片、托盘、桌面层级、系统拖动；着色器在 `Shaders/Glass.hlsl` |
+| `src/GlassWeather.Settings` | 设置窗口（`SettingsTheme.xaml` 是它的全部样式） |
+| `tests/GlassWeather.Core.Tests` | 与 Node 参考引擎逐字段对照、配置和密钥、缓存和调度测试 |
+| `tools/install.ps1` | 发布并安装到 `%LOCALAPPDATA%\Programs\GlassWeather.Native`，重启小组件 |
+| `tools/golden/make-golden.js` | 用 `src/core`（Node 参考引擎）生成对照数据 |
+| `tools/settings-shot` | 把设置窗口整页渲染成 PNG，改界面时用来检查 |
+| `tools/widget-preview.mjs` | 生成 `--preview` 用的演示天气 |
 
-在仓库根目录运行以下命令。CLI 示例使用公开坐标，调试可传入临时 `--profile` 路径。
+## 构建、测试、安装
+
+在仓库根目录：
 
 ```powershell
 dotnet build native/GlassWeather.sln -c Release
 dotnet test native/GlassWeather.sln -c Release
-node native/tools/golden/make-golden.js --check
-dotnet run --project native/src/GlassWeather.Core.Cli -c Release -- 51.5074 -0.1278 --json "--profile=$env:TEMP\gw-native-cli"
+powershell -ExecutionPolicy Bypass -File native/tools/install.ps1
 ```
 
-Node 天气引擎或权重有变化时，运行 `node native/tools/golden/make-golden.js` 重新生成对照数据，再运行 xUnit 测试。`priors.json` 从 Electron 的源文件复制到 .NET 构建和发布目录，由 C# 在运行时读取。
+安装不需要管理员权限，不会动 `%APPDATA%\glass-weather` 里的配置。快捷方式和开机自启在设置窗口「其他」里开关。
 
-权重实验尚未提交时，可单独生成工作区的对照数据，提交中的基准继续和已提交权重同步。
+## 与 Node 参考引擎对照
+
+`src/core` 是融合引擎的 Node 版本，权重训练在用它，C# 引擎以它为准。`priors.json` 由 C# 在运行时直接读取。
+Node 引擎或权重改动并提交后，重新生成对照数据再跑测试：
+
+```powershell
+node native/tools/golden/make-golden.js
+dotnet test native/GlassWeather.sln -c Release
+```
+
+权重实验还没提交时，对照测试会因为工作区里的 `priors.json` 不同而失败，这是预期的。可以单独生成工作区的对照数据：
 
 ```powershell
 $golden = Join-Path (Resolve-Path native/obj).Path 'working-golden'
@@ -29,38 +44,22 @@ node native/tools/golden/make-golden.js "--out=$golden/weather.json"
 dotnet test native/tests/GlassWeather.Core.Tests -c Release "-p:WeatherGoldenDirectory=$golden"
 ```
 
-## 试用原生小组件
+## 试运行（隔离配置）
 
-从仓库根目录运行。使用演示地点和天气时加 `--preview`，窗体玻璃仍会随桌面背景变化。省略 `--preview` 后，可在隔离版设置里添加地点并获取实时天气。隔离模式下通过右键菜单打开设置。
+加 `--profile=<临时目录>` 就不会碰真实配置、开机自启、快捷方式和热键：
 
 ```powershell
 $widget = (Resolve-Path 'native/src/GlassWeather.Widget/bin/Release/net10.0-windows/GlassWeather.Widget.exe').Path
-$profile = Join-Path $env:TEMP 'glass-weather-native-preview'
-& $widget --preview --layer=top "--profile=$profile"
+& $widget --preview --layer=top "--profile=$env:TEMP\glass-weather-preview"
 ```
 
-同一配置可再次运行程序并传入 `--show`、`--hide`、`--expanded=on`、`--layer=normal` 或 `--reset-position`。还可用 `--exit-after=30` 在 30 秒后退出测试窗口。离屏导图时用 `--preview --shot=<目录> --profile=<临时配置目录>`，输出两种尺寸和滚动底部的 BMP。
+运行中再次启动并传 `--show`、`--hide`、`--expanded=on|off`、`--layer=desktop|normal|top`、`--position-locked=on|off`、
+`--click-through=on|off`、`--reset-position`、`--snapshot`（把当前画面存成配置目录下的 `widget.bmp`）会转给已在运行的实例。
+`--exit-after=30` 30 秒后退出；`--preview --shot=<目录>` 离屏输出紧凑、展开和展开到底三张 BMP。
+调试时设环境变量 `GW_DEBUG_NO_EXCLUDE=1`，窗口就不会从截图里排除（此时玻璃会采到自己，只用于截屏检查）。
 
-查看[原版与原生截图对照](progress/M4.md)及[窗口接入验收记录](progress/M3.md)。
+## 数据
 
-## 日常入口
-
-在 Windows 上，已切换的快捷方式和自启项指向 `%LOCALAPPDATA%\Programs\GlassWeather.Native\GlassWeather.Widget.exe`。仓库的 `启动天气组件.vbs` 和 `npm start` 优先使用这个安装。开发构建可用 `npm run pack` 发布到 `native/dist/GlassWeather`。
-
-当前用户切换过程和备份位置见[切换记录](progress/M6.md)。
-
-需要在另一台已有旧版入口的机器迁移时，先退出 Glass Weather，再运行以下命令。工具会先备份当前用户快捷方式和自启项。
-
-```powershell
-npm run pack
-$backup = Join-Path (Resolve-Path native/obj).Path ("launch-backup-" + [Guid]::NewGuid().ToString("N"))
-& native/tools/switch-to-native.ps1 -PublishDirectory native/dist/GlassWeather -BackupDirectory $backup
-```
-
-## 配置兼容
-
-`ConfigStore.OpenAsync` 和 `WeatherService` 接受显式配置目录，支持 Electron 的配置及两个天气缓存。原生坐标保存在 `nativePosition`，Electron 坐标保存在 `position`。原生日志写入 `native.log`。
-
-在同一个 Windows 用户下，原生版可用 Electron 的 `Local State` 解密旧和风 Key。普通保存会保留旧密文。原生版重新保存 Key 时采用 `dpapi-u:` 格式，Electron 无法解密这种新格式。两版共用配置期间，可继续使用现有的和风 Key。
-
-[天气引擎验收记录](progress/M1.md) · [配置兼容验收记录](progress/M2.md) · [设置窗口接入记录](progress/M5.md)
+`%APPDATA%\glass-weather`：`config.json`（原子写入，留 `.bak`，损坏时改名保留并从备份恢复）、`weather-cache.json`、
+`sources-cache.json`、`native.log`。窗口位置存在 `nativePosition`（物理像素和 DPI）。
+和风 Key 用 DPAPI（当前用户）加密，格式 `dpapi-u:`；旧版留下的 `dpapi:` 格式会在启动时自动转存一次。

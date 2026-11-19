@@ -19,6 +19,17 @@ internal sealed class InstanceChannel : IDisposable
             SHA256.HashData(Encoding.UTF8.GetBytes(Path.TrimEndingDirectorySeparator(options.Profile).ToUpperInvariant()))[..12]) : AppId;
         mutex = new Mutex(initiallyOwned: true, @"Local\" + name, out var owned);
         Primary = owned;
+        // Listen right away: a second launch during startup (autostart + a double-click) must not time out.
+        if (Primary) listener = ListenAsync(Deliver, _ => { });
+    }
+
+    private readonly System.Collections.Concurrent.ConcurrentQueue<string[]> early = new();
+    private Action<string[]>? handler;
+    private Action<string>? logger;
+    private void Deliver(string[] args)
+    {
+        if (Volatile.Read(ref handler) is { } h) h(args);
+        else early.Enqueue(args);
     }
 
     public bool Primary { get; }
@@ -32,7 +43,12 @@ internal sealed class InstanceChannel : IDisposable
         await connection.FlushAsync(timeout.Token).ConfigureAwait(false);
     }
 
-    public void Listen(Action<string[]> onCommand, Action<string> log) => listener = ListenAsync(onCommand, log);
+    public void Listen(Action<string[]> onCommand, Action<string> log)
+    {
+        logger = log;
+        Volatile.Write(ref handler, onCommand);
+        while (early.TryDequeue(out var args)) onCommand(args);
+    }
 
     private async Task ListenAsync(Action<string[]> onCommand, Action<string> log)
     {
@@ -55,7 +71,7 @@ internal sealed class InstanceChannel : IDisposable
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { break; }
             catch (Exception ex) when (ex is IOException or ArgumentException or JsonException or OperationCanceledException)
             {
-                log("Could not receive command: " + ex.GetType().Name);
+                (logger ?? log)("Could not receive command: " + ex.GetType().Name);
             }
         }
     }

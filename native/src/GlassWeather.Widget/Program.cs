@@ -21,6 +21,7 @@ internal static class Program
         {
             var options = WidgetOptions.Parse(args);
             log = new NativeLog(options.Profile);
+            if (options.Unknown.Count > 0) SafeLog(log, "Ignored arguments: " + string.Join(' ', options.Unknown));
             using var instance = options.Shots == null ? new InstanceChannel(options) : null;
             if (instance?.Primary == false)
             {
@@ -52,6 +53,8 @@ internal static class Program
         var preview = options.Preview ? new WidgetPreview() : null;
         using var stop = new CancellationTokenSource();
         using var config = ConfigStore.OpenAsync(options.Profile, token: stop.Token).GetAwaiter().GetResult();
+        if (options.Shots == null && !options.Preview && config.MigrateLegacyKeyAsync(stop.Token).GetAwaiter().GetResult())
+            SafeLog(log, "QWeather key re-saved in the native format.");
         using var weather = preview != null || options.Shots != null ? null :
             new WeatherService(options.Profile, config.WeatherPreferences, config.QWeatherCredentials);
         var settings = preview?.Config ?? config.Data;
@@ -151,6 +154,7 @@ internal static class Program
         }
         host.Start();
         weather?.Start();
+        if (options.Shots == null && !options.Preview) window.ShowTrayHintOnce(settings.Flag("trayHintShown"));
         using var end = options.ExitAfterSeconds == 0 ? null : new Timer(_ => window.Close(), null,
             TimeSpan.FromSeconds(options.ExitAfterSeconds), Timeout.InfiniteTimeSpan);
         while (GetMessage(out var msg, 0, 0, 0) > 0) { TranslateMessage(ref msg); DispatchMessage(ref msg); }

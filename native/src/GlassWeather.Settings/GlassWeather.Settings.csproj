@@ -5,7 +5,7 @@
     <UseWPF>true</UseWPF>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <ApplicationIcon>../../../build/icon.ico</ApplicationIcon>
+    <ApplicationIcon>../GlassWeather.Widget/Assets/icon.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../GlassWeather.Core/GlassWeather.Core.csproj" />

@@ -414,6 +414,18 @@ public sealed class ConfigStore : IDisposable
     public Task SetQWeatherKeyAsync(string? key, CancellationToken token = default) =>
         SetAsync(ToJson(new { qweather = new { keyEnc = QWeatherKey.Encode(key) } }), token);
 
+    // A key saved by the old Electron app ("dpapi:" + Chromium OSCrypt, whose AES key lives in "Local State") is
+    // re-saved once in the native format, so nothing depends on Chromium's files any more. Returns true if migrated.
+    public async Task<bool> MigrateLegacyKeyAsync(CancellationToken token = default)
+    {
+        var enc = Data.Get("qweather").Text("keyEnc") ?? "";
+        if (!enc.StartsWith("dpapi:", StringComparison.Ordinal)) return false;
+        var key = GetQWeatherKey();
+        if (key.Length == 0) return false;          // cannot be read here: leave it alone
+        await SetQWeatherKeyAsync(key, token).ConfigureAwait(false);
+        return true;
+    }
+
     public Task SetQWeatherAsync(string host, string? newKey = null, CancellationToken token = default)
     {
         var qweather = new Dictionary<string, string> { ["host"] = host };

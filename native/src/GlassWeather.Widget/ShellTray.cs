@@ -44,6 +44,17 @@ internal sealed class ShellTray : IDisposable
     }
 
     public void Add() => Shell_NotifyIcon(0, ref notification);
+
+    // NIM_MODIFY with NIF_INFO: a one-off balloon / toast from the tray icon
+    public void Balloon(string title, string text)
+    {
+        var info = notification;
+        info.Flags = 0x10;                // NIF_INFO
+        info.Title = title;
+        info.Info = text;
+        info.InfoFlags = 1;               // NIIF_INFO
+        Shell_NotifyIcon(1, ref info);
+    }
     public void Dispose()
     {
         Shell_NotifyIcon(2, ref notification);

@@ -54,6 +54,21 @@ internal sealed class GlassRenderer : IDisposable
     ID2D1Bitmap1? _d2dTarget;
     readonly CardPainter _card;
 
+    // The card's text, icons and panels are drawn into this layer only when they change (content, size, jelly,
+    // a running animation). Frames caused by the background alone just composite it: a video wallpaper or a game
+    // behind the card used to redraw every glyph 60 times a second.
+    ID2D1Bitmap1? _cardLayer;
+    CardView? _cardView;
+    (float H, float Op, float Ox, float Oy, float Sx, float Sy, float Scale) _cardKey;
+    bool _cardAnimating = true;
+
+    private static readonly Lazy<(byte[] Vs, byte[] Crop, byte[] Blur, byte[] Glass)> Bytecode = new(() =>
+    {
+        string src = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Shaders", "Glass.hlsl"));
+        byte[] C(string entry, string profile) => Compiler.Compile(src, entry, "Glass.hlsl", profile, ShaderFlags.OptimizationLevel3, EffectFlags.None).ToArray();
+        return (C("VS", "vs_5_0"), C("PS_Crop", "ps_5_0"), C("PS_Blur", "ps_5_0"), C("PS_Glass", "ps_5_0"));
+    });
+
     public GlassRenderer(IDXGIAdapter1? adapter, nint hwnd, int w, int h)
     {
         D3D11.D3D11CreateDevice(adapter, adapter == null ? DriverType.Warp : DriverType.Unknown, DeviceCreationFlags.BgraSupport,
@@ -67,11 +82,11 @@ internal sealed class GlassRenderer : IDisposable
         _dcomp.CreateTargetForHwnd(hwnd, true, out _target).CheckError();
         _dcomp.CreateVisual(out _visual).CheckError();
 
-        string src = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Shaders", "Glass.hlsl"));
-        _vs = Device.CreateVertexShader(Compiler.Compile(src, "VS", "Glass.hlsl", "vs_5_0", ShaderFlags.OptimizationLevel3, EffectFlags.None).Span);
-        _psCrop = Device.CreatePixelShader(Compiler.Compile(src, "PS_Crop", "Glass.hlsl", "ps_5_0", ShaderFlags.OptimizationLevel3, EffectFlags.None).Span);
-        _psBlur = Device.CreatePixelShader(Compiler.Compile(src, "PS_Blur", "Glass.hlsl", "ps_5_0", ShaderFlags.OptimizationLevel3, EffectFlags.None).Span);
-        _psGlass = Device.CreatePixelShader(Compiler.Compile(src, "PS_Glass", "Glass.hlsl", "ps_5_0", ShaderFlags.OptimizationLevel3, EffectFlags.None).Span);
+        var code = Bytecode.Value;
+        _vs = Device.CreateVertexShader(code.Vs);
+        _psCrop = Device.CreatePixelShader(code.Crop);
+        _psBlur = Device.CreatePixelShader(code.Blur);
+        _psGlass = Device.CreatePixelShader(code.Glass);
         _cb = Device.CreateBuffer((uint)Marshal.SizeOf<GlassParams>(), BindFlags.ConstantBuffer, ResourceUsage.Default, CpuAccessFlags.None, ResourceOptionFlags.None, 0);
         _sampler = Device.CreateSamplerState(SamplerDescription.LinearClamp);
 
@@ -114,6 +129,11 @@ internal sealed class GlassRenderer : IDisposable
             new Vortice.DCommon.PixelFormat(Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied), 96, 96,
             BitmapOptions.Target | BitmapOptions.CannotDraw));
         _d2d.Target = _d2dTarget;
+
+        _cardLayer?.Dispose();
+        _cardLayer = _d2d.CreateBitmap(new SizeI(_w, _h), 0, 0, new BitmapProperties1(
+            new Vortice.DCommon.PixelFormat(Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied), 96, 96, BitmapOptions.Target));
+        _cardAnimating = true;
 
         foreach (var t in _half) { t.srv.Dispose(); t.rtv.Dispose(); t.tex.Dispose(); }
         _bw = Math.Max(2, (int)MathF.Round(_w * 0.5f)); _bh = Math.Max(2, (int)MathF.Round(_h * 0.5f));
@@ -208,8 +228,21 @@ internal sealed class GlassRenderer : IDisposable
             var m = Matrix3x2.CreateTranslation(-c) * Matrix3x2.CreateScale(s.Sx, s.Sy)
                 * Matrix3x2.CreateTranslation(c + new Vector2(CardState.PAD + s.Ox, CardState.PAD + s.Oy)) * Matrix3x2.CreateScale(scale);
             panel = _card.Prepare(view, scale, _d2dTarget!);
+            var cardKey = (s.CardH, s.Opacity, s.Ox, s.Oy, s.Sx, s.Sy, scale);
+            if (_cardAnimating || shot != null || !ReferenceEquals(view, _cardView) || cardKey != _cardKey)
+            {
+                _d2d.Target = _cardLayer;
+                _d2d.BeginDraw();
+                _d2d.Clear(new Color4(0, 0, 0, 0));
+                animated = _card.Draw(view, s, m, now, delta);
+                _d2d.EndDraw().CheckError();
+                _d2d.Target = _d2dTarget;
+                _cardView = view; _cardKey = cardKey; _cardAnimating = animated;
+            }
+            else animated = false;
             _d2d.BeginDraw();
-            animated = _card.Draw(view, s, m, now, delta);
+            _d2d.Transform = Matrix3x2.Identity;
+            _d2d.DrawImage(_cardLayer!, Vector2.Zero, null, Vortice.Direct2D1.InterpolationMode.NearestNeighbor, Vortice.Direct2D1.CompositeMode.SourceOver);
             _d2d.EndDraw().CheckError();
             if (shot != null) SaveBackBuffer(shot, (int)MathF.Round((h + CardState.PAD * 2) * scale));
         }
@@ -252,6 +285,7 @@ internal sealed class GlassRenderer : IDisposable
     {
         foreach (var t in _half) { t.srv.Dispose(); t.rtv.Dispose(); t.tex.Dispose(); }
         _card.Dispose();
+        _cardLayer?.Dispose();
         _d2d.Target = null; _d2dTarget?.Dispose(); _d2d.Dispose(); _d2dDevice.Dispose(); _d2dFactory.Dispose();
         _backRtv?.Dispose(); CloseHandle(FrameWait); _swap2.Dispose(); _swap.Dispose();
         _visual.Dispose(); _target.Dispose(); _dcomp.Dispose();

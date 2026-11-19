@@ -90,7 +90,9 @@ internal sealed class WidgetWindow : IDisposable
             WidgetClass, "Glass Weather", WS_POPUP, 0, 0, (int)CardState.WinW, (int)WindowHeight, 0, 0, inst, 0);
         if (Hwnd == 0) throw new InvalidOperationException($"CreateWindowEx failed ({Marshal.GetLastWin32Error()}).");
         SetLayeredWindowAttributes(Hwnd, 0, 255, LWA_ALPHA);
-        SetWindowDisplayAffinity(Hwnd, WDA_EXCLUDEFROMCAPTURE);
+        // GW_DEBUG_NO_EXCLUDE=1 (debug only): keep the window visible to screenshots so the real glass can be compared
+        // with the Electron version. The glass then also samples itself, so never use it for daily runs.
+        if (Environment.GetEnvironmentVariable("GW_DEBUG_NO_EXCLUDE") != "1") SetWindowDisplayAffinity(Hwnd, WDA_EXCLUDEFROMCAPTURE);
         menuOwner = CreateWindowEx(WS_EX_TOOLWINDOW, MenuClass, null, WS_POPUP, 0, 0, 0, 0, 0, 0, inst, 0);
         scale = Math.Max(96, GetDpiForWindow(Hwnd)) / 96f;
 
@@ -130,7 +132,8 @@ internal sealed class WidgetWindow : IDisposable
         else if (!options.ResetPosition && pos is { } saved)
             Place((int)saved.X, (int)saved.Y);
         else PlaceDefault();
-        EnsureOnScreen(state.TargetH);
+        if (!ValidPosition()) PlaceDefault();
+        if (state.Expanded) EnsureOnScreen(state.TargetH);
         SetVisible(options.Show != false);
     }
 
@@ -427,7 +430,9 @@ internal sealed class WidgetWindow : IDisposable
         passThrough = enabled;
         int ex = GetWindowLong(Hwnd, GWL_EXSTYLE);
         SetWindowLong(Hwnd, GWL_EXSTYLE, enabled ? ex | WS_EX_TRANSPARENT : ex & ~WS_EX_TRANSPARENT);
-        if (enabled) SetTimer(Hwnd, PassTimer, 10, 0);
+        // 10 ms while the cursor crosses the transparent margin; the permanent top-layer click-through only needs
+        // main.js's 40 ms (it just fades the card under the pointer)
+        if (enabled) SetTimer(Hwnd, PassTimer, layer == Layer.Top && clickThrough ? 40u : 10u, 0);
         else KillTimer(Hwnd, PassTimer);
     }
 
@@ -440,7 +445,8 @@ internal sealed class WidgetWindow : IDisposable
 
     private void Wheel(nint wp, nint lp)
     {
-        var delta = -HiWord(wp);
+        // Chromium's deltaY for one notch is 100 px; WHEEL_DELTA is 120. Keep the Electron scroll distance.
+        var delta = -HiWord(wp) * 100f / 120f;
         if (delta == 0) return;
         var (x, y) = Local(new POINT { X = LoWord(lp), Y = HiWord(lp) });
         if (y >= CardState.CARD_H_COMPACT && state.Expanded && InCard(x, y))
@@ -578,12 +584,12 @@ internal sealed class WidgetWindow : IDisposable
             case WM_RBUTTONUP: ShowMenu(false); return 0;
             case WM_DISPLAYCHANGE:
                 Interlocked.Increment(ref displayRevision);
-                EnsureOnScreen(state.TargetH);
+                if (!moving && !ValidPosition()) PlaceDefault();
                 UpdateCaptureAllowed();
                 wake();
                 return 0;
             case WM_SETTINGCHANGE:
-                if (!moving) EnsureOnScreen(state.TargetH);
+                // a theme, wallpaper or taskbar change must not move the card (main.js never did)
                 UpdateCaptureAllowed();
                 return 0;
             case WmPowerBroadcast:
@@ -731,38 +737,63 @@ internal sealed class WidgetWindow : IDisposable
         if (x != r.Left || y != r.Top) Place(x, y);
     }
 
+    // main.js ensureOnScreen(): when the expanded card would run past the bottom of the work area, move it up.
     private void EnsureOnScreen(float cardH)
     {
         var r = Rect;
         var s = Scale;
-        var a = WorkAreaAt(new POINT { X = r.Left + r.Width / 2, Y = r.Top + (int)((CardState.PAD + cardH / 2) * s) });
-        var minX = a.Left + (8 - CardState.PAD) * s;
-        var minY = a.Top + (8 - CardState.PAD) * s;
-        var x = (int)Math.Clamp(r.Left, minX, Math.Max(minX, a.Right - (8 + CardState.PAD + CardState.CARD_W) * s));
-        var y = (int)Math.Clamp(r.Top, minY, Math.Max(minY, a.Bottom - (8 + CardState.PAD + cardH) * s));
-        if (x != r.Left || y != r.Top) Place(x, y);
+        var a = WorkAreaAt(new POINT { X = r.Left + r.Width / 2, Y = r.Top + (int)((CardState.PAD + CardState.CARD_H_COMPACT / 2) * s) });
+        var bottom = r.Top + (CardState.PAD + cardH) * s;
+        if (bottom <= a.Bottom - 8 * s) return;
+        var y = (int)MathF.Max(a.Top + (8 - CardState.PAD) * s, a.Bottom - (8 + cardH + CardState.PAD) * s);
+        if (y != r.Top) Place(r.Left, y);
     }
 
+    // main.js validPosition(): the compact card must lie mostly inside some monitor's work area
+    private bool ValidPosition()
+    {
+        var r = Rect;
+        var s = Scale;
+        float x = r.Left + CardState.PAD * s, y = r.Top + CardState.PAD * s, w = CardState.CARD_W * s;
+        var a = WorkAreaAt(new POINT { X = (int)(x + w / 2), Y = (int)(y + CardState.CARD_H_COMPACT * s / 2) });
+        return x + 40 * s > a.Left && x + w - 40 * s < a.Right && y + 20 * s > a.Top && y < a.Bottom - 20 * s;
+    }
+
+    // main.js widgetMenuItems() + buildTray(): same labels and order
     private void ShowMenu(bool fromTray)
     {
         var menu = CreatePopupMenu();
         var levels = CreatePopupMenu();
-        AppendMenu(menu, 0, 1, "立即刷新");
-        AppendMenu(menu, locked ? MenuChecked : 0, 2, "锁定位置");
-        AppendMenu(levels, 0, 10, "在桌面上");
+        AppendMenu(levels, 0, 10, "在桌面上（推荐）");
         AppendMenu(levels, 0, 11, "普通窗口");
         AppendMenu(levels, 0, 12, "始终置顶");
         CheckMenuRadioItem(levels, 10, 12, (uint)(10 + (int)layer), 0);
-        AppendMenu(menu, MenuPopup, levels, "显示层级");
-        AppendMenu(menu, (clickThrough ? MenuChecked : 0) | (layer == Layer.Top ? 0 : MenuDisabled), 3, "鼠标穿透（仅\"始终置顶\"时）");
-        AppendMenu(menu, MenuSeparator, 0, null);
-        AppendMenu(menu, 0, 4, "重置位置");
-        AppendMenu(menu, 0, 5, "设置…");
-        AppendMenu(menu, 0, 6, !IsVisible ? "显示小组件" : "隐藏小组件");
+        void Common(bool withRefresh, bool withReset)
+        {
+            if (withRefresh) AppendMenu(menu, 0, 1, "立即刷新");
+            AppendMenu(menu, locked ? MenuChecked : 0, 2, "锁定位置（防止误拖动）");
+            AppendMenu(menu, MenuPopup, levels, "显示层级");
+            AppendMenu(menu, (clickThrough ? MenuChecked : 0) | (layer == Layer.Top ? 0 : MenuDisabled), 3, "鼠标穿透（仅\"始终置顶\"时）");
+            if (withReset) AppendMenu(menu, 0, 4, "重置位置");
+        }
         if (fromTray)
         {
+            AppendMenu(menu, 0, 6, (IsVisible ? "隐藏小组件" : "显示小组件") + "\tCtrl+Alt+W");
+            Common(withRefresh: false, withReset: false);
+            AppendMenu(menu, 0, 1, "立即刷新");
+            AppendMenu(menu, MenuSeparator, 0, null);
+            AppendMenu(menu, 0, 5, "设置…");
+            AppendMenu(menu, (Autostart.Enabled(options) ? MenuChecked : 0) | (options.Isolated ? MenuDisabled : 0), 8, "开机自启");
+            AppendMenu(menu, 0, 4, "重置位置");
             AppendMenu(menu, MenuSeparator, 0, null);
             AppendMenu(menu, 0, 7, "退出");
+        }
+        else
+        {
+            Common(withRefresh: true, withReset: true);
+            AppendMenu(menu, MenuSeparator, 0, null);
+            AppendMenu(menu, 0, 5, "设置…");
+            AppendMenu(menu, 0, 6, "隐藏小组件");
         }
         GetCursorPos(out var cursor);
         SetForegroundWindow(menuOwner);
@@ -778,12 +809,30 @@ internal sealed class WidgetWindow : IDisposable
             case 5: OpenSettings?.Invoke(); break;
             case 6: SetVisible(!IsVisible); break;
             case 7: Close(); break;
+            case 8:
+                var on = !Autostart.Enabled(options);
+                Autostart.Set(options, on);
+                Persist?.Invoke(WeatherJson.ToJson(new { autostart = on }));
+                break;
             case >= 10 and <= 12: SetLayer((Layer)(cmd - 10)); break;
         }
     }
 
+    // Windows 11 puts new tray icons in the ^ overflow, where users don't find them: say so once (main.js showTrayHintOnce)
+    public void ShowTrayHintOnce(bool alreadyShown)
+    {
+        if (alreadyShown || tray == null || options.Isolated) return;
+        hintTimer = new System.Threading.Timer(_ => Dispatch(() =>
+        {
+            tray.Balloon("Glass Weather 在后台运行", "图标在任务栏右下角的 ^ 里，可以把它拖到任务栏上常驻。Ctrl+Alt+W 显示或隐藏小组件。");
+            Persist?.Invoke(WeatherJson.ToJson(new { trayHintShown = true }));
+        }), null, 3000, Timeout.Infinite);
+    }
+    private System.Threading.Timer? hintTimer;
+
     public void Dispose()
     {
+        hintTimer?.Dispose();
         tray?.Dispose();
         if (hook != 0) UnhookWinEvent(hook);
         if (!options.Isolated) UnregisterHotKey(Hwnd, 1);

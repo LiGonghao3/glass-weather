@@ -19,6 +19,8 @@ internal sealed record WidgetOptions(string Profile, bool Isolated, bool Preview
     Layer? Layer, bool? Locked, bool? ClickThrough, bool ResetPosition, bool? Expanded, POINT? Position,
     int BackgroundFps, int ExitAfterSeconds)
 {
+    public IReadOnlyList<string> Unknown { get; init; } = [];
+
     public static WidgetOptions Parse(string[] args)
     {
         string? profile = null, shots = null;
@@ -27,6 +29,7 @@ internal sealed record WidgetOptions(string Profile, bool Isolated, bool Preview
         Layer? layer = null;
         POINT? position = null;
         int fps = 60, exitAfter = 0;
+        var unknown = new List<string>();
         foreach (var arg in args)
         {
             var pair = arg.Split('=', 2);
@@ -61,13 +64,13 @@ internal sealed record WidgetOptions(string Profile, bool Isolated, bool Preview
                 case "--exit-after":
                     if (!int.TryParse(value, out exitAfter) || exitAfter is < 1 or > 3600) throw new ArgumentException("--exit-after expects 1 to 3600 seconds");
                     break;
-                default: throw new ArgumentException("Unknown option " + arg);
+                default: unknown.Add(arg); break;   // ignored: e.g. an old Electron shortcut passing the repo path
             }
         }
 
         if ((preview || shots != null) && profile == null) throw new ArgumentException("--preview and --shot require --profile");
         return new(profile ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "glass-weather"),
-            profile != null, preview, shots, snapshot, show, layer, locked, pass, reset, expanded, position, fps, exitAfter);
+            profile != null, preview, shots, snapshot, show, layer, locked, pass, reset, expanded, position, fps, exitAfter) { Unknown = unknown };
     }
 
     public static Layer ReadLayer(string? layer) => layer switch

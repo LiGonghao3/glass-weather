@@ -183,8 +183,10 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
             return;
         }
 
-        var temperature = Text(Value(c.Num("temp")), 16, 32, 192, 62, 58, FontWeight.Light, White, tracking: -2);
-        Text("°", 15 + temperature.Width, 45, 36, 43, 34, FontWeight.Light, White);
+        // .temp { font-size: 58px; line-height: 62px; font-weight: 300; letter-spacing: -2px; font-variant-numeric: tabular-nums }
+        var temperature = Text(Value(c.Num("temp")), 16, 32, 192, 62, 58, FontWeight.Light, White, tracking: -2, tabular: true);
+        // .temp sup { margin-left: 1px }: right after the digits (whose width already includes the -2px letter-spacing)
+        Text("°", 16 + temperature.Width + 1, 45, 36, 43, 34, FontWeight.Light, White);
         Svg(Icon(c), 248, 34, 74);
         var cond = Text(c.Text("catZh"), 18, 94, 190, 19, 13.5f, FontWeight.SemiBold, White);
         var day = r.Get("daily").At(0);
@@ -514,11 +516,19 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
     }
 
     private (float Width, float Height) Text(string? text, float x, float y, float w, float h, float size, FontWeight weight,
-        Color4 color, TextAlignment align = TextAlignment.Leading, bool wrap = false, float tracking = 0)
+        Color4 color, TextAlignment align = TextAlignment.Leading, bool wrap = false, float tracking = 0, bool tabular = false)
     {
         if (string.IsNullOrEmpty(text) || w <= 0) return (0, wrap ? 14 : h);
-        using var layout = write.CreateTextLayout(text, FormatFor(size, weight, wrap), w, wrap ? 2048 : Math.Max(1, h));
+        // h is the CSS line-height: the line is centred in it, but glyphs taller than it are NOT clipped (CSS overflow is
+        // visible). A 58 px digit has a ~77 px line, so clipping to h used to cut the bottom of the temperature.
+        using var layout = write.CreateTextLayout(text, FormatFor(size, weight, wrap), w, 2048);
         layout.TextAlignment = align;
+        if (tabular)
+        {
+            using var typography = write.CreateTypography();
+            typography.AddFontFeature(new FontFeature { NameTag = FontFeatureTag.TabularFigures, Parameter = 1 });
+            layout.SetTypography(typography, new TextRange(0, (uint)text.Length));
+        }
         if (tracking != 0)
         {
             using var styled = layout.QueryInterface<IDWriteTextLayout1>();
@@ -527,9 +537,9 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
         var metrics = layout.Metrics;
         var lineY = y + (h > 0 ? (h - metrics.Height) / 2 : 0);
         brush.Color = new Color4(0, 0, 0, Shadow.A * color.A);
-        context.DrawTextLayout(new Vector2(x, lineY + 1), layout, brush, DrawTextOptions.Clip);
+        context.DrawTextLayout(new Vector2(x, lineY + 1), layout, brush, DrawTextOptions.None);
         brush.Color = color;
-        context.DrawTextLayout(new Vector2(x, lineY), layout, brush, DrawTextOptions.Clip);
+        context.DrawTextLayout(new Vector2(x, lineY), layout, brush, DrawTextOptions.None);
         return (Math.Min(w, metrics.WidthIncludingTrailingWhitespace), metrics.Height);
     }
 

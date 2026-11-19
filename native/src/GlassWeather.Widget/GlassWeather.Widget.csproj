@@ -7,7 +7,9 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <TieredPGO>true</TieredPGO>
-    <ApplicationIcon>../../../build/icon.ico</ApplicationIcon>
+    <!-- a desktop widget: a smaller heap matters more than GC throughput -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <ApplicationIcon>Assets/icon.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../GlassWeather.Core/GlassWeather.Core.csproj" />
@@ -17,7 +19,7 @@
     <PackageReference Include="Vortice.D3DCompiler" Version="3.8.3" />
     <PackageReference Include="Vortice.Direct2D1" Version="3.8.3" />
     <PackageReference Include="Vortice.DirectComposition" Version="3.8.3" />
-    <Content Include="../../spikes/GlassSpike/Shaders/Glass.hlsl" Link="Shaders/Glass.hlsl"
+    <Content Include="Shaders/Glass.hlsl"
              CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <EmbeddedResource Include="Assets/Icons.json" />
     <EmbeddedResource Include="Assets/Preview.json" />
