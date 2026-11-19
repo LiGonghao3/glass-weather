@@ -90,4 +90,29 @@ t('export has no key; import validates and keeps the existing key', () => {
   assert.equal(r.get().homeId, 'z'); assert.equal(r.getQWeatherKey(), 'secret-key');
 });
 
+t('unreadable config.json (I/O error, not bad JSON): never overwritten, recovered later', () => {
+  const d = tmp(); const c = new Config({ dir: d });
+  c.set({ locations: [loc('a')], homeId: 'a' }); c.set({ locked: true });
+  // make config.json unreadable: replace it by a directory (read fails with an I/O error)
+  const good = fs.readFileSync(file(d), 'utf8');
+  fs.rmSync(file(d)); fs.mkdirSync(file(d));
+  const r = new Config({ dir: d });
+  assert.ok(r.unreadable, 'flagged unreadable'); assert.equal(r.fresh, false);
+  assert.equal(r.get().homeId, 'a', 'falls back to the backup in memory');
+  r.set({ cityIndex: 1 });                                   // must not write while unreadable
+  assert.ok(fs.statSync(file(d)).isDirectory(), 'nothing written over it');
+  assert.equal(r.public().recovered, 'unreadable');
+  assert.equal(r.retryLoad(), false);
+  fs.rmdirSync(file(d)); fs.writeFileSync(file(d), good);     // the file becomes readable again
+  assert.equal(r.retryLoad(), true);
+  assert.equal(r.get().locked, true, 'real file content loaded');
+  assert.equal(r.get().cityIndex, 1, 'change made meanwhile re-applied');
+  assert.equal(read(d).cityIndex, 1, 'and saved');
+});
+
+t('fresh start is only when no config and no backup exist', () => {
+  const d = tmp(); assert.equal(new Config({ dir: d }).fresh, true);
+  write(d, { schemaVersion: 2, locations: [] }); assert.equal(new Config({ dir: d }).fresh, false);
+});
+
 console.log(`\n${passed} passed`);

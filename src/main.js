@@ -5,6 +5,7 @@ const { Config } = require('./config');
 const { WeatherService } = require('./core');
 const qw = require('./core/providers/qweather');
 const { appIcon, writeIco } = require('./icon');
+const { init: initLog, log } = require('./log');
 
 // ---- layout constants (CSS px / DIP); keep in sync with renderer/app.js
 const PAD = 28, CARD_W = 340, CARD_H_MAX = 600;
@@ -17,7 +18,17 @@ const profileArg = args.find(a => a.startsWith('--profile='));
 // Pin the data folder to %APPDATA%\glass-weather so a future installer/productName change can't "lose" user settings.
 app.setPath('userData', profileArg ? path.resolve(profileArg.slice(10)) : path.join(app.getPath('appData'), 'glass-weather'));
 
-if (!app.requestSingleInstanceLock()) { app.quit(); }
+initLog(app.getPath('userData'));
+log('--- start', `v${app.getVersion()}`, `electron ${process.versions.electron}`, args.filter(a => a.startsWith('--')).join(' '));
+process.on('uncaughtException', (e) => log('uncaughtException', e));
+process.on('unhandledRejection', (e) => log('unhandledRejection', e));
+app.on('render-process-gone', (_e, wc, d) => log('render-process-gone', wc.getURL().split('/').pop(), d.reason, d.exitCode));
+app.on('child-process-gone', (_e, d) => log('child-process-gone', d.type, d.reason, d.exitCode));
+
+// Only one instance may touch the config/caches. app.quit() is asynchronous, so a second instance must stop right
+// here: exit immediately and never reach whenReady (it used to create a second widget, tray and config writer).
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) { log('another instance is running -> exit'); app.exit(0); }
 
 let config, weather, widget, settingsWin, tray, icoPath;
 let quitting = false;
@@ -61,6 +72,7 @@ function createWidget() {
   widget.setContentProtection(true);
   widget.setIgnoreMouseEvents(true, { forward: true });
   interactive = false;
+  watchContents(widget, 'widget');
   widget.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   widget.once('ready-to-show', () => widget.showInactive());
   // The widget is never really closed (e.g. "close all windows" on the taskbar group): only hidden.
@@ -168,6 +180,7 @@ function openSettings() {
     webPreferences: { preload: path.join(__dirname, 'preload.js'), sandbox: true },
   });
   settingsWin.setMenu(null);
+  watchContents(settingsWin, 'settings');
   settingsWin.loadFile(path.join(__dirname, 'settings', 'settings.html'));
   settingsWin.once('ready-to-show', () => settingsWin.show());
   settingsWin.on('closed', () => { settingsWin = null; });
@@ -338,12 +351,53 @@ function debugSnapshot() {
 }
 
 // launching again (shortcut / Start menu) while running just brings the widget back
-app.on('second-instance', () => toggleWidget(true));
+// A second launch normally just shows the widget. `electron . --snapshot` (developer aid) instead makes the RUNNING
+// instance capture itself — the widget is excluded from normal screenshots — and log its state to main.log.
+app.on('second-instance', (_e, argv) => {
+  if (argv.includes('--snapshot')) { selfSnapshot(); return; }
+  log('second-instance -> show');
+  toggleWidget(true);
+});
+
+function selfSnapshot() {
+  const dir = app.getPath('userData');
+  const st = { visible: widget && !widget.isDestroyed() && widget.isVisible(), bounds: widget && !widget.isDestroyed() ? widget.getBounds() : null,
+    interactive, cursorInside, locked: config.get().locked, expanded: config.get().expanded, tray: !!tray && !tray.isDestroyed(),
+    settingsOpen: !!(settingsWin && !settingsWin.isDestroyed()), displays: screen.getAllDisplays().map(d => d.bounds), cursor: screen.getCursorScreenPoint() };
+  log('snapshot state', st);
+  const shot = (win, name) => win && !win.isDestroyed() && win.webContents.capturePage()
+    .then(img => { fs.writeFileSync(path.join(dir, `snapshot-${name}.png`), img.toPNG()); log('snapshot saved', name); })
+    .catch(e => log('snapshot failed', name, e));
+  shot(widget, 'widget'); shot(settingsWin, 'settings');
+  if (widget && !widget.isDestroyed()) widget.webContents.executeJavaScript('JSON.stringify({ ready: !!window.__gwReady, html: document.body.innerText.slice(0, 300) })')
+    .then(r => log('widget dom', r)).catch(e => log('widget dom failed', e));
+}
 app.on('before-quit', () => { quitting = true; });
 
+// forward renderer warnings/errors and hangs to main.log
+function watchContents(win, name) {
+  win.webContents.on('console-message', (e) => { if (e.level === 'warning' || e.level === 'error') log(`[${name}] ${e.level}:`, e.message, `${(e.sourceId || '').split('/').pop()}:${e.lineNumber}`); });
+  win.webContents.on('did-fail-load', (_e, code, desc) => log(`[${name}] did-fail-load`, code, desc));
+  win.on('unresponsive', () => log(`[${name}] unresponsive`));
+  win.on('responsive', () => log(`[${name}] responsive again`));
+}
+
 app.whenReady().then(() => {
+  if (!gotLock) return;
   app.setAppUserModelId('GlassWeather');
   config = new Config();
+  log('config', JSON.stringify({ fresh: config.fresh, recovered: config.recovered, unreadable: config.unreadable, locations: config.get().locations.length }), ...config.loadLog);
+  if (config.unreadable) {
+    // the file exists but can't be read right now (e.g. scanned at boot): keep retrying, never overwrite it
+    const started = Date.now();
+    const t = setInterval(() => {
+      if (config.retryLoad()) {
+        clearInterval(t);
+        log('config readable again', ...config.loadLog.slice(-1));
+        send('config', config.public()); buildTray(); weather.refreshAll(true);
+      } else if (Date.now() - started > 10 * 60e3) { clearInterval(t); log('config still unreadable after 10 min'); }
+    }, 2000);
+  }
   weather = new WeatherService({
     getConfig: () => config.get(),
     getQWeather: () => config.qweather(),
@@ -351,14 +405,15 @@ app.whenReady().then(() => {
   });
   weather.on('update', broadcastWeather);
 
-  try { icoPath = writeIco(path.join(app.getPath('userData'), 'icon.ico')); } catch (e) { console.error('icon', e); }
-  setupIpc();
-  repairLaunchPaths();
-  setupCapture();
-  createWidget();
-  buildTray();
-  startCursorPoll();
-  weather.start();
+  const step = (name, fn) => { try { fn(); log('ok', name); } catch (e) { log('FAILED', name, e); } };
+  step('icon', () => { icoPath = writeIco(path.join(app.getPath('userData'), 'icon.ico')); });
+  step('ipc', setupIpc);
+  step('launch paths', repairLaunchPaths);
+  step('capture', setupCapture);
+  step('widget', createWidget);
+  step('tray', buildTray);
+  step('cursor poll', startCursorPoll);
+  step('weather', () => weather.start());
 
   globalShortcut.register('Control+Alt+W', () => toggleWidget());
 
@@ -369,7 +424,8 @@ app.whenReady().then(() => {
   powerMonitor.on('unlock-screen', wake);
   screen.on('display-metrics-changed', () => send('display-changed', displayInfo()));
 
-  if (!config.get().locations.length && !DEBUG_SNAPSHOT) setTimeout(openSettings, 800);
+  // first run only when there was no config at all (not when it merely couldn't be read)
+  if (config.fresh && !DEBUG_SNAPSHOT) setTimeout(openSettings, 800);
   if (DEBUG_SNAPSHOT) {
     if (args.includes('--debug-bg')) {
       // colourful test pattern behind the widget, to judge refraction/dispersion

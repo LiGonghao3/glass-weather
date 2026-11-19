@@ -44,6 +44,30 @@ function readJson(file) {
   return JSON.parse(fs.readFileSync(file, 'utf8'));
 }
 
+const sleepSync = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+const TRANSIENT = new Set(['EBUSY', 'EPERM', 'EACCES', 'EAGAIN', 'EMFILE', 'ENFILE', 'UNKNOWN']);
+
+// Reading can fail for two very different reasons: the file is broken (bad JSON) or the file is temporarily not
+// readable (antivirus / indexer holding it right after boot, permissions). Only the first one is "corrupt".
+// -> { ok: true, data } | { ok: false, kind: 'missing' | 'io' | 'corrupt', error }
+function readJsonSafe(file, tries = 12) {
+  let text, lastErr;
+  for (let i = 0; i < tries; i++) {
+    try { text = fs.readFileSync(file, 'utf8'); lastErr = null; break; }
+    catch (e) {
+      lastErr = e;
+      if (e.code === 'ENOENT') return { ok: false, kind: 'missing', error: e };
+      if (!TRANSIENT.has(e.code)) break;
+      sleepSync(Math.min(100 * (i + 1), 400));
+    }
+  }
+  if (lastErr) return { ok: false, kind: 'io', error: lastErr };
+  try {
+    const data = JSON.parse(text);
+    return isObj(data) ? { ok: true, data } : { ok: false, kind: 'corrupt', error: new Error('not an object') };
+  } catch (e) { return { ok: false, kind: 'corrupt', error: e }; }
+}
+
 function cleanTemps(dir) {
   try { for (const f of fs.readdirSync(dir)) if (/^config\.json\.tmp-/.test(f)) fs.unlinkSync(path.join(dir, f)); } catch {}
 }
@@ -61,54 +85,68 @@ class Config {
     this.dir = dir || lazyElectron().app.getPath('userData');
     this.file = path.join(this.dir, 'config.json');
     this.recovered = null;      // null | 'backup' | 'defaults'
-    this.dirty = false;         // true once something should be written
-    let saved = {};
+    this.fresh = false;         // no config existed at all (first run)
+    this.unreadable = null;     // error code while config.json exists but can't be read → never write over it
+    this.pending = [];          // changes made while unreadable, re-applied once the file can be read
+    this.loadLog = [];          // what happened during load (for main.log)
     cleanTemps(this.dir);
+    this.data = this.build(this.load());
+  }
 
-    if (fs.existsSync(this.file)) {
-      try { saved = readJson(this.file); if (!isObj(saved)) throw new Error('not an object'); }
-      catch {
-        // keep the broken file for inspection/recovery; never write over it
-        try { fs.renameSync(this.file, `${this.file}.corrupt-${Date.now()}`); } catch {}
-        saved = this.loadBackup();
-      }
-    } else if (fs.existsSync(this.file + '.bak')) {
-      saved = this.loadBackup();
+  load() {
+    const main = readJsonSafe(this.file);
+    if (main.ok) return main.data;
+    this.loadLog.push(`config.json: ${main.kind} (${main.error && (main.error.code || main.error.message)})`);
+    if (main.kind === 'corrupt') {
+      // keep the broken file for inspection/recovery; never write over it
+      try { fs.renameSync(this.file, `${this.file}.corrupt-${Date.now()}`); } catch {}
     }
+    if (main.kind === 'io') this.unreadable = main.error.code || 'io';
+    const bak = readJsonSafe(this.file + '.bak');
+    if (bak.ok) { this.recovered = 'backup'; return bak.data; }
+    if (bak.kind !== 'missing') this.loadLog.push(`config.json.bak: ${bak.kind}`);
+    if (main.kind === 'missing' && bak.kind === 'missing') { this.fresh = true; return {}; }
+    this.recovered = 'defaults';
+    return {};
+  }
 
+  build(saved) {
     const loadedSomething = Object.keys(saved).length > 0;
     const m = migrate(saved);
-    if (m.migrated && fs.existsSync(this.file)) {
+    if (m.migrated && !this.unreadable && fs.existsSync(this.file)) {
       try { fs.copyFileSync(this.file, `${this.file}.v${m.from}.bak`); } catch {}
     }
     saved = m.data;
-
-    this.data = {
+    const data = {
       ...DEFAULTS, ...saved,
       qweather: { ...DEFAULTS.qweather, ...(saved.qweather || {}) },
       weights: { ...DEFAULTS.weights, ...(saved.weights || {}) },
       glass: { ...DEFAULTS.glass, ...(saved.glass || {}) },
       providers: { ...DEFAULTS.providers, ...(saved.providers || {}) },
     };
+    this.data = data;
     // persist a migration or a restore right away; a fresh start or a defaults-recovery waits for the first real change
-    if ((m.migrated && loadedSomething) || this.recovered === 'backup') this.save();
+    if (!this.unreadable && ((m.migrated && loadedSomething) || this.recovered === 'backup')) this.save();
+    return data;
   }
 
-  loadBackup() {
-    try {
-      const b = readJson(this.file + '.bak');
-      if (!isObj(b)) throw new Error('not an object');
-      this.recovered = 'backup';
-      return b;
-    } catch {
-      this.recovered = 'defaults';
-      return {};
-    }
+  // While config.json exists but couldn't be read, call this periodically. Returns true once it loaded.
+  retryLoad() {
+    if (!this.unreadable) return true;
+    const main = readJsonSafe(this.file, 3);
+    if (!main.ok) return false;
+    this.unreadable = null; this.recovered = null;
+    const pending = this.pending; this.pending = [];
+    this.build(main.data);
+    for (const p of pending) this.set(p);
+    this.loadLog.push(`config.json readable again, ${pending.length} pending change(s) applied`);
+    return true;
   }
 
   get() { return this.data; }
 
   set(patch) {
+    if (this.unreadable) this.pending.push(JSON.parse(JSON.stringify(patch)));
     for (const [k, v] of Object.entries(patch)) {
       if (isObj(v) && isObj(DEFAULTS[k])) this.data[k] = { ...this.data[k], ...v };
       else this.data[k] = v;
@@ -117,6 +155,7 @@ class Config {
   }
 
   save() {
+    if (this.unreadable) return;   // never replace a config file we could not read
     try {
       fs.mkdirSync(this.dir, { recursive: true });
       // roll the previous good file into .bak before replacing it
@@ -159,7 +198,7 @@ class Config {
   public() {
     const d = JSON.parse(JSON.stringify(this.data));
     d.qweather = { host: d.qweather.host, hasKey: !!d.qweather.keyEnc };
-    d.recovered = this.recovered;
+    d.recovered = this.unreadable ? 'unreadable' : this.recovered;
     return d;
   }
 
