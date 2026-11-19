@@ -18,6 +18,8 @@ contextBridge.exposeInMainWorld('gw', {
   onWeather: (fn) => on('weather', fn),
   onConfig: (fn) => on('config', fn),
   onCursorOut: (fn) => on('cursor-out', fn),
+  onHover: (fn) => on('hover', fn),
+  setRegions: (r) => ipcRenderer.send('regions', r),
   onDisplayChanged: (fn) => on('display-changed', fn),
   onCapture: (fn) => on('capture', fn),
   onDebug: (fn) => on('debug', fn),

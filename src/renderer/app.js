@@ -213,17 +213,26 @@ function hitTest(x, y) {
   if (inRect(x, y, dotsRect())) return 'dots';
   return inRoundRect(x, y, cardRect()) ? 'card' : 'none';
 }
+// Hover state now comes from the main process, which polls the cursor against the regions reported below and
+// switches mouse pass-through itself. (Relying on forwarded mouse events broke once the widget lived on the desktop
+// layer: forwarding stopped, the renderer never saw the cursor, and the card could not be clicked any more.)
 function updateHover(h) {
   S.hover = h;
-  const interactive = config.locked ? (h === 'lock' || h === 'dots') : h !== 'none';
-  if (!S.dragging) window.gw.setInteractive(interactive);
   S.targetOpacity = config.locked && config.glass.fadeLocked && h === 'card' ? 0.22 : 1;
+}
+let lastRegions = '';
+function reportRegions() {
+  const R = (r) => r && { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.w), h: Math.round(r.h), r: r.r || 0 };
+  const regions = { card: R(cardRect()), lock: R(padRect(lockBtn.getBoundingClientRect(), 3)), dots: R(dotsRect()) };
+  const key = JSON.stringify(regions);
+  if (key !== lastRegions) { lastRegions = key; window.gw.setRegions(regions); }
 }
 
 // ------------------------------------------------------------------ input
 document.addEventListener('mousemove', (e) => { if (!S.dragging) updateHover(hitTest(e.clientX, e.clientY)); });
 document.addEventListener('mouseleave', () => { if (!S.dragging) updateHover('none'); });
 window.gw.onCursorOut(() => { if (!S.dragging) updateHover('none'); });
+window.gw.onHover((h) => { if (!S.dragging) updateHover(h); });
 
 lockBtn.addEventListener('click', (e) => {
   e.stopPropagation();
@@ -362,6 +371,7 @@ function frame(now) {
     S.cardH += (S.targetH - S.cardH) * (1 - Math.exp(-dt * 14));
     animating = true;
   } else S.cardH = S.targetH;
+  reportRegions();
   // fade
   if (Math.abs(S.targetOpacity - S.opacity) > 0.005) { S.opacity += (S.targetOpacity - S.opacity) * (1 - Math.exp(-dt * 12)); animating = true; }
   else S.opacity = S.targetOpacity;

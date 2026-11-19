@@ -1,8 +1,11 @@
-// "On the desktop" window layer (Windows): the widget sits directly above the wallpaper and desktop icons, below every
-// normal window, and stays visible on "Show desktop" (Win+D) — like Rainmeter's "On Desktop" position.
-// How: make the desktop window (Progman) the OWNER of our window. Owned windows always stay above their owner and are
-// not minimized with other apps, while any normal window brought to the front covers them.
-// Explorer restarts recreate Progman, so callers re-check `desktopHost()` periodically and re-attach.
+// "On the desktop" window layer (Windows): the widget sits directly above the desktop (wallpaper + icons) and below
+// every normal window, like Rainmeter's "On Desktop" position.
+//
+// How (no window ownership tricks — making Progman the owner broke hit-testing on Windows 11, so clicks fell through):
+//  - normally the widget is inserted in the z-order right above the desktop window (Progman), see placeAboveDesktop();
+//  - while the desktop itself is the foreground window (Win+D, the "show desktop" corner, clicking the wallpaper),
+//    the caller lifts the widget to the top so it stays visible and clickable, and puts it back once another window
+//    becomes active (see foregroundIsDesktop()).
 let api = null;
 function load() {
   if (api !== null) return api;
@@ -14,61 +17,59 @@ function load() {
     api = {
       koffi,
       FindWindowW: u.func('void* __stdcall FindWindowW(str16 cls, str16 name)'),
+      GetWindow: u.func('void* __stdcall GetWindow(void* hwnd, uint cmd)'),
+      GetForegroundWindow: u.func('void* __stdcall GetForegroundWindow()'),
+      GetClassNameW: u.func('int __stdcall GetClassNameW(void* hwnd, _Out_ uint16_t* buf, int max)'),
+      SetWindowPos: u.func('bool __stdcall SetWindowPos(void* hwnd, void* after, int x, int y, int cx, int cy, uint flags)'),
       SetWindowLongPtrW: u.func('intptr __stdcall SetWindowLongPtrW(void* hwnd, int index, intptr value)'),
-      GetWindowLongPtrW: u.func('intptr __stdcall GetWindowLongPtrW(void* hwnd, int index)'),
-      SetWindowPos: u.func('bool __stdcall SetWindowPos(void* hwnd, intptr after, int x, int y, int cx, int cy, uint flags)'),
-      IsWindow: u.func('bool __stdcall IsWindow(void* hwnd)'),
     };
   } catch (e) { api = false; module.exports.loadError = e; }
   return api;
 }
 
-const GWLP_HWNDPARENT = -8;
-const HWND_BOTTOM = 1;
+const GW_HWNDPREV = 3, GWLP_HWNDPARENT = -8;
 const SWP = { NOSIZE: 0x1, NOMOVE: 0x2, NOACTIVATE: 0x10, NOOWNERZORDER: 0x200 };
+const FLAGS = SWP.NOMOVE | SWP.NOSIZE | SWP.NOACTIVATE | SWP.NOOWNERZORDER;
 
-const hwndOf = (win) => {
+function hwndOf(win) {
   const b = win.getNativeWindowHandle();
   return b.length >= 8 ? b.readBigUInt64LE(0) : BigInt(b.readUInt32LE(0));
-};
-const asPtr = (a, v) => (typeof v === 'bigint' ? a.koffi.as(v, 'void*') : v);
+}
+const addr = (a, p) => (p ? BigInt(a.koffi.address(p)) : 0n);
+const ptr = (a, n) => a.koffi.as(n, 'void*');
+
+function className(a, p) {
+  if (!p) return '';
+  const buf = new Uint16Array(64);
+  const n = a.GetClassNameW(p, buf, 64);
+  return String.fromCharCode(...buf.slice(0, Math.max(0, n)));
+}
 
 function supported() { return !!load(); }
 
-// the desktop window's handle as a number (0 if not found); changes when Explorer restarts
-function desktopHost() {
-  const a = load(); if (!a) return 0n;
-  const p = a.FindWindowW('Progman', null);
-  return p ? BigInt(a.koffi.address(p)) : 0n;
+// true while the desktop itself is the active window (Win+D, "show desktop", a click on the wallpaper)
+function foregroundIsDesktop() {
+  const a = load(); if (!a) return false;
+  const c = className(a, a.GetForegroundWindow());
+  return c === 'Progman' || c === 'WorkerW';
 }
 
-function setOwner(win, owner) {
+// put the widget right above the desktop window: below every normal window, above wallpaper and icons
+function placeAboveDesktop(win) {
   const a = load(); if (!a || !win || win.isDestroyed()) return false;
-  const h = hwndOf(win);
-  a.SetWindowLongPtrW(a.koffi.as(h, 'void*'), GWLP_HWNDPARENT, owner);
+  const me = hwndOf(win);
+  const progman = a.FindWindowW('Progman', null); if (!progman) return false;
+  const above = addr(a, a.GetWindow(progman, GW_HWNDPREV));   // the window directly above the desktop
+  if (above === me) return true;                               // already there
+  // SetWindowPos(me, X) places us directly BELOW X, i.e. between that window and the desktop
+  return above ? a.SetWindowPos(ptr(a, me), ptr(a, above), 0, 0, 0, 0, FLAGS) : false;
+}
+
+// undo the earlier "owned by the desktop" approach on windows that still carry it
+function clearOwner(win) {
+  const a = load(); if (!a || !win || win.isDestroyed()) return false;
+  a.SetWindowLongPtrW(ptr(a, hwndOf(win)), GWLP_HWNDPARENT, 0);
   return true;
 }
 
-// attach to the desktop and drop to the bottom of the z-order (still above the owner = above the desktop)
-function attach(win) {
-  const a = load(); if (!a || !win || win.isDestroyed()) return false;
-  const host = desktopHost(); if (!host) return false;
-  setOwner(win, host);
-  a.SetWindowPos(asPtr(a, hwndOf(win)), HWND_BOTTOM, 0, 0, 0, 0, SWP.NOMOVE | SWP.NOSIZE | SWP.NOACTIVATE | SWP.NOOWNERZORDER);
-  return true;
-}
-
-// keep it under every normal window (an owned window can't go below its owner, so this never hides it)
-function toBottom(win) {
-  const a = load(); if (!a || !win || win.isDestroyed()) return false;
-  return a.SetWindowPos(asPtr(a, hwndOf(win)), HWND_BOTTOM, 0, 0, 0, 0, SWP.NOMOVE | SWP.NOSIZE | SWP.NOACTIVATE | SWP.NOOWNERZORDER);
-}
-
-function detach(win) { return setOwner(win, 0n); }
-
-function ownerOf(win) {
-  const a = load(); if (!a || !win || win.isDestroyed()) return 0n;
-  return BigInt(a.GetWindowLongPtrW(asPtr(a, hwndOf(win)), GWLP_HWNDPARENT));
-}
-
-module.exports = { supported, desktopHost, attach, detach, toBottom, ownerOf, loadError: null };
+module.exports = { supported, foregroundIsDesktop, placeAboveDesktop, clearOwner, loadError: null };

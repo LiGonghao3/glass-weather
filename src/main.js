@@ -59,7 +59,7 @@ function validPosition(p) {
 
 function setInteractive(on) {
   if (!widget || widget.isDestroyed() || interactive === on) return;
-  interactive = on;
+  interactive = on; if (process.env.GW_DIAG) log('[diag] interactive', on);
   widget.setIgnoreMouseEvents(!on, { forward: true });
 }
 
@@ -117,16 +117,33 @@ function setupCapture() {
 }
 
 // Cursor polling: tells the renderer when the pointer has left the window (forwarded events stop then).
+// The main process decides mouse pass-through itself: the renderer reports where the card, lock button and dots are,
+// and the cursor is polled against them. This works on every window layer (forwarded mouse events don't reach a
+// window that sits on the desktop layer).
+let hitRegions = null, dragging = false, lastHover = 'none';
+function inRoundRect(px, py, r) {
+  if (!r || px < r.x || py < r.y || px > r.x + r.w || py > r.y + r.h) return false;
+  const rad = r.r || 0, cx = Math.min(Math.max(px, r.x + rad), r.x + r.w - rad), cy = Math.min(Math.max(py, r.y + rad), r.y + r.h - rad);
+  return (px - cx) ** 2 + (py - cy) ** 2 <= rad * rad;
+}
+function hitAt(lx, ly) {
+  if (!hitRegions) return 'none';
+  if (inRoundRect(lx, ly, hitRegions.lock)) return 'lock';
+  if (inRoundRect(lx, ly, hitRegions.dots)) return 'dots';
+  return inRoundRect(lx, ly, hitRegions.card) ? 'card' : 'none';
+}
 function startCursorPoll() {
   setInterval(() => {
     if (!widget || widget.isDestroyed() || !widget.isVisible()) return;
     const p = screen.getCursorScreenPoint(), b = widget.getBounds();
     const inside = p.x >= b.x && p.x < b.x + b.width && p.y >= b.y && p.y < b.y + b.height;
-    if (inside !== cursorInside) {
-      cursorInside = inside;
-      if (!inside) { setInteractive(false); send('cursor-out'); }
-    }
-  }, 80);
+    const h = inside ? hitAt(p.x - b.x, p.y - b.y) : 'none';
+    if (h !== lastHover) { lastHover = h; send('hover', h); }
+    if (inside !== cursorInside) { cursorInside = inside; if (!inside) send('cursor-out'); }
+    if (dragging) return;
+    const locked = config.get().locked;
+    setInteractive(locked ? (h === 'lock' || h === 'dots') : h !== 'none');
+  }, 40);
 }
 
 function snapAndSave() {
@@ -165,24 +182,23 @@ function toggleWidget(show) {
   buildTray();
 }
 
-// Window layer: 'desktop' (default: above the wallpaper/icons, below all windows, survives Win+D),
-// 'normal' (an ordinary window) or 'top' (always on top of everything).
+// Window layer: 'desktop' (default: right above the wallpaper/icons, below all windows; visible and clickable while
+// the desktop is shown), 'normal' (an ordinary window) or 'top' (always on top of everything).
 const LAYERS = { desktop: '在桌面上（推荐）', normal: '普通窗口', top: '始终置顶' };
-let attachedHost = 0n;
+let liftedForDesktop = false;
+function currentLayer() {
+  const l = config.get().layer;
+  if (l === 'desktop' && !desktopLayer.supported()) return 'normal';
+  return LAYERS[l] ? l : 'desktop';
+}
 function applyLayer() {
   if (!widget || widget.isDestroyed()) return;
-  let layer = config.get().layer;
-  if (!LAYERS[layer]) layer = 'desktop';
-  if (layer === 'desktop' && !desktopLayer.supported()) { log('desktop layer unavailable, using normal', desktopLayer.loadError || ''); layer = 'normal'; }
+  const layer = currentLayer();
+  desktopLayer.clearOwner(widget);
+  liftedForDesktop = false;
   widget.setAlwaysOnTop(layer === 'top', 'floating');
-  if (layer === 'desktop') {
-    const ok = desktopLayer.attach(widget);
-    attachedHost = ok ? desktopLayer.desktopHost() : 0n;
-    if (!ok) log('desktop attach failed');
-  } else if (attachedHost) {
-    desktopLayer.detach(widget); attachedHost = 0n;
-    if (layer === 'normal') widget.moveTop();
-  }
+  if (layer === 'desktop') desktopLayer.placeAboveDesktop(widget);
+  else if (layer === 'normal') widget.moveTop();
 }
 
 function setLayer(layer) {
@@ -193,18 +209,20 @@ function setLayer(layer) {
   buildTray();
 }
 
-// Explorer restarts recreate the desktop window: re-attach when it changes
+// Desktop layer upkeep: while the desktop is the active window (Win+D, "show desktop", clicking the wallpaper) lift
+// the widget to the top so it shows and takes clicks; otherwise keep it just above the desktop.
 function watchDesktopHost() {
-  if (process.platform !== 'win32') return;
+  if (process.platform !== 'win32' || !desktopLayer.supported()) return;
+  let tick = 0;
   setInterval(() => {
-    if (config.get().layer !== 'desktop') return;
-    // an owned window can be destroyed together with its owner when Explorer restarts: bring it back
+    if (currentLayer() !== 'desktop') return;
     if (!widget || widget.isDestroyed()) { if (!quitting) { log('widget window gone, recreating'); ensureWidget(); buildTray(); } return; }
-    if (!widget.isVisible()) return;
-    const host = desktopLayer.desktopHost();
-    if (host && host !== attachedHost) { log('desktop host changed, re-attaching'); applyLayer(); }
-    else desktopLayer.toBottom(widget);   // e.g. after "Show desktop" is toggled back
-  }, 3000);
+    if (!widget.isVisible() || dragging) return;
+    const desk = desktopLayer.foregroundIsDesktop();
+    if (desk && !liftedForDesktop) { liftedForDesktop = true; widget.setAlwaysOnTop(true, 'normal'); }
+    else if (!desk && liftedForDesktop) { liftedForDesktop = false; widget.setAlwaysOnTop(false); desktopLayer.placeAboveDesktop(widget); }
+    else if (!desk && ++tick % 12 === 0) desktopLayer.placeAboveDesktop(widget);   // every ~3 s
+  }, 250);
 }
 
 function setLocked(locked) {
@@ -304,10 +322,12 @@ function setupIpc() {
     layout: { PAD, CARD_W, CARD_H_MAX, CARD_H_COMPACT }, debug: DEBUG_SNAPSHOT,
   }));
   ipcMain.on('set-interactive', (_e, on) => setInteractive(!!on));
+  ipcMain.on('regions', (_e, r) => { hitRegions = r; });
   ipcMain.on('drag', (_e, { x, y }) => {
+    dragging = true;
     if (widget && !widget.isDestroyed()) widget.setBounds({ x: Math.round(x), y: Math.round(y), width: WIN_W, height: WIN_H });
   });
-  ipcMain.on('drag-end', () => snapAndSave());
+  ipcMain.on('drag-end', () => { dragging = false; snapAndSave(); });
   ipcMain.handle('display', () => displayInfo());
   ipcMain.on('set-locked', (_e, v) => setLocked(!!v));
   ipcMain.on('set-layer', (_e, v) => setLayer(String(v)));
