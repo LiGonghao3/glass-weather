@@ -50,7 +50,13 @@
       "createStartMenuShortcut": true,
       "shortcutName": "Glass Weather",
       "artifactName": "GlassWeather-Setup-${version}.exe"
-    }
+    },
+    "asarUnpack": [
+      "node_modules/koffi/**"
+    ]
   },
-  "author": "Glass Weather contributors"
+  "author": "Glass Weather contributors",
+  "dependencies": {
+    "koffi": "3.3.6"
+  }
 }

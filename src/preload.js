@@ -29,6 +29,7 @@ contextBridge.exposeInMainWorld('gw', {
   setShortcut: (where, on) => ipcRenderer.invoke('settings:shortcut', where, on),
   exportConfig: () => ipcRenderer.invoke('settings:export'),
   openDataDir: () => ipcRenderer.invoke('open-data-dir'),
+  setLayer: (v) => ipcRenderer.send('set-layer', v),
   copyDiagnostics: () => ipcRenderer.invoke('copy-diagnostics'),
   importConfig: () => ipcRenderer.invoke('settings:import'),
   openExternal: (url) => ipcRenderer.send('open-external', url),

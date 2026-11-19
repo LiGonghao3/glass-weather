@@ -115,4 +115,10 @@ t('fresh start is only when no config and no backup exist', () => {
   write(d, { schemaVersion: 2, locations: [] }); assert.equal(new Config({ dir: d }).fresh, false);
 });
 
+t('a UTF-8 BOM (file edited in Notepad) is not treated as corruption', () => {
+  const d = tmp(); fs.writeFileSync(file(d), '﻿' + JSON.stringify({ schemaVersion: 2, locations: [loc('a')], homeId: 'a', layer: 'top' }));
+  const c = new Config({ dir: d });
+  assert.equal(c.recovered, null); assert.equal(c.get().layer, 'top'); assert.equal(c.get().homeId, 'a');
+});
+
 console.log(`\n${passed} passed`);

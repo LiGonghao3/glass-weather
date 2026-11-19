@@ -214,6 +214,7 @@ function renderSliders() {
   for (const [k, label, min, max, step] of GLASS) slider(g, label, min, max, step, cfg.glass[k], (v) => save({ glass: { [k]: v } }));
   $('#fadeLocked').checked = !!cfg.glass.fadeLocked;
   $('#autostart').checked = !!cfg.autostart;
+  $('#layer').value = cfg.layer || 'desktop';
   $('#refresh').value = String(cfg.refreshMinutes || 15);
 }
 
@@ -275,6 +276,7 @@ function wire() {
 
   $('#fadeLocked').onchange = (e) => save({ glass: { fadeLocked: e.target.checked } });
   $('#autostart').onchange = (e) => save({ autostart: e.target.checked });
+  $('#layer').onchange = (e) => { window.gw.setLayer(e.target.value); cfg.layer = e.target.value; };
   $('#refresh').onchange = (e) => save({ refreshMinutes: Number(e.target.value) });
   $('#glassReset').onclick = async () => {
     const g = {}; for (const [k, , , , , d] of GLASS) g[k] = d;

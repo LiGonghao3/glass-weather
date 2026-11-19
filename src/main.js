@@ -6,6 +6,7 @@ const { WeatherService } = require('./core');
 const qw = require('./core/providers/qweather');
 const { appIcon, writeIco } = require('./icon');
 const { init: initLog, log } = require('./log');
+const desktopLayer = require('./desktop-layer');
 
 // ---- layout constants (CSS px / DIP); keep in sync with renderer/app.js
 const PAD = 28, CARD_W = 340, CARD_H_MAX = 600;
@@ -72,14 +73,14 @@ function createWidget() {
     show: false, backgroundColor: '#00000000', icon: appIcon(64),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false, sandbox: true },
   });
-  widget.setAlwaysOnTop(true, 'floating');
+  widget.setAlwaysOnTop(config.get().layer === 'top', 'floating');
   // Exclude ourselves from screen capture (WDA_EXCLUDEFROMCAPTURE) so the glass can sample what is behind it.
   widget.setContentProtection(true);
   widget.setIgnoreMouseEvents(true, { forward: true });
   interactive = false;
   watchContents(widget, 'widget');
   widget.loadFile(path.join(__dirname, 'renderer', 'index.html'));
-  widget.once('ready-to-show', () => widget.showInactive());
+  widget.once('ready-to-show', () => { widget.showInactive(); applyLayer(); });
   // The widget is never really closed (e.g. "close all windows" on the taskbar group): only hidden.
   widget.on('close', (e) => {
     if (quitting) return;
@@ -160,8 +161,50 @@ function ensureWidget() {
 function toggleWidget(show) {
   if (ensureWidget()) { buildTray(); return; } // freshly created windows show themselves
   const vis = show ?? !widget.isVisible();
-  if (vis) { widget.showInactive(); send('capture', true); } else { send('capture', false); widget.hide(); }
+  if (vis) { widget.showInactive(); applyLayer(); send('capture', true); } else { send('capture', false); widget.hide(); }
   buildTray();
+}
+
+// Window layer: 'desktop' (default: above the wallpaper/icons, below all windows, survives Win+D),
+// 'normal' (an ordinary window) or 'top' (always on top of everything).
+const LAYERS = { desktop: '在桌面上（推荐）', normal: '普通窗口', top: '始终置顶' };
+let attachedHost = 0n;
+function applyLayer() {
+  if (!widget || widget.isDestroyed()) return;
+  let layer = config.get().layer;
+  if (!LAYERS[layer]) layer = 'desktop';
+  if (layer === 'desktop' && !desktopLayer.supported()) { log('desktop layer unavailable, using normal', desktopLayer.loadError || ''); layer = 'normal'; }
+  widget.setAlwaysOnTop(layer === 'top', 'floating');
+  if (layer === 'desktop') {
+    const ok = desktopLayer.attach(widget);
+    attachedHost = ok ? desktopLayer.desktopHost() : 0n;
+    if (!ok) log('desktop attach failed');
+  } else if (attachedHost) {
+    desktopLayer.detach(widget); attachedHost = 0n;
+    if (layer === 'normal') widget.moveTop();
+  }
+}
+
+function setLayer(layer) {
+  if (!LAYERS[layer]) return;
+  config.set({ layer });
+  applyLayer();
+  send('config', config.public());
+  buildTray();
+}
+
+// Explorer restarts recreate the desktop window: re-attach when it changes
+function watchDesktopHost() {
+  if (process.platform !== 'win32') return;
+  setInterval(() => {
+    if (config.get().layer !== 'desktop') return;
+    // an owned window can be destroyed together with its owner when Explorer restarts: bring it back
+    if (!widget || widget.isDestroyed()) { if (!quitting) { log('widget window gone, recreating'); ensureWidget(); buildTray(); } return; }
+    if (!widget.isVisible()) return;
+    const host = desktopLayer.desktopHost();
+    if (host && host !== attachedHost) { log('desktop host changed, re-attaching'); applyLayer(); }
+    else desktopLayer.toBottom(widget);   // e.g. after "Show desktop" is toggled back
+  }, 3000);
 }
 
 function setLocked(locked) {
@@ -201,6 +244,7 @@ function buildTray() {
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: widget && !widget.isDestroyed() && widget.isVisible() ? '隐藏小组件' : '显示小组件', accelerator: 'Ctrl+Alt+W', click: () => toggleWidget() },
     { label: c.locked ? '解锁（可拖动）' : '锁定（鼠标穿透）', click: () => setLocked(!c.locked) },
+    { label: '显示层级', submenu: Object.entries(LAYERS).map(([k, label]) => ({ label, type: 'radio', checked: (c.layer || 'desktop') === k, click: () => setLayer(k) })) },
     { label: '立即刷新', click: () => weather.refreshAll(true) },
     { type: 'separator' },
     { label: '设置…', click: openSettings },
@@ -266,6 +310,7 @@ function setupIpc() {
   ipcMain.on('drag-end', () => snapAndSave());
   ipcMain.handle('display', () => displayInfo());
   ipcMain.on('set-locked', (_e, v) => setLocked(!!v));
+  ipcMain.on('set-layer', (_e, v) => setLayer(String(v)));
   ipcMain.handle('set-expanded', (_e, v, cardH) => {
     config.set({ expanded: !!v });
     return v ? ensureOnScreen(cardH) : null;
@@ -475,6 +520,7 @@ app.whenReady().then(() => {
   step('tray', buildTray);
   step('tray hint', showTrayHintOnce);
   step('cursor poll', startCursorPoll);
+  step('desktop layer watch', watchDesktopHost);
   step('weather', () => weather.start());
 
   if (!ISOLATED) globalShortcut.register('Control+Alt+W', () => toggleWidget());

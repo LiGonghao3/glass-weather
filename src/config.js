@@ -21,6 +21,7 @@ const DEFAULTS = {
   cityIndex: 0,
   position: null,             // {x, y} window position (DIP)
   autostart: false,
+  layer: 'desktop',           // 'desktop' | 'normal' | 'top'
   trayHintShown: false,       // first-run balloon "the icon is in the ^ overflow" shown once
 };
 
@@ -64,7 +65,8 @@ function readJsonSafe(file, tries = 12) {
   }
   if (lastErr) return { ok: false, kind: 'io', error: lastErr };
   try {
-    const data = JSON.parse(text);
+    // tolerate a UTF-8 BOM (Notepad / PowerShell add one when the file is edited by hand)
+    const data = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
     return isObj(data) ? { ok: true, data } : { ok: false, kind: 'corrupt', error: new Error('not an object') };
   } catch (e) { return { ok: false, kind: 'corrupt', error: e }; }
 }
