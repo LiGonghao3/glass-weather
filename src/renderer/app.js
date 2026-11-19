@@ -2,7 +2,7 @@ import { Glass } from './glass.js';
 import { weatherIcon, ui } from './icons.js';
 
 const $ = (s) => document.querySelector(s);
-const cardEl = $('#card'), contentEl = $('#content'), lockBtn = $('#lockBtn'), video = $('#cap');
+const cardEl = $('#card'), contentEl = $('#content'), video = $('#cap');
 
 let L;                 // layout constants from main
 let config, weather = [], display;
@@ -10,7 +10,7 @@ let glass;
 const S = {
   expanded: false, cardH: 176, targetH: 176,
   opacity: 1, targetOpacity: 1,
-  hover: 'none',        // 'none' | 'card' | 'lock'
+  hover: 'none',        // 'none' | 'card' | 'dots'
   dragging: false, drag: null,
   vel: { x: 0, y: 0 }, lastPos: null,
   jelly: { ox: 0, oy: 0, vx: 0, vy: 0, sx: 1, sy: 1, vsx: 0, vsy: 0 },
@@ -72,7 +72,7 @@ function renderLoc(loc) {
   const c = r?.current;
   const tz = r?.tzOffset ?? 28800;
   const dots = weather.length > 1 ? `<div class="dots">${weather.map((w, i) => `<i data-idx="${i}" class="${i === S.cityIndex ? 'on' : ''}" title="${esc(w.name)}"></i>`).join('')}</div>` : '';
-  const placeRight = weather.length > 1 ? 44 + weather.length * 14 + 14 : 52;
+  const placeRight = weather.length > 1 ? 12 + weather.length * 14 + 14 : 20;
   const place = `<div class="place" style="right:${placeRight}px">${loc.isHome ? ui.pin : ''}<span class="name">${esc(loc.name)}</span>${r?.failed ? '<span class="tag">离线</span>' : sourceTag(r)}</div>`;
   if (!c) {
     return `<div class="page">${place}${dots}<div class="empty"><div class="t">${loc.loading ? '正在获取天气…' : '暂无数据'}</div><div class="s">${esc(r?.lastError || '')}</div></div></div>`;
@@ -188,11 +188,6 @@ function render(dir = 0) {
   cardEl.classList.toggle('collapsed', !S.expanded);
 }
 
-function renderLock() {
-  lockBtn.innerHTML = config.locked ? ui.lock : ui.unlock;
-  lockBtn.classList.toggle('locked', !!config.locked);
-  lockBtn.title = config.locked ? '已锁定：鼠标穿透卡片（点击解锁）' : '未锁定：可拖动（点击锁定）';
-}
 
 // ------------------------------------------------------------------ geometry / hit testing
 function cardRect() { return { x: L.PAD, y: L.PAD, w: L.CARD_W, h: S.cardH, r: 28 }; }
@@ -207,9 +202,7 @@ function dotsRect() {
   const d = contentEl.lastElementChild?.querySelector('.dots');
   return d ? padRect(d.getBoundingClientRect(), 2) : null;
 }
-// 'lock' and 'dots' stay usable while locked; the rest of the card lets the mouse through
 function hitTest(x, y) {
-  if (inRect(x, y, padRect(lockBtn.getBoundingClientRect(), 3))) return 'lock';
   if (inRect(x, y, dotsRect())) return 'dots';
   return inRoundRect(x, y, cardRect()) ? 'card' : 'none';
 }
@@ -218,12 +211,13 @@ function hitTest(x, y) {
 // layer: forwarding stopped, the renderer never saw the cursor, and the card could not be clicked any more.)
 function updateHover(h) {
   S.hover = h;
-  S.targetOpacity = config.locked && config.glass.fadeLocked && h === 'card' ? 0.22 : 1;
+  // only an always-on-top card with click-through fades under the pointer (so you can see what's behind it)
+  S.targetOpacity = config.layer === 'top' && config.clickThrough && config.glass.fadeLocked && h !== 'none' ? 0.22 : 1;
 }
 let lastRegions = '';
 function reportRegions() {
   const R = (r) => r && { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.w), h: Math.round(r.h), r: r.r || 0 };
-  const regions = { card: R(cardRect()), lock: R(padRect(lockBtn.getBoundingClientRect(), 3)), dots: R(dotsRect()) };
+  const regions = { card: R(cardRect()), dots: R(dotsRect()) };
   const key = JSON.stringify(regions);
   if (key !== lastRegions) { lastRegions = key; window.gw.setRegions(regions); }
 }
@@ -234,49 +228,43 @@ document.addEventListener('mouseleave', () => { if (!S.dragging) updateHover('no
 window.gw.onCursorOut(() => { if (!S.dragging) updateHover('none'); });
 window.gw.onHover((h) => { if (!S.dragging) updateHover(h); });
 
-lockBtn.addEventListener('click', (e) => {
-  e.stopPropagation();
-  config.locked = !config.locked;
-  window.gw.setLocked(config.locked);
-  renderLock();
-  updateHover('lock');
-});
+// right-click: the widget's own menu (refresh, lock position, layer, settings, hide), like macOS desktop widgets
+cardEl.addEventListener('contextmenu', (e) => { e.preventDefault(); window.gw.contextMenu(); });
 
+// Dragging is driven by the main process: it follows the system cursor and the real mouse-button state, so a window
+// moving under the pointer can't lose the drag (Chromium dropped pointermoves when the window moved left).
+// The renderer only says "pressed here", gets position updates for the jelly effect, and on release learns whether it
+// was a drag or a click.
+const diag = (...a) => { if (S.diag) console.warn('[diag]', ...a); };
 cardEl.addEventListener('pointerdown', (e) => {
-  if (config.locked || e.button !== 0) return;
+  if (e.button !== 0) return;
   if (e.target.closest('button, .dots')) return;
-  cardEl.setPointerCapture(e.pointerId);
-  S.drag = { id: e.pointerId, sx: e.screenX, sy: e.screenY, ox: e.screenX - window.screenX, oy: e.screenY - window.screenY, moved: false, t: performance.now() };
+  S.press = { id: e.pointerId, t: performance.now() };
   S.lastPos = { x: window.screenX, y: window.screenY, t: performance.now() };
+  window.gw.dragBegin(e.screenX - window.screenX, e.screenY - window.screenY);
 });
-cardEl.addEventListener('pointermove', (e) => {
-  const d = S.drag;
-  if (!d || e.pointerId !== d.id) return;
-  if (!d.moved && Math.hypot(e.screenX - d.sx, e.screenY - d.sy) < 4) return;
-  if (!d.moved) { d.moved = true; S.dragging = true; window.gw.setInteractive(true); setFps(60); }
-  const x = e.screenX - d.ox, y = e.screenY - d.oy;
-  window.gw.drag(x, y);
+window.gw.onDragMove(({ x, y }) => {
+  if (!S.dragging) { S.dragging = true; setFps(60); }
   const now = performance.now(), lp = S.lastPos, dt = Math.max(1, now - lp.t) / 1000;
-  const vx = (x - lp.x) / dt, vy = (y - lp.y) / dt;
-  S.vel.x = S.vel.x * 0.6 + vx * 0.4; S.vel.y = S.vel.y * 0.6 + vy * 0.4;
+  S.vel.x = S.vel.x * 0.6 + ((x - lp.x) / dt) * 0.4; S.vel.y = S.vel.y * 0.6 + ((y - lp.y) / dt) * 0.4;
   S.lastPos = { x, y, t: now };
   S.winOverride = { x, y };
   S.dirty = true;
 });
-const endDrag = (e) => {
-  const d = S.drag;
-  if (!d || e.pointerId !== d.id) return;
-  S.drag = null;
-  if (d.moved) {
-    S.dragging = false;
-    window.gw.dragEnd();
-    setTimeout(() => { S.winOverride = null; }, 120);
-  } else {
-    onCardClick(e);
-  }
+window.gw.onDragEnd(({ moved }) => {
+  diag('drag end', moved);
+  const press = S.press; S.press = null;
+  if (moved) { S.dragging = false; setTimeout(() => { S.winOverride = null; }, 120); }
+  else if (press && press.target) onCardClick(press.target);
+});
+const release = (e) => {
+  if (!S.press || e.pointerId !== S.press.id) return;
+  S.press.target = { target: e.target, clientY: e.clientY };
+  window.gw.dragRelease();   // main answers with drag-end {moved}
 };
-cardEl.addEventListener('pointerup', endDrag);
-cardEl.addEventListener('pointercancel', endDrag);
+// only a real pointerup counts: Chromium fires pointercancel when the window moves under the pointer
+cardEl.addEventListener('pointerup', release);
+cardEl.addEventListener('pointercancel', (e) => diag('pointercancel', e.pointerId));
 
 function onCardClick(e) {
   const act = e.target.closest('[data-act]')?.dataset.act;
@@ -308,7 +296,6 @@ cardEl.addEventListener('click', (e) => {
 
 cardEl.addEventListener('wheel', (e) => {
   const onDots = !!e.target.closest('.dots') || S.hover === 'dots';
-  if (config.locked && !onDots) return;
   const row = !onDots && e.target.closest('.hourly .row');
   if (row) { e.preventDefault(); row.scrollLeft += e.deltaY; return; }
   if (!onDots && e.target.closest('.more')) return; // vertical scroll of the expanded panel
@@ -398,7 +385,6 @@ function frame(now) {
     cardEl.style.height = `${h}px`;
     cardEl.style.opacity = S.opacity.toFixed(3);
     cardEl.style.transform = jellyActive ? `translate(${j.ox.toFixed(2)}px, ${j.oy.toFixed(2)}px) scale(${j.sx.toFixed(4)}, ${j.sy.toFixed(4)})` : '';
-    lockBtn.style.transform = jellyActive ? `translate(${(j.ox + (j.sx - 1) * L.CARD_W / 2).toFixed(2)}px, ${(j.oy - (j.sy - 1) * h / 2).toFixed(2)}px)` : '';
     const speed = Math.hypot(S.vel.x, S.vel.y);
     glass.render({
       card: { cx: L.PAD + L.CARD_W / 2 + j.ox, cy: L.PAD + h / 2 + j.oy, hw: L.CARD_W / 2, hh: h / 2, r: 28, sx: j.sx, sy: j.sy },
@@ -417,13 +403,12 @@ function frame(now) {
 function applyConfig(c) {
   config = c;
   glass.setParams(c.glass);
-  renderLock();
   S.dirty = true;
 }
 
 (async () => {
   const init = await window.gw.init();
-  L = init.layout;
+  L = init.layout; S.diag = !!init.diag;
   document.documentElement.style.setProperty('--pad', `${L.PAD}px`);
   document.documentElement.style.setProperty('--card-w', `${L.CARD_W}px`);
   glass = new Glass($('#glass'), { preserve: init.debug });
@@ -456,8 +441,6 @@ function applyConfig(c) {
       };
       step();
     }
-    if (cmd === 'lock') { config.locked = true; renderLock(); }
-    if (cmd === 'locked-hover') { config.locked = true; renderLock(); updateHover('card'); }
   });
   // re-render relative times ("x 分钟前") once a minute
   setInterval(() => { if (S.expanded) render(); }, 60000);

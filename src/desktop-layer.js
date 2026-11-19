@@ -22,6 +22,8 @@ function load() {
       GetClassNameW: u.func('int __stdcall GetClassNameW(void* hwnd, _Out_ uint16_t* buf, int max)'),
       SetWindowPos: u.func('bool __stdcall SetWindowPos(void* hwnd, void* after, int x, int y, int cx, int cy, uint flags)'),
       SetWindowLongPtrW: u.func('intptr __stdcall SetWindowLongPtrW(void* hwnd, int index, intptr value)'),
+      GetAsyncKeyState: u.func('int16 __stdcall GetAsyncKeyState(int vkey)'),
+      GetSystemMetrics: u.func('int __stdcall GetSystemMetrics(int index)'),
     };
   } catch (e) { api = false; module.exports.loadError = e; }
   return api;
@@ -72,4 +74,11 @@ function clearOwner(win) {
   return true;
 }
 
-module.exports = { supported, foregroundIsDesktop, placeAboveDesktop, clearOwner, loadError: null };
+// is the (primary) mouse button physically down right now? null when unknown (non-Windows / no FFI)
+function primaryButtonDown() {
+  const a = load(); if (!a) return null;
+  const swapped = a.GetSystemMetrics(23) !== 0;            // SM_SWAPBUTTON: left-handed mouse
+  return (a.GetAsyncKeyState(swapped ? 0x02 : 0x01) & 0x8000) !== 0;
+}
+
+module.exports = { supported, foregroundIsDesktop, placeAboveDesktop, clearOwner, primaryButtonDown, loadError: null };

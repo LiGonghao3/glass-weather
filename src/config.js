@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { writeFileAtomic: writeAtomic } = require('./core/fsx');
 
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 
 const DEFAULTS = {
   schemaVersion: SCHEMA_VERSION,
@@ -16,7 +16,8 @@ const DEFAULTS = {
   glass: { blur: 4, refraction: 1, dispersion: 0.14, tint: 0.07, dark: 0.35, fadeLocked: true },
   providers: {},
   refreshMinutes: 15,
-  locked: false,
+  positionLocked: false,      // prevent accidental dragging (like Rainmeter's "Draggable" off)
+  clickThrough: false,        // mouse passes through the card; only used on the "always on top" layer
   expanded: false,
   cityIndex: 0,
   position: null,             // {x, y} window position (DIP)
@@ -35,6 +36,11 @@ const MIGRATIONS = {
       for (const c of d.cities || []) d.locations.push({ ...c, kind: 'search' });
     }
     delete d.home; delete d.cities;
+    return d;
+  },
+  // v2 -> v3: the card's lock button (= click-through) became two separate settings
+  2: (d) => {
+    if ('locked' in d) { d.clickThrough = !!d.locked; delete d.locked; }
     return d;
   },
 };

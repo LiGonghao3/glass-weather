@@ -61,20 +61,20 @@ t('v0.1 {home, cities} migrates to locations, original kept as .v1.bak', () => {
   write(d, { home: { name: '家', lat: 39.90, lon: 116.40, region: 'CN', desc: '手动坐标' }, cities: [{ id: 'c1', name: '成都', lat: 30.66, lon: 104.06, region: 'CN' }], locked: true });
   const c = new Config({ dir: d });
   assert.deepEqual(c.get().locations.map((l) => [l.id, l.kind]), [['home', 'coord'], ['c1', 'search']]);
-  assert.equal(c.get().homeId, 'home'); assert.equal(c.get().locked, true);
-  assert.equal(read(d).schemaVersion, 2); assert.ok(!('home' in read(d)));
+  assert.equal(c.get().homeId, 'home'); assert.equal(c.get().clickThrough, true, 'old lock = click-through');
+  assert.equal(read(d).schemaVersion, SCHEMA_VERSION); assert.ok(!('home' in read(d))); assert.ok(!('locked' in read(d)));
   assert.ok(read(d, 'config.json.v1.bak').home);
 });
 
-t('file with locations but no schemaVersion is stamped 2, data unchanged', () => {
+t('file with locations but no schemaVersion is migrated to the current version, data unchanged', () => {
   const d = tmp(); write(d, { locations: [loc('a')], homeId: 'a' });
   const c = new Config({ dir: d });
-  assert.equal(read(d).schemaVersion, 2); assert.equal(c.get().homeId, 'a');
+  assert.equal(read(d).schemaVersion, SCHEMA_VERSION); assert.equal(c.get().homeId, 'a');
 });
 
 t('unknown keys and newer schema versions are preserved, not migrated', () => {
   const d = tmp(); write(d, { schemaVersion: 99, locations: [loc('a')], futureThing: { x: 1 } });
-  const c = new Config({ dir: d }); c.set({ locked: true });
+  const c = new Config({ dir: d }); c.set({ positionLocked: true });
   assert.equal(read(d).schemaVersion, 99); assert.deepEqual(read(d).futureThing, { x: 1 });
 });
 
@@ -113,6 +113,13 @@ t('unreadable config.json (I/O error, not bad JSON): never overwritten, recovere
 t('fresh start is only when no config and no backup exist', () => {
   const d = tmp(); assert.equal(new Config({ dir: d }).fresh, true);
   write(d, { schemaVersion: 2, locations: [] }); assert.equal(new Config({ dir: d }).fresh, false);
+});
+
+t('v2 lock setting becomes click-through; position lock starts off', () => {
+  const d = tmp(); write(d, { schemaVersion: 2, locations: [loc('a')], homeId: 'a', locked: true });
+  const c = new Config({ dir: d });
+  assert.equal(c.get().clickThrough, true); assert.equal(c.get().positionLocked, false); assert.ok(!('locked' in c.get()));
+  assert.ok(fs.existsSync(file(d, 'config.json.v2.bak')));
 });
 
 t('a UTF-8 BOM (file edited in Notepad) is not treated as corruption', () => {

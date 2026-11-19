@@ -92,7 +92,7 @@
   <section>
     <h2>玻璃效果</h2>
     <div id="glassCtl" class="sliders"></div>
-    <label class="check"><input type="checkbox" id="fadeLocked"> 锁定时鼠标移到卡片上，卡片淡出</label>
+    <label class="check"><input type="checkbox" id="fadeLocked"> 开启鼠标穿透时，鼠标移到卡片上卡片淡出</label>
     <button id="glassReset" class="ghost">恢复默认</button>
   </section>
 
@@ -105,6 +105,8 @@
         <option value="top">始终置顶：在所有窗口上面</option>
       </select>
     </label>
+    <label class="check"><input type="checkbox" id="positionLocked"> 锁定位置（防止误拖动；点击、切换地点不受影响）</label>
+    <label class="check"><input type="checkbox" id="clickThrough"> 鼠标穿透（只在"始终置顶"时有效：鼠标可以点到卡片下面的东西）</label>
     <label class="check"><input type="checkbox" id="autostart"> 开机自动启动</label>
     <label class="check"><input type="checkbox" id="scStart"> 在开始菜单中显示（可以在开始菜单里搜索 Glass Weather 启动）</label>
     <label class="check"><input type="checkbox" id="scDesktop"> 桌面快捷方式</label>

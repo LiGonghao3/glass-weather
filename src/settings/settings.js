@@ -215,6 +215,9 @@ function renderSliders() {
   $('#fadeLocked').checked = !!cfg.glass.fadeLocked;
   $('#autostart').checked = !!cfg.autostart;
   $('#layer').value = cfg.layer || 'desktop';
+  $('#positionLocked').checked = !!cfg.positionLocked;
+  $('#clickThrough').checked = !!cfg.clickThrough;
+  $('#clickThrough').disabled = (cfg.layer || 'desktop') !== 'top';
   $('#refresh').value = String(cfg.refreshMinutes || 15);
 }
 
@@ -276,7 +279,9 @@ function wire() {
 
   $('#fadeLocked').onchange = (e) => save({ glass: { fadeLocked: e.target.checked } });
   $('#autostart').onchange = (e) => save({ autostart: e.target.checked });
-  $('#layer').onchange = (e) => { window.gw.setLayer(e.target.value); cfg.layer = e.target.value; };
+  $('#layer').onchange = (e) => { window.gw.setLayer(e.target.value); cfg.layer = e.target.value; $('#clickThrough').disabled = e.target.value !== 'top'; };
+  $('#positionLocked').onchange = (e) => save({ positionLocked: e.target.checked });
+  $('#clickThrough').onchange = (e) => save({ clickThrough: e.target.checked });
   $('#refresh').onchange = (e) => save({ refreshMinutes: Number(e.target.value) });
   $('#glassReset').onclick = async () => {
     const g = {}; for (const [k, , , , , d] of GLASS) g[k] = d;
@@ -317,4 +322,6 @@ function wire() {
   cfg = s.config; weather = s.weather; providers = s.providers || [];
   wire(); renderAll(); renderSliders(); renderShortcuts(s.shortcuts);
   window.gw.onWeather((w) => { weather = w; renderSources(); });
+  // keep toggles in sync when they are changed from the tray or the widget's right-click menu
+  window.gw.onConfig((c) => { cfg = c; renderSliders(); renderBanner(); });
 })();

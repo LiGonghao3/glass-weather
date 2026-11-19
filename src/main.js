@@ -60,7 +60,8 @@ function validPosition(p) {
 function setInteractive(on) {
   if (!widget || widget.isDestroyed() || interactive === on) return;
   interactive = on; if (process.env.GW_DIAG) log('[diag] interactive', on);
-  widget.setIgnoreMouseEvents(!on, { forward: true });
+  // no { forward: true }: the main process polls the cursor itself (forwarding hooks broke on the desktop layer)
+  widget.setIgnoreMouseEvents(!on);
 }
 
 function createWidget() {
@@ -76,7 +77,7 @@ function createWidget() {
   widget.setAlwaysOnTop(config.get().layer === 'top', 'floating');
   // Exclude ourselves from screen capture (WDA_EXCLUDEFROMCAPTURE) so the glass can sample what is behind it.
   widget.setContentProtection(true);
-  widget.setIgnoreMouseEvents(true, { forward: true });
+  widget.setIgnoreMouseEvents(true);
   interactive = false;
   watchContents(widget, 'widget');
   widget.loadFile(path.join(__dirname, 'renderer', 'index.html'));
@@ -117,7 +118,7 @@ function setupCapture() {
 }
 
 // Cursor polling: tells the renderer when the pointer has left the window (forwarded events stop then).
-// The main process decides mouse pass-through itself: the renderer reports where the card, lock button and dots are,
+// The main process decides mouse pass-through itself: the renderer reports where the card and the dots are,
 // and the cursor is polled against them. This works on every window layer (forwarded mouse events don't reach a
 // window that sits on the desktop layer).
 let hitRegions = null, dragging = false, lastHover = 'none';
@@ -128,7 +129,6 @@ function inRoundRect(px, py, r) {
 }
 function hitAt(lx, ly) {
   if (!hitRegions) return 'none';
-  if (inRoundRect(lx, ly, hitRegions.lock)) return 'lock';
   if (inRoundRect(lx, ly, hitRegions.dots)) return 'dots';
   return inRoundRect(lx, ly, hitRegions.card) ? 'card' : 'none';
 }
@@ -141,8 +141,9 @@ function startCursorPoll() {
     if (h !== lastHover) { lastHover = h; send('hover', h); }
     if (inside !== cursorInside) { cursorInside = inside; if (!inside) send('cursor-out'); }
     if (dragging) return;
-    const locked = config.get().locked;
-    setInteractive(locked ? (h === 'lock' || h === 'dots') : h !== 'none');
+    // click-through only exists on the always-on-top layer; elsewhere the card is always clickable
+    const through = currentLayer() === 'top' && config.get().clickThrough;
+    setInteractive(!through && h !== 'none');
   }, 40);
 }
 
@@ -225,10 +226,28 @@ function watchDesktopHost() {
   }, 250);
 }
 
-function setLocked(locked) {
-  config.set({ locked });
+function setOption(patch) {
+  config.set(patch);
   send('config', config.public());
+  if (settingsWin && !settingsWin.isDestroyed()) settingsWin.webContents.send('config', config.public());
   buildTray();
+}
+
+// shared by the tray menu and the widget's right-click menu
+function widgetMenuItems() {
+  const c = config.get(), layer = currentLayer();
+  return [
+    { label: '立即刷新', click: () => weather.refreshAll(true) },
+    { label: '锁定位置（防止误拖动）', type: 'checkbox', checked: !!c.positionLocked, click: (i) => setOption({ positionLocked: i.checked }) },
+    { label: '显示层级', submenu: Object.entries(LAYERS).map(([k, label]) => ({ label, type: 'radio', checked: layer === k, click: () => setLayer(k) })) },
+    { label: '鼠标穿透（仅"始终置顶"时）', type: 'checkbox', checked: !!c.clickThrough, enabled: layer === 'top', click: (i) => setOption({ clickThrough: i.checked }) },
+    { label: '重置位置', click: resetPosition },
+  ];
+}
+
+function resetPosition() {
+  const p = defaultPosition(); ensureWidget();
+  widget.setBounds({ ...p, width: WIN_W, height: WIN_H }); config.set({ position: p }); toggleWidget(true);
 }
 
 function applyAutostart(on) {
@@ -261,13 +280,12 @@ function buildTray() {
   const c = config.get();
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: widget && !widget.isDestroyed() && widget.isVisible() ? '隐藏小组件' : '显示小组件', accelerator: 'Ctrl+Alt+W', click: () => toggleWidget() },
-    { label: c.locked ? '解锁（可拖动）' : '锁定（鼠标穿透）', click: () => setLocked(!c.locked) },
-    { label: '显示层级', submenu: Object.entries(LAYERS).map(([k, label]) => ({ label, type: 'radio', checked: (c.layer || 'desktop') === k, click: () => setLayer(k) })) },
+    ...widgetMenuItems().filter(i => i.label !== '立即刷新' && i.label !== '重置位置'),
     { label: '立即刷新', click: () => weather.refreshAll(true) },
     { type: 'separator' },
     { label: '设置…', click: openSettings },
     { label: '开机自启', type: 'checkbox', checked: !!c.autostart, click: (i) => { config.set({ autostart: i.checked }); applyAutostart(i.checked); } },
-    { label: '重置位置', click: () => { const p = defaultPosition(); ensureWidget(); widget.setBounds({ ...p, width: WIN_W, height: WIN_H }); config.set({ position: p }); toggleWidget(true); } },
+    { label: '重置位置', click: resetPosition },
     { type: 'separator' },
     { label: '退出', click: () => app.quit() },
   ]));
@@ -300,7 +318,7 @@ function diagnostics() {
     os: `${os.type()} ${os.release()} ${os.arch()}`, locale: app.getLocale(),
     displays: screen.getAllDisplays().map(d => `${d.size.width}x${d.size.height}@${d.scaleFactor}`),
     config: { schemaVersion: c.schemaVersion, locations: c.locations.length, regions: c.locations.map(l => l.region),
-      qweather: { host: !!c.qweather.host, key: !!c.qweather.keyEnc }, providers: c.providers, locked: c.locked, expanded: c.expanded,
+      qweather: { host: !!c.qweather.host, key: !!c.qweather.keyEnc }, providers: c.providers, layer: c.layer, positionLocked: c.positionLocked, clickThrough: c.clickThrough, expanded: c.expanded,
       autostart: c.autostart, recovered: config.public().recovered },
     sources: weather.state().map(l => (l.result?.sources || []).map(s => `${s.source}:${s.status}`).join(' ')),
   };
@@ -319,17 +337,72 @@ function broadcastWeather(state) {
 function setupIpc() {
   ipcMain.handle('init', () => ({
     config: config.public(), weather: weather.state(), display: displayInfo(),
-    layout: { PAD, CARD_W, CARD_H_MAX, CARD_H_COMPACT }, debug: DEBUG_SNAPSHOT,
+    layout: { PAD, CARD_W, CARD_H_MAX, CARD_H_COMPACT }, debug: DEBUG_SNAPSHOT, diag: !!process.env.GW_DIAG,
   }));
   ipcMain.on('set-interactive', (_e, on) => setInteractive(!!on));
   ipcMain.on('regions', (_e, r) => { hitRegions = r; });
+
+  // Drag driven by the main process: follow the system cursor while the mouse button is held. Below 4 px it's a click.
+  let drag = null;
+  const finishDrag = () => {
+    if (!drag) return;
+    clearInterval(drag.timer);
+    const moved = drag.moved; drag = null; dragging = false;
+    if (process.env.GW_DIAG) log('[diag] drag end', moved, JSON.stringify(widget && !widget.isDestroyed() && widget.getBounds()));
+    if (moved) snapAndSave();
+    send('drag-ended', { moved });
+  };
+  ipcMain.on('drag-begin', (_e, { ox, oy }) => {
+    if (!widget || widget.isDestroyed()) return;
+    if (drag) finishDrag();
+    const start = screen.getCursorScreenPoint();
+    drag = { ox, oy, start, moved: false, released: false, t0: Date.now() };
+    drag.timer = setInterval(() => {
+      if (!drag || !widget || widget.isDestroyed()) return finishDrag();
+      const p = screen.getCursorScreenPoint();
+      if (!drag.moved && !config.get().positionLocked && Math.hypot(p.x - start.x, p.y - start.y) >= 4) {
+        drag.moved = true; dragging = true; setInteractive(true);
+        if (process.env.GW_DIAG) log('[diag] drag start');
+      }
+      if (drag.moved) {
+        const x = Math.round(p.x - drag.ox), y = Math.round(p.y - drag.oy);
+        widget.setBounds({ x, y, width: WIN_W, height: WIN_H });
+        send('drag-move', { x, y });
+      }
+      // A drag ends as soon as the button is physically up (even if the renderer's release event was lost).
+      // A press that never moved is a click: wait for the renderer's release so the click isn't lost in a race
+      // (400 ms safety net), then report moved=false and the renderer handles the click.
+      const down = desktopLayer.primaryButtonDown();
+      if (down === false && !drag.upAt) drag.upAt = Date.now();
+      if (drag.moved ? (down === false || (down === null && drag.released)) : (drag.released || (drag.upAt && Date.now() - drag.upAt > 400))) finishDrag();
+      else if (down === null && Date.now() - drag.t0 > 15000) finishDrag();
+    }, 8);
+  });
+  ipcMain.on('drag-release', () => {
+    if (!drag) return;
+    drag.released = true;
+    if (!drag.moved || desktopLayer.primaryButtonDown() !== true) finishDrag();
+  });
   ipcMain.on('drag', (_e, { x, y }) => {
+    if (!dragging && process.env.GW_DIAG) log('[diag] drag start', x, y);
     dragging = true;
     if (widget && !widget.isDestroyed()) widget.setBounds({ x: Math.round(x), y: Math.round(y), width: WIN_W, height: WIN_H });
   });
-  ipcMain.on('drag-end', () => { dragging = false; snapAndSave(); });
+  ipcMain.on('drag-end', () => { if (process.env.GW_DIAG) log('[diag] drag end', JSON.stringify(widget && widget.getBounds())); dragging = false; snapAndSave(); });
   ipcMain.handle('display', () => displayInfo());
-  ipcMain.on('set-locked', (_e, v) => setLocked(!!v));
+  ipcMain.on('context-menu', () => {
+    if (!widget || widget.isDestroyed()) return;
+    if (process.env.GW_DIAG) log('[diag] context-menu requested');
+    const menu = Menu.buildFromTemplate([
+      ...widgetMenuItems(), { type: 'separator' },
+      { label: '设置…', click: openSettings },
+      { label: '隐藏小组件', click: () => toggleWidget(false) },
+    ]);
+    // The widget window can't take focus, and Windows closes a popup menu owned by such a window immediately.
+    // The tray icon may open a menu at the cursor from anywhere, so the menu is shown through it.
+    if (tray && !tray.isDestroyed() && process.platform === 'win32') tray.popUpContextMenu(menu, screen.getCursorScreenPoint());
+    else menu.popup({ window: widget });
+  });
   ipcMain.on('set-layer', (_e, v) => setLayer(String(v)));
   ipcMain.handle('set-expanded', (_e, v, cardH) => {
     config.set({ expanded: !!v });
@@ -455,8 +528,6 @@ function debugSnapshot() {
     [8800, () => { toggleWidget(); log('after tray toggle: visible=', widget && !widget.isDestroyed() && widget.isVisible()); }],
     [9000, () => send('debug', 'expand')],
     [11000, () => shot('expanded')],
-    [11500, () => send('debug', 'locked-hover')],
-    [12500, () => shot('locked')],
     [12600, () => log('config.locations=', JSON.stringify(config.get().locations.map(l => [l.id, l.name, l.kind])), 'homeId=', config.get().homeId)],
     [13000, () => app.quit()],
   ];
@@ -481,6 +552,9 @@ function debugSnapshot() {
 // instance capture itself — the widget is excluded from normal screenshots — and log its state to main.log.
 app.on('second-instance', (_e, argv) => {
   if (argv.includes('--snapshot')) { selfSnapshot(); return; }
+  if (argv.includes('--reset-position')) { log('reset position from command line'); resetPosition(); return; }
+  const layerArg = argv.find(a => a.startsWith('--layer='));
+  if (layerArg) { log('layer from command line', layerArg); setLayer(layerArg.slice(8)); return; }
   log('second-instance -> show');
   toggleWidget(true);
 });
@@ -488,7 +562,7 @@ app.on('second-instance', (_e, argv) => {
 function selfSnapshot() {
   const dir = app.getPath('userData');
   const st = { visible: widget && !widget.isDestroyed() && widget.isVisible(), bounds: widget && !widget.isDestroyed() ? widget.getBounds() : null,
-    interactive, cursorInside, locked: config.get().locked, expanded: config.get().expanded, tray: !!tray && !tray.isDestroyed(),
+    interactive, cursorInside, layer: currentLayer(), positionLocked: config.get().positionLocked, clickThrough: config.get().clickThrough, expanded: config.get().expanded, tray: !!tray && !tray.isDestroyed(),
     settingsOpen: !!(settingsWin && !settingsWin.isDestroyed()), displays: screen.getAllDisplays().map(d => d.bounds), cursor: screen.getCursorScreenPoint() };
   log('snapshot state', st);
   const shot = (win, name) => win && !win.isDestroyed() && win.webContents.capturePage()
