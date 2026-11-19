@@ -1,0 +1,386 @@
+const { app, BrowserWindow, ipcMain, screen, session, desktopCapturer, Tray, Menu, globalShortcut, powerMonitor, shell, dialog } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const { Config } = require('./config');
+const { WeatherService } = require('./weather');
+const qw = require('./weather/qweather');
+const { appIcon, writeIco } = require('./icon');
+
+// ---- layout constants (CSS px / DIP); keep in sync with renderer/app.js
+const PAD = 28, CARD_W = 340, CARD_H_MAX = 600;
+const WIN_W = CARD_W + PAD * 2, WIN_H = CARD_H_MAX + PAD * 2;
+const CARD_H_COMPACT = 176;
+
+const args = process.argv.slice(1);
+const DEBUG_SNAPSHOT = args.includes('--debug-snapshot');
+const profileArg = args.find(a => a.startsWith('--profile='));
+// Pin the data folder to %APPDATA%\glass-weather so a future installer/productName change can't "lose" user settings.
+app.setPath('userData', profileArg ? path.resolve(profileArg.slice(10)) : path.join(app.getPath('appData'), 'glass-weather'));
+
+if (!app.requestSingleInstanceLock()) { app.quit(); }
+
+let config, weather, widget, settingsWin, tray, icoPath;
+let quitting = false;
+let interactive = false;
+let cursorInside = false;
+
+function displayFor(bounds) { return screen.getDisplayMatching(bounds); }
+
+function defaultPosition() {
+  const wa = screen.getPrimaryDisplay().workArea;
+  return { x: wa.x + wa.width - WIN_W + PAD - 24, y: wa.y + 24 - PAD };
+}
+
+function validPosition(p) {
+  if (!p) return false;
+  const card = { x: p.x + PAD, y: p.y + PAD, width: CARD_W, height: CARD_H_COMPACT };
+  return screen.getAllDisplays().some(d => {
+    const a = d.workArea;
+    return card.x + 40 > a.x && card.x + card.width - 40 < a.x + a.width && card.y + 20 > a.y && card.y < a.y + a.height - 20;
+  });
+}
+
+function setInteractive(on) {
+  if (!widget || widget.isDestroyed() || interactive === on) return;
+  interactive = on;
+  widget.setIgnoreMouseEvents(!on, { forward: true });
+}
+
+function createWidget() {
+  const c = config.get();
+  const pos = validPosition(c.position) ? c.position : defaultPosition();
+  widget = new BrowserWindow({
+    x: Math.round(pos.x), y: Math.round(pos.y), width: WIN_W, height: WIN_H,
+    transparent: true, frame: false, resizable: false, maximizable: false, minimizable: false,
+    fullscreenable: false, skipTaskbar: true, alwaysOnTop: true, hasShadow: false, focusable: false,
+    show: false, backgroundColor: '#00000000', icon: appIcon(64),
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false, sandbox: true },
+  });
+  widget.setAlwaysOnTop(true, 'floating');
+  // Exclude ourselves from screen capture (WDA_EXCLUDEFROMCAPTURE) so the glass can sample what is behind it.
+  widget.setContentProtection(true);
+  widget.setIgnoreMouseEvents(true, { forward: true });
+  interactive = false;
+  widget.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  widget.once('ready-to-show', () => widget.showInactive());
+  // The widget is never really closed (e.g. "close all windows" on the taskbar group): only hidden.
+  widget.on('close', (e) => {
+    if (quitting) return;
+    e.preventDefault();
+    send('capture', false);
+    widget.hide();
+    buildTray();
+  });
+  widget.on('closed', () => { widget = null; });
+
+  let lastDisplay = displayFor(widget.getBounds()).id;
+  widget.on('moved', () => {
+    const d = displayFor(widget.getBounds());
+    if (d.id !== lastDisplay) { lastDisplay = d.id; send('display-changed', displayInfo()); }
+  });
+}
+
+function displayInfo() {
+  const d = widget && !widget.isDestroyed() ? displayFor(widget.getBounds()) : screen.getPrimaryDisplay();
+  return { id: d.id, bounds: d.bounds, workArea: d.workArea, scaleFactor: d.scaleFactor };
+}
+
+function send(ch, ...a) { if (widget && !widget.isDestroyed()) widget.webContents.send(ch, ...a); }
+
+function setupCapture() {
+  session.defaultSession.setDisplayMediaRequestHandler(async (_req, cb) => {
+    try {
+      const d = displayInfo();
+      const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } });
+      const src = sources.find(s => s.display_id === String(d.id)) || sources[0];
+      cb({ video: src });
+    } catch (e) { console.error('capture failed', e); cb({}); }
+  }, { useSystemPicker: false });
+}
+
+// Cursor polling: tells the renderer when the pointer has left the window (forwarded events stop then).
+function startCursorPoll() {
+  setInterval(() => {
+    if (!widget || widget.isDestroyed() || !widget.isVisible()) return;
+    const p = screen.getCursorScreenPoint(), b = widget.getBounds();
+    const inside = p.x >= b.x && p.x < b.x + b.width && p.y >= b.y && p.y < b.y + b.height;
+    if (inside !== cursorInside) {
+      cursorInside = inside;
+      if (!inside) { setInteractive(false); send('cursor-out'); }
+    }
+  }, 80);
+}
+
+function snapAndSave() {
+  if (!widget || widget.isDestroyed()) return;
+  const b = widget.getBounds();
+  const d = displayFor(b), a = d.workArea, M = 10, S = 18;
+  const card = { l: b.x + PAD, t: b.y + PAD, r: b.x + PAD + CARD_W };
+  let x = b.x, y = b.y;
+  if (Math.abs(card.l - (a.x + M)) < S) x = a.x + M - PAD;
+  if (Math.abs(card.r - (a.x + a.width - M)) < S) x = a.x + a.width - M - CARD_W - PAD;
+  if (Math.abs(card.t - (a.y + M)) < S) y = a.y + M - PAD;
+  if (x !== b.x || y !== b.y) widget.setBounds({ x, y, width: WIN_W, height: WIN_H });
+  config.set({ position: { x, y } });
+}
+
+// Keep the (possibly expanded) card on screen; returns the window position.
+function ensureOnScreen(cardH) {
+  const b = widget.getBounds();
+  const a = displayFor(b).workArea;
+  const bottom = b.y + PAD + cardH;
+  let y = b.y;
+  if (bottom > a.y + a.height - 8) y = Math.max(a.y + 8 - PAD, a.y + a.height - 8 - cardH - PAD);
+  if (y !== b.y) widget.setBounds({ x: b.x, y, width: WIN_W, height: WIN_H });
+  return { x: b.x, y };
+}
+
+function ensureWidget() {
+  if (!widget || widget.isDestroyed()) { createWidget(); return true; }
+  return false;
+}
+
+function toggleWidget(show) {
+  if (ensureWidget()) { buildTray(); return; } // freshly created windows show themselves
+  const vis = show ?? !widget.isVisible();
+  if (vis) { widget.showInactive(); send('capture', true); } else { send('capture', false); widget.hide(); }
+  buildTray();
+}
+
+function setLocked(locked) {
+  config.set({ locked });
+  send('config', config.public());
+  buildTray();
+}
+
+function applyAutostart(on) {
+  const opts = { openAtLogin: !!on };
+  if (!app.isPackaged) { opts.path = process.execPath; opts.args = [path.resolve(app.getAppPath())]; }
+  app.setLoginItemSettings(opts);
+}
+
+function openSettings() {
+  if (settingsWin && !settingsWin.isDestroyed()) { settingsWin.show(); settingsWin.focus(); return; }
+  settingsWin = new BrowserWindow({
+    width: 560, height: 760, minWidth: 480, minHeight: 520, title: 'Glass Weather 设置',
+    backgroundMaterial: 'mica', autoHideMenuBar: true, icon: appIcon(64), show: false,
+    backgroundColor: '#00000000',
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), sandbox: true },
+  });
+  settingsWin.setMenu(null);
+  settingsWin.loadFile(path.join(__dirname, 'settings', 'settings.html'));
+  settingsWin.once('ready-to-show', () => settingsWin.show());
+  settingsWin.on('closed', () => { settingsWin = null; });
+}
+
+function buildTray() {
+  if (!tray) {
+    tray = new Tray(appIcon(32));
+    tray.setToolTip('Glass Weather');
+    tray.on('click', () => toggleWidget());
+  }
+  const c = config.get();
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: widget && !widget.isDestroyed() && widget.isVisible() ? '隐藏小组件' : '显示小组件', accelerator: 'Ctrl+Alt+W', click: () => toggleWidget() },
+    { label: c.locked ? '解锁（可拖动）' : '锁定（鼠标穿透）', click: () => setLocked(!c.locked) },
+    { label: '立即刷新', click: () => weather.refreshAll(true) },
+    { type: 'separator' },
+    { label: '设置…', click: openSettings },
+    { label: '开机自启', type: 'checkbox', checked: !!c.autostart, click: (i) => { config.set({ autostart: i.checked }); applyAutostart(i.checked); } },
+    { label: '重置位置', click: () => { const p = defaultPosition(); ensureWidget(); widget.setBounds({ ...p, width: WIN_W, height: WIN_H }); config.set({ position: p }); toggleWidget(true); } },
+    { type: 'separator' },
+    { label: '退出', click: () => app.quit() },
+  ]));
+}
+
+function broadcastWeather(state) {
+  send('weather', state);
+  if (settingsWin && !settingsWin.isDestroyed()) settingsWin.webContents.send('weather', state);
+}
+
+function setupIpc() {
+  ipcMain.handle('init', () => ({
+    config: config.public(), weather: weather.state(), display: displayInfo(),
+    layout: { PAD, CARD_W, CARD_H_MAX, CARD_H_COMPACT }, debug: DEBUG_SNAPSHOT,
+  }));
+  ipcMain.on('set-interactive', (_e, on) => setInteractive(!!on));
+  ipcMain.on('drag', (_e, { x, y }) => {
+    if (widget && !widget.isDestroyed()) widget.setBounds({ x: Math.round(x), y: Math.round(y), width: WIN_W, height: WIN_H });
+  });
+  ipcMain.on('drag-end', () => snapAndSave());
+  ipcMain.handle('display', () => displayInfo());
+  ipcMain.on('set-locked', (_e, v) => setLocked(!!v));
+  ipcMain.handle('set-expanded', (_e, v, cardH) => {
+    config.set({ expanded: !!v });
+    return v ? ensureOnScreen(cardH) : null;
+  });
+  ipcMain.on('set-city-index', (_e, i) => config.set({ cityIndex: i }));
+  ipcMain.on('view-city', (_e, id) => weather.refreshIfStale(id, 15));
+  ipcMain.on('open-settings', () => openSettings());
+  ipcMain.on('refresh', () => weather.refreshAll(true));
+
+  // settings window
+  ipcMain.handle('settings:get', () => ({ config: config.public(), weather: weather.state(), shortcuts: shortcutStatus() }));
+  ipcMain.handle('settings:export', async () => {
+    const r = await dialog.showSaveDialog(settingsWin, {
+      title: '导出配置', defaultPath: path.join(app.getPath('documents'), `glass-weather-配置-${new Date().toISOString().slice(0, 10)}.json`),
+      filters: [{ name: 'JSON', extensions: ['json'] }],
+    });
+    if (r.canceled || !r.filePath) return { ok: false, canceled: true };
+    try { fs.writeFileSync(r.filePath, JSON.stringify(config.exportData(), null, 2)); return { ok: true, file: r.filePath }; }
+    catch (e) { return { ok: false, error: e.message }; }
+  });
+  ipcMain.handle('settings:import', async () => {
+    const r = await dialog.showOpenDialog(settingsWin, { title: '导入配置', properties: ['openFile'], filters: [{ name: 'JSON', extensions: ['json'] }] });
+    if (r.canceled || !r.filePaths[0]) return { ok: false, canceled: true };
+    let obj;
+    try { obj = JSON.parse(fs.readFileSync(r.filePaths[0], 'utf8')); } catch { return { ok: false, error: '文件不是有效的 JSON' }; }
+    const res = config.importData(obj);
+    if (res.ok) { applyAutostart(config.get().autostart); send('config', config.public()); buildTray(); weather.refreshAll(true); }
+    return { ...res, config: config.public() };
+  });
+  ipcMain.handle('settings:shortcut', (_e, where, on) => {
+    const file = shortcutPath(where);
+    try {
+      if (on) { if (!writeShortcut(where)) throw new Error('创建失败'); }
+      else if (fs.existsSync(file)) fs.unlinkSync(file);
+      return { ok: true, shortcuts: shortcutStatus() };
+    } catch (e) { return { ok: false, error: e.message, shortcuts: shortcutStatus() }; }
+  });
+  ipcMain.handle('settings:save', (_e, patch) => {
+    const { qweatherKey, ...rest } = patch;
+    const sig = () => JSON.stringify([config.get().locations.map(l => [l.id, l.lat, l.lon, l.region]), config.get().homeId, config.get().qweather.host, config.get().weights]);
+    const before = sig();
+    config.set(rest);
+    if (qweatherKey !== undefined) config.setQWeatherKey(qweatherKey);
+    if ('autostart' in rest) applyAutostart(rest.autostart);
+    const after = sig();
+    send('config', config.public());
+    buildTray();
+    if (before !== after || qweatherKey !== undefined) weather.refreshAll(true);
+    else weather.emit('update', weather.state());
+    return config.public();
+  });
+  ipcMain.handle('settings:search', async (_e, q) => {
+    try { return { ok: true, results: await weather.search(q) }; } catch (e) { return { ok: false, error: e.message }; }
+  });
+  ipcMain.handle('settings:test-qweather', async (_e, { host, key }) => {
+    const cfg = { host: host || config.get().qweather.host, key: key || config.getQWeatherKey() };
+    try { return await qw.test(cfg); } catch (e) { return { ok: false, error: e.message, status: e.status }; }
+  });
+  ipcMain.on('open-external', (_e, url) => { if (/^https:\/\//.test(url)) shell.openExternal(url); });
+}
+
+function shortcutPath(where) {
+  const dir = where === 'desktop' ? app.getPath('desktop')
+    : path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs');
+  return path.join(dir, 'Glass Weather.lnk');
+}
+function writeShortcut(where) {
+  const file = shortcutPath(where);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  return shell.writeShortcutLink(file, fs.existsSync(file) ? 'replace' : 'create', {
+    target: process.execPath,
+    args: app.isPackaged ? '' : `"${path.resolve(app.getAppPath())}"`,
+    cwd: app.isPackaged ? path.dirname(process.execPath) : path.resolve(app.getAppPath()),
+    icon: icoPath, iconIndex: 0, appUserModelId: 'GlassWeather', description: 'Glass Weather 液态玻璃天气小组件',
+  });
+}
+
+// The program folder may have moved (or the app was updated): re-point autostart and existing shortcuts at this copy.
+function repairLaunchPaths() {
+  if (config.get().autostart) applyAutostart(true);
+  for (const where of ['startmenu', 'desktop']) {
+    if (fs.existsSync(shortcutPath(where))) { try { writeShortcut(where); } catch (e) { console.error('shortcut', e); } }
+  }
+}
+
+function shortcutStatus() {
+  return { desktop: fs.existsSync(shortcutPath('desktop')), startmenu: fs.existsSync(shortcutPath('startmenu')) };
+}
+
+function debugSnapshot() {
+  // Saves what the widget renders (glass + UI) for verification; the window itself is hidden from screen capture.
+  const out = path.join(process.cwd(), 'debug');
+  fs.mkdirSync(out, { recursive: true });
+  const shot = (name) => widget.webContents.capturePage().then(img => fs.writeFileSync(path.join(out, `${name}.png`), img.toPNG()));
+  const log = (...m) => fs.appendFileSync(path.join(out, 'log.txt'), m.join(' ') + '\n');
+  const steps = [
+    [7000, () => shot('compact')],
+    [7300, () => widget.webContents.executeJavaScript(`document.querySelector('.dots i[data-idx="1"]').click()`)],
+    [8200, () => shot('dot-switched')],
+    [8400, () => { widget.close(); log('after close: destroyed=', widget ? widget.isDestroyed() : 'null', 'visible=', widget && !widget.isDestroyed() && widget.isVisible()); }],
+    [8800, () => { toggleWidget(); log('after tray toggle: visible=', widget && !widget.isDestroyed() && widget.isVisible()); }],
+    [9000, () => send('debug', 'expand')],
+    [11000, () => shot('expanded')],
+    [11500, () => send('debug', 'locked-hover')],
+    [12500, () => shot('locked')],
+    [12600, () => log('config.locations=', JSON.stringify(config.get().locations.map(l => [l.id, l.name, l.kind])), 'homeId=', config.get().homeId)],
+    [13000, () => app.quit()],
+  ];
+  if (args.includes('--debug-settings')) {
+    steps.push([2000, () => openSettings()]);
+    steps.push([5000, () => settingsWin.webContents.capturePage().then(img => fs.writeFileSync(path.join(out, 'settings1.png'), img.toPNG()))]);
+    steps.push([4000, () => settingsWin.webContents.executeJavaScript(`document.querySelector('[data-tab=coord]').click(); const i = document.querySelector('#cPair'); i.value = '22°17′N 114°10′E'; i.dispatchEvent(new Event('input')); window.scrollTo(0, 0)`)]);
+    steps.push([5200, () => settingsWin.webContents.executeJavaScript('window.scrollTo(0, 99999)')]);
+    steps.push([6000, () => settingsWin.webContents.capturePage().then(img => fs.writeFileSync(path.join(out, 'settings2.png'), img.toPNG()))]);
+    steps.push([6400, () => settingsWin.webContents.executeJavaScript(`document.querySelector('#qwState').scrollIntoView({block:'start'}); window.scrollBy(0, -60)`)]);
+    steps.push([6900, () => settingsWin.webContents.capturePage().then(img => fs.writeFileSync(path.join(out, 'settings-qw.png'), img.toPNG()))]);
+    steps.push([7300, () => settingsWin.webContents.executeJavaScript(`document.querySelector('#srcLoc').scrollIntoView({block:'start'}); window.scrollBy(0, -50)`)]);
+    steps.push([7800, () => settingsWin.webContents.capturePage().then(img => fs.writeFileSync(path.join(out, 'settings-src.png'), img.toPNG()))]);
+    steps.push([8200, () => settingsWin.webContents.executeJavaScript(`window.scrollTo(0, 99999)`)]);
+    steps.push([8700, () => settingsWin.webContents.capturePage().then(img => fs.writeFileSync(path.join(out, 'settings-other.png'), img.toPNG()))]);
+  }
+  for (const [t, fn] of steps) setTimeout(fn, t);
+}
+
+// launching again (shortcut / Start menu) while running just brings the widget back
+app.on('second-instance', () => toggleWidget(true));
+app.on('before-quit', () => { quitting = true; });
+
+app.whenReady().then(() => {
+  app.setAppUserModelId('GlassWeather');
+  config = new Config();
+  weather = new WeatherService({
+    getConfig: () => config.get(),
+    getQWeather: () => config.qweather(),
+    cachePath: path.join(app.getPath('userData'), 'weather-cache.json'),
+  });
+  weather.on('update', broadcastWeather);
+
+  try { icoPath = writeIco(path.join(app.getPath('userData'), 'icon.ico')); } catch (e) { console.error('icon', e); }
+  setupIpc();
+  repairLaunchPaths();
+  setupCapture();
+  createWidget();
+  buildTray();
+  startCursorPoll();
+  weather.start();
+
+  globalShortcut.register('Control+Alt+W', () => toggleWidget());
+
+  powerMonitor.on('suspend', () => send('capture', false));
+  powerMonitor.on('lock-screen', () => send('capture', false));
+  const wake = () => { if (widget && !widget.isDestroyed() && widget.isVisible()) send('capture', true); setTimeout(() => weather.refreshAll(false), 5000); };
+  powerMonitor.on('resume', wake);
+  powerMonitor.on('unlock-screen', wake);
+  screen.on('display-metrics-changed', () => send('display-changed', displayInfo()));
+
+  if (!config.get().locations.length && !DEBUG_SNAPSHOT) setTimeout(openSettings, 800);
+  if (DEBUG_SNAPSHOT) {
+    if (args.includes('--debug-bg')) {
+      // colourful test pattern behind the widget, to judge refraction/dispersion
+      const b = widget.getBounds();
+      const bg = new BrowserWindow({ x: b.x - 60, y: b.y - 40, width: b.width + 120, height: b.height + 80, frame: false, show: true, focusable: false });
+      bg.loadURL('data:text/html,' + encodeURIComponent(`<body style="margin:0;height:100vh;background:
+        repeating-linear-gradient(90deg,rgba(0,0,0,.85) 0 3px,transparent 3px 40px),
+        repeating-linear-gradient(0deg,rgba(255,255,255,.7) 0 2px,transparent 2px 40px),
+        linear-gradient(135deg,#ff5e62,#ff9966 25%,#ffd86f 45%,#56ccf2 70%,#7f53ac);
+        font:bold 44px sans-serif;color:#123"><div style="position:absolute;top:120px;left:100px">液态玻璃 Liquid Glass 23°</div></body>`));
+    }
+    debugSnapshot();
+  }
+});
+
+app.on('window-all-closed', () => { /* keep running in the tray */ });
+app.on('will-quit', () => globalShortcut.unregisterAll());

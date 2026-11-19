@@ -1,0 +1,195 @@
+// Multi-source fusion: weighted means with robust outlier rejection for numbers,
+// weighted voting for conditions ("better to over-report rain than miss it").
+// Design notes: docs/fusion-design.md. Test evidence: docs/backtest-2026-11-19.md.
+const { CATEGORIES, windDirZh, beaufort } = require('./codes');
+
+// ⚠ TEST WEIGHTS — placeholders until docs/weight-training-plan.md produces trained regional priors.
+// Backtest #1 showed hand-tuned model weights were worse than equal weights, so all models are equal here.
+// - qw `current` is station-based observation, not a model forecast → higher weight (the robust filter below
+//   still overrules it if it disagrees wildly with everyone else).
+// - om_best is Open-Meteo's pick of one of the other models, i.e. a duplicate opinion → half weight.
+const BASE_WEIGHTS = {
+  CN: {
+    current:  { qw: 3,   om_best: 0.5, om_cma: 1, om_ecmwf: 1, om_gfs: 1, om_icon: 1, om_jma: 1 },
+    forecast: { qw: 1.5, om_best: 0.5, om_cma: 1, om_ecmwf: 1, om_gfs: 1, om_icon: 1, om_jma: 1 },
+  },
+  OTHER: {
+    current:  { qw: 1,   om_best: 0.5, om_cma: 1, om_ecmwf: 1, om_gfs: 1, om_icon: 1, om_jma: 1 },
+    forecast: { qw: 1,   om_best: 0.5, om_cma: 1, om_ecmwf: 1, om_gfs: 1, om_icon: 1, om_jma: 1 },
+  },
+};
+const WEIGHTS_ARE_TEST = true;
+
+// physically plausible ranges: anything outside is a broken value, not weather
+const SANE = {
+  temp: [-90, 60], feels: [-100, 70], max: [-90, 60], min: [-90, 60], humidity: [0, 100],
+  wind: [0, 400], pressure: [850, 1100], pop: [0, 100], uv: [0, 20], windDeg: [0, 360],
+};
+// minimum disagreement before something counts as an outlier (so 3 nearly-equal sources don't reject a 4th at +0.5°)
+const TOL = { temp: 3, feels: 4, humidity: 15, wind: 10, pressure: 5, max: 3, min: 3, pop: 40, uv: 3 };
+
+// stale data (a source failed this round, its last good result is reused) loses weight linearly with age
+const STALE_MAX = { current: 90 * 60e3, forecast: 6 * 3600e3 };
+const staleFactor = (ageMs, kind) => (ageMs > 0 ? Math.max(0, 1 - ageMs / STALE_MAX[kind]) : 1);
+
+const median = (a) => { const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+
+// items: [{v, w, s}] -> {value, spread, n, kept: [s], rejected: [s]}
+// Outliers are judged against the UNWEIGHTED median: a dominant source gets one vote here, so if it breaks
+// (e.g. returns 35° while everyone else says 21°) it is rejected instead of dragging the others out.
+function fuseNumber(items, field) {
+  const rejected = [];
+  const range = SANE[field];
+  let xs = items.filter((i) => {
+    if (i.v == null || !Number.isFinite(i.v) || !(i.w > 0)) return false;
+    if (range && (i.v < range[0] || i.v > range[1])) { if (i.s) rejected.push(i.s); return false; }
+    return true;
+  });
+  if (!xs.length) return { value: null, spread: null, n: 0, kept: [], rejected };
+  if (xs.length >= 3) {
+    const med = median(xs.map((i) => i.v));
+    const mad = median(xs.map((i) => Math.abs(i.v - med))) * 1.4826;
+    const tol = TOL[field] ?? Infinity;
+    const lim = Math.max(3 * mad, tol);
+    // only a LONE value is an outlier: if another source agrees with it, the spread is real disagreement
+    // between models (keep both camps and let ±spread show it), not a broken source
+    const supported = (i) => xs.some((j) => j !== i && Math.abs(j.v - i.v) <= Math.max(tol / 2, mad));
+    const kept = xs.filter((i) => Math.abs(i.v - med) <= lim || supported(i));
+    if (kept.length) { for (const i of xs) if (!kept.includes(i) && i.s) rejected.push(i.s); xs = kept; }
+  }
+  const W = xs.reduce((a, b) => a + b.w, 0);
+  const mean = xs.reduce((a, b) => a + b.v * b.w, 0) / W;
+  const variance = xs.reduce((a, b) => a + b.w * (b.v - mean) ** 2, 0) / W;
+  return { value: mean, spread: Math.sqrt(variance), n: xs.length, kept: xs.map((i) => i.s), rejected };
+}
+
+function fuseAngle(items) {
+  let x = 0, y = 0;
+  for (const i of items) {
+    if (i.v == null || !Number.isFinite(i.v) || !(i.w > 0)) continue;
+    const r = (i.v * Math.PI) / 180; x += Math.sin(r) * i.w; y += Math.cos(r) * i.w;
+  }
+  if (!x && !y) return null;
+  return ((Math.atan2(x, y) * 180) / Math.PI + 360) % 360;
+}
+
+// items: [{cat, w}]
+function fuseCategory(items) {
+  const xs = items.filter(i => i.cat && CATEGORIES[i.cat] && i.w > 0);
+  if (!xs.length) return null;
+  const W = xs.reduce((a, b) => a + b.w, 0);
+  const pw = xs.filter(i => CATEGORIES[i.cat].precip).reduce((a, b) => a + b.w, 0);
+  const pool = pw / W >= 0.4 ? xs.filter(i => CATEGORIES[i.cat].precip) : xs.filter(i => !CATEGORIES[i.cat].precip);
+  const score = {};
+  for (const i of pool) score[i.cat] = (score[i.cat] || 0) + i.w;
+  return Object.keys(score).sort((a, b) => score[b] - score[a] || CATEGORIES[b].sev - CATEGORIES[a].sev)[0];
+}
+
+function weightsFor(region, kind, user) {
+  const base = (BASE_WEIGHTS[region] || BASE_WEIGHTS.OTHER)[kind];
+  const out = {};
+  for (const k of Object.keys(base)) out[k] = base[k] * (user && user[k] != null ? Number(user[k]) : 1);
+  return out;
+}
+
+// sources: [{source, label, current, hourly, daily, staleAgeMs?}]   usable data
+//          [{source, label, error}]                                   failed, no usable fallback
+//          [{source, label, na: true, reason}]                        not applicable here (never requested)
+function fuse(sources, { region = 'OTHER', userWeights = {}, now = Date.now(), tzOffset = 0 } = {}) {
+  const ok = sources.filter(s => s && !s.error && !s.na);
+  const wc0 = weightsFor(region, 'current', userWeights);
+  const wf0 = weightsFor(region, 'forecast', userWeights);
+  const wc = s => (wc0[s.source] ?? 0.5) * staleFactor(s.staleAgeMs, 'current');
+  const wf = s => (wf0[s.source] ?? 0.5) * staleFactor(s.staleAgeMs, 'forecast');
+  const localDate = t => new Date(t + tzOffset * 1000).toISOString().slice(0, 10);
+
+  // ---- daily
+  const dayMap = new Map();
+  for (const s of ok) for (const d of s.daily || []) {
+    if (!dayMap.has(d.date)) dayMap.set(d.date, []);
+    dayMap.get(d.date).push({ src: s, d });
+  }
+  const today = localDate(now);
+  const daily = [...dayMap.keys()].sort().filter(k => k >= today).slice(0, 7).map(date => {
+    const L = dayMap.get(date);
+    const pick = f => L.map(x => ({ v: x.d[f], w: wf(x.src), s: x.src.source }));
+    const om = L.find(x => x.src.source === 'om_best')?.d || L[0].d;
+    const qw = L.find(x => x.src.source === 'qw')?.d;
+    return {
+      date,
+      max: fuseNumber(pick('max'), 'max').value,
+      min: fuseNumber(pick('min'), 'min').value,
+      pop: fuseNumber(pick('pop'), 'pop').value,
+      cat: fuseCategory(L.map(x => ({ cat: x.d.cat, w: wf(x.src) }))),
+      sunrise: qw?.sunrise || om.sunrise, sunset: qw?.sunset || om.sunset,
+      uv: fuseNumber(pick('uv'), 'uv').value,
+    };
+  });
+  const sunFor = t => daily.find(d => d.date === localDate(t));
+  const isDayAt = t => {
+    const d = sunFor(t);
+    if (!d || !d.sunrise || !d.sunset) { const h = new Date(t + tzOffset * 1000).getUTCHours(); return h >= 6 && h < 18; }
+    return t >= d.sunrise && t < d.sunset;
+  };
+
+  // ---- hourly (next 24h starting at the current hour)
+  const H = 3600e3;
+  const startHour = Math.floor(now / H) * H;
+  const hourMap = new Map();
+  for (const s of ok) for (const h of s.hourly || []) {
+    const k = Math.round(h.t / H) * H;
+    if (k < startHour || k >= startHour + 25 * H) continue;
+    if (!hourMap.has(k)) hourMap.set(k, []);
+    hourMap.get(k).push({ src: s, h });
+  }
+  const hourly = [...hourMap.keys()].sort((a, b) => a - b).slice(0, 25).map(t => {
+    const L = hourMap.get(t);
+    return {
+      t,
+      temp: fuseNumber(L.map(x => ({ v: x.h.temp, w: wf(x.src), s: x.src.source })), 'temp').value,
+      pop: fuseNumber(L.map(x => ({ v: x.h.pop, w: wf(x.src), s: x.src.source })), 'pop').value,
+      cat: fuseCategory(L.map(x => ({ cat: x.h.cat, w: wf(x.src) }))),
+      isDay: isDayAt(t),
+    };
+  });
+
+  // ---- current
+  const C = ok.filter(s => s.current);
+  const field = f => C.map(s => ({ v: s.current[f], w: wc(s), s: s.source }));
+  const temp = fuseNumber(field('temp'), 'temp');
+  const wind = fuseNumber(field('wind'), 'wind').value;
+  const windDeg = fuseAngle(field('windDeg'));
+  const qwc = C.find(s => s.source === 'qw' && !s.staleAgeMs)?.current;
+  const tempRejected = new Set(temp.rejected);
+  const cat = fuseCategory(C.filter(s => !tempRejected.has(s.source)).map(s => ({ cat: s.current.cat, w: wc(s) })));
+  const current = C.length ? {
+    temp: temp.value, spread: temp.n > 1 ? temp.spread : null, n: temp.n,
+    feels: fuseNumber(field('feels'), 'feels').value,
+    humidity: fuseNumber(field('humidity'), 'humidity').value,
+    pressure: fuseNumber(field('pressure'), 'pressure').value,
+    wind, windDeg, windDir: windDirZh(windDeg), windScale: beaufort(wind),
+    cat, catZh: cat ? (qwc && qwc.cat === cat && qwc.text ? qwc.text : CATEGORIES[cat].zh) : '',
+    uv: qwc?.uv ?? daily[0]?.uv ?? null, visibility: qwc?.visibility ?? null,
+    isDay: isDayAt(now),
+  } : null;
+
+  // ---- per-source report (for the card footer and the settings "数据源" panel)
+  const keptW = C.filter(s => temp.kept.includes(s.source)).reduce((a, s) => a + wc(s), 0);
+  const report = sources.filter(Boolean).map((s) => {
+    const usable = ok.includes(s);
+    const status = s.na ? 'na' : !usable ? 'failed' : tempRejected.has(s.source) ? 'rejected' : s.staleAgeMs ? 'stale' : 'ok';
+    const w = usable && s.current ? wc(s) : 0;
+    return {
+      source: s.source, label: s.label, status, ok: usable,
+      error: s.error || (s.na ? s.reason || '此地点不适用' : null) || s.staleError || null,
+      temp: s.current?.temp ?? null,
+      weight: usable ? Math.round(w * 100) / 100 : null,
+      share: usable && keptW > 0 && temp.kept.includes(s.source) ? w / keptW : 0,
+      ageMin: s.staleAgeMs ? Math.round(s.staleAgeMs / 60e3) : 0,
+    };
+  }).sort((a, b) => (b.share - a.share) || ((b.weight ?? -1) - (a.weight ?? -1)));
+
+  return { current, hourly, daily, tzOffset, sources: report, testWeights: WEIGHTS_ARE_TEST };
+}
+
+module.exports = { fuse, BASE_WEIGHTS, fuseNumber, fuseCategory, staleFactor, SANE };

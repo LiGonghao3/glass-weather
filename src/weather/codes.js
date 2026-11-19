@@ -1,0 +1,127 @@
+// Normalized weather categories shared by all sources.
+// sev: severity rank (tie-breaks in voting); precip: counts as precipitation; icon: renderer icon key.
+const CATEGORIES = {
+  clear:     { zh: '晴',     sev: 0,  precip: false, icon: 'clear' },
+  few:       { zh: '少云',   sev: 1,  precip: false, icon: 'few' },
+  partly:    { zh: '多云',   sev: 2,  precip: false, icon: 'partly' },
+  overcast:  { zh: '阴',     sev: 3,  precip: false, icon: 'overcast' },
+  fog:       { zh: '雾',     sev: 4,  precip: false, icon: 'fog' },
+  haze:      { zh: '霾',     sev: 4,  precip: false, icon: 'haze' },
+  dust:      { zh: '沙尘',   sev: 5,  precip: false, icon: 'dust' },
+  drizzle:   { zh: '毛毛雨', sev: 6,  precip: true,  icon: 'drizzle' },
+  shower:    { zh: '阵雨',   sev: 7,  precip: true,  icon: 'shower' },
+  lightRain: { zh: '小雨',   sev: 7,  precip: true,  icon: 'rain' },
+  rain:      { zh: '中雨',   sev: 8,  precip: true,  icon: 'rain' },
+  heavyRain: { zh: '大雨',   sev: 9,  precip: true,  icon: 'heavyRain' },
+  storm:     { zh: '暴雨',   sev: 10, precip: true,  icon: 'heavyRain' },
+  thunder:   { zh: '雷阵雨', sev: 10, precip: true,  icon: 'thunder' },
+  freezing:  { zh: '冻雨',   sev: 9,  precip: true,  icon: 'sleet' },
+  sleet:     { zh: '雨夹雪', sev: 9,  precip: true,  icon: 'sleet' },
+  lightSnow: { zh: '小雪',   sev: 8,  precip: true,  icon: 'snow' },
+  snow:      { zh: '中雪',   sev: 9,  precip: true,  icon: 'snow' },
+  heavySnow: { zh: '大雪',   sev: 10, precip: true,  icon: 'snow' },
+  blizzard:  { zh: '暴雪',   sev: 11, precip: true,  icon: 'snow' },
+};
+
+// WMO weather interpretation codes (Open-Meteo)
+function fromWmo(code) {
+  const c = Number(code);
+  if (c === 0) return 'clear';
+  if (c === 1) return 'few';
+  if (c === 2) return 'partly';
+  if (c === 3) return 'overcast';
+  if (c === 45 || c === 48) return 'fog';
+  if (c >= 51 && c <= 55) return 'drizzle';
+  if (c === 56 || c === 57 || c === 66 || c === 67) return 'freezing';
+  if (c === 61) return 'lightRain';
+  if (c === 63) return 'rain';
+  if (c === 65) return 'heavyRain';
+  if (c === 71 || c === 77 || c === 85) return 'lightSnow';
+  if (c === 73) return 'snow';
+  if (c === 75 || c === 86) return 'heavySnow';
+  if (c === 80 || c === 81) return 'shower';
+  if (c === 82) return 'storm';
+  if (c >= 95) return 'thunder';
+  return 'overcast';
+}
+
+// QWeather icon/condition codes, with a text fallback
+function fromQWeather(code, text) {
+  const c = Number(code);
+  if (Number.isFinite(c)) {
+    if (c === 100 || c === 150 || c === 900 || c === 901) return 'clear';
+    if (c === 102 || c === 152) return 'few';
+    if (c === 101 || c === 103 || c === 151 || c === 153) return 'partly';
+    if (c === 104) return 'overcast';
+    if (c === 300 || c === 301 || c === 350 || c === 351) return 'shower';
+    if (c >= 302 && c <= 304) return 'thunder';
+    if (c === 309) return 'drizzle';
+    if (c === 305 || c === 314 || c === 399) return 'lightRain';
+    if (c === 306 || c === 315) return 'rain';
+    if (c === 307 || c === 316) return 'heavyRain';
+    if (c === 308 || (c >= 310 && c <= 312) || c === 317 || c === 318) return 'storm';
+    if (c === 313) return 'freezing';
+    if (c >= 404 && c <= 406 || c === 456) return 'sleet';
+    if (c === 400 || c === 407 || c === 408 || c === 457 || c === 499) return 'lightSnow';
+    if (c === 401 || c === 409) return 'snow';
+    if (c === 402 || c === 410) return 'heavySnow';
+    if (c === 403) return 'blizzard';
+    if (c === 500 || c === 501 || (c >= 509 && c <= 515 && c !== 511 && c !== 512 && c !== 513)) return 'fog';
+    if (c === 502 || (c >= 511 && c <= 513)) return 'haze';
+    if (c >= 503 && c <= 508) return 'dust';
+  }
+  return fromText(text);
+}
+
+function fromText(t = '') {
+  if (/雷/.test(t)) return 'thunder';
+  if (/暴雪/.test(t)) return 'blizzard';
+  if (/雨夹雪|雨雪/.test(t)) return 'sleet';
+  if (/冻雨/.test(t)) return 'freezing';
+  if (/大雪/.test(t)) return 'heavySnow';
+  if (/中雪/.test(t)) return 'snow';
+  if (/雪/.test(t)) return 'lightSnow';
+  if (/暴雨/.test(t)) return 'storm';
+  if (/大雨/.test(t)) return 'heavyRain';
+  if (/中雨/.test(t)) return 'rain';
+  if (/阵雨/.test(t)) return 'shower';
+  if (/毛毛雨/.test(t)) return 'drizzle';
+  if (/雨/.test(t)) return 'lightRain';
+  if (/沙|尘/.test(t)) return 'dust';
+  if (/霾/.test(t)) return 'haze';
+  if (/雾/.test(t)) return 'fog';
+  if (/阴/.test(t)) return 'overcast';
+  if (/少云/.test(t)) return 'few';
+  if (/云/.test(t)) return 'partly';
+  if (/晴/.test(t)) return 'clear';
+  return 'overcast';
+}
+
+const COMPASS_ZH = { n: '北', nne: '北东北', ne: '东北', ene: '东东北', e: '东', ese: '东东南', se: '东南', sse: '南东南',
+  s: '南', ssw: '南西南', sw: '西南', wsw: '西西南', w: '西', wnw: '西西北', nw: '西北', nnw: '北西北' };
+
+function windDirZh(deg) {
+  if (deg == null || !Number.isFinite(deg)) return '';
+  const names = ['北', '东北', '东', '东南', '南', '西南', '西', '西北'];
+  return names[Math.round(((deg % 360) + 360) % 360 / 45) % 8] + '风';
+}
+
+// km/h -> Beaufort scale
+function beaufort(kmh) {
+  if (kmh == null) return null;
+  const t = [1, 6, 12, 20, 29, 39, 50, 62, 75, 89, 103, 118];
+  let i = 0; while (i < t.length && kmh >= t[i]) i++;
+  return i;
+}
+
+function aqiCategory(aqi) {
+  if (aqi == null) return '';
+  if (aqi <= 50) return '优';
+  if (aqi <= 100) return '良';
+  if (aqi <= 150) return '轻度污染';
+  if (aqi <= 200) return '中度污染';
+  if (aqi <= 300) return '重度污染';
+  return '严重污染';
+}
+
+module.exports = { CATEGORIES, fromWmo, fromQWeather, fromText, windDirZh, beaufort, aqiCategory, COMPASS_ZH };
