@@ -1,6 +1,6 @@
 // node test/fusion.test.js — robustness checks for the fusion engine (no network, no Electron)
 const assert = require('node:assert');
-const { fuse, fuseNumber, staleFactor } = require('../src/weather/fusion');
+const { fuse, fuseNumber, staleFactor } = require('../src/core/fusion/fuse');
 
 let passed = 0;
 const t = (name, fn) => { fn(); passed++; console.log('ok -', name); };

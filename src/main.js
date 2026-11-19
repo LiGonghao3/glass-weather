@@ -2,8 +2,8 @@ const { app, BrowserWindow, ipcMain, screen, session, desktopCapturer, Tray, Men
 const path = require('path');
 const fs = require('fs');
 const { Config } = require('./config');
-const { WeatherService } = require('./weather');
-const qw = require('./weather/qweather');
+const { WeatherService } = require('./core');
+const qw = require('./core/providers/qweather');
 const { appIcon, writeIco } = require('./icon');
 
 // ---- layout constants (CSS px / DIP); keep in sync with renderer/app.js

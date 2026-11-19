@@ -1,7 +1,7 @@
 // Place search on OpenStreetMap data: Nominatim (primary) and Photon (fallback).
 // Both cover streets, neighbourhoods and POIs in China and return WGS-84 coordinates.
 // Nominatim usage policy: identify the app via User-Agent, at most 1 request/second, no autocomplete.
-const http = require('./http');
+const http = require('../http');
 const UA = 'GlassWeather/0.1 (desktop weather widget)';
 
 const NON_MAINLAND = /香港|澳门|澳門|台湾|臺灣|Hong Kong|Macao|Macau|Taiwan/i;

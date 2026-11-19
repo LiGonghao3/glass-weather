@@ -1,11 +1,11 @@
 const fs = require('fs');
 const path = require('path');
-const { writeFileAtomic } = require('../fsx');
+const { writeFileAtomic } = require('./fsx');
 const { EventEmitter } = require('events');
-const om = require('./openmeteo');
-const qw = require('./qweather');
-const geocode = require('./geocode');
-const { fuse } = require('./fusion');
+const om = require('./providers/openmeteo');
+const qw = require('./providers/qweather');
+const geocode = require('./geo/geocode');
+const { fuse } = require('./fusion/fuse');
 const { aqiCategory } = require('./codes');
 
 const MIN = 60e3;

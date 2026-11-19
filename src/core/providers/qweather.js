@@ -1,7 +1,7 @@
 // QWeather (和风天气) client: v1 weather + air quality, v7 minutely precipitation, v2 GeoAPI.
 // Auth: per-developer API Host + `X-QW-Api-Key` header.
-const { fromQWeather } = require('./codes');
-const http = require('./http');
+const { fromQWeather } = require('../codes');
+const http = require('../http');
 
 const num = v => (v == null || v === '' || Number.isNaN(Number(v)) ? null : Number(v));
 const val = o => (o && typeof o === 'object' ? num(o.value) : num(o));

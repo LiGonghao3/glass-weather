@@ -1,5 +1,5 @@
-const { fromWmo } = require('./codes');
-const http = require('./http');
+const { fromWmo } = require('../codes');
+const http = require('../http');
 
 // `upstream` = which model family the data really comes from. best_match picks one of the others per location,
 // so it is not an independent opinion (see docs/fusion-design.md, "数据源不全是独立的").

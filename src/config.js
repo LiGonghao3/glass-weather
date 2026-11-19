@@ -3,7 +3,7 @@
 // Safety: atomic writes, one rolling .bak, corrupt files are kept aside (never overwritten), versioned migrations.
 const fs = require('fs');
 const path = require('path');
-const { writeFileAtomic: writeAtomic } = require('./fsx');
+const { writeFileAtomic: writeAtomic } = require('./core/fsx');
 
 const SCHEMA_VERSION = 2;
 
