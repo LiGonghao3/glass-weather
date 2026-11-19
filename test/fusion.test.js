@@ -1,6 +1,7 @@
 // node test/fusion.test.js — robustness checks for the fusion engine (no network, no Electron)
 const assert = require('node:assert');
 const { fuse, fuseNumber, staleFactor } = require('../src/core/fusion/fuse');
+const { applyNowcast } = require('../src/core/fusion/nowcast');
 
 let passed = 0;
 const t = (name, fn) => { fn(); passed++; console.log('ok -', name); };
@@ -52,12 +53,31 @@ t('stale source weight decays with age and is reported as stale', () => {
   assert.equal(q.status, 'stale'); assert.equal(q.weight, 1.5); assert.equal(q.ageMin, 45);
 });
 
+t('sources of one model family split one vote', () => {
+  const S = [src('om_ecmwf', 20, { upstream: 'ecmwf' }), src('om_knmi', 23, { upstream: 'harmonie' }), src('om_dmi', 23, { upstream: 'harmonie' }), src('om_metno', 23, { upstream: 'harmonie' })];
+  const r = fuse(S, { region: 'OTHER' });
+  assert.ok(Math.abs(r.current.temp - 21.5) < 1e-9, `got ${r.current.temp}`);   // 1 vote ECMWF + 1 vote HARMONIE
+  assert.ok(Math.abs(r.sources.find(s => s.source === 'om_ecmwf').share - 0.5) < 1e-9);
+});
+
 t('report is sorted by share, shares of kept sources sum to 1', () => {
   const r = run(20.4);
   const shares = r.sources.map(s => s.share);
   assert.deepEqual(shares, [...shares].sort((a, b) => b - a));
   assert.ok(Math.abs(shares.reduce((a, b) => a + b, 0) - 1) < 1e-9);
   assert.equal(r.sources[0].source, 'qw');
+});
+
+t('nowcast: rain falling now overrides a dry condition, not a wet one', () => {
+  const now = Date.UTC(2026, 10, 19, 6);
+  const mins = (arr) => ({ items: arr.map(([dt, precip, type]) => ({ t: now + dt * 60e3, precip, type })) });
+  const sunny = { temp: 3, cat: 'clear', catZh: '晴' };
+  assert.equal(applyNowcast(sunny, mins([[0, 0], [5, 0], [10, 0]]), now), sunny);
+  assert.equal(applyNowcast(sunny, mins([[0, 0.05, 'snow'], [5, 0.1, 'snow']]), now).cat, 'lightSnow');
+  assert.equal(applyNowcast({ temp: 15, cat: 'partly' }, mins([[0, 0.3, 'rain']]), now).cat, 'rain');
+  assert.equal(applyNowcast({ temp: 15, cat: 'partly' }, mins([[40, 0.3, 'rain']]), now).cat, 'partly');
+  const wet = { temp: 15, cat: 'thunder' };
+  assert.equal(applyNowcast(wet, mins([[0, 0.1, 'rain']]), now), wet);
 });
 
 console.log(`\n${passed} passed`);

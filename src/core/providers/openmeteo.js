@@ -1,16 +1,43 @@
 const { fromWmo } = require('../codes');
 const http = require('../http');
 
-// `upstream` = which model family the data really comes from. best_match picks one of the others per location,
-// so it is not an independent opinion (see docs/fusion-design.md, "数据源不全是独立的").
+// `upstream` = which model family the data really comes from. Sources of one family share one vote in the fusion
+// (borrowed from MeteoCompare, see docs/prior-art.md). best_match picks one of the others per location, so it is
+// a duplicate opinion ("mixed").
+// Global models answer for any point. "*_seamless" variants switch to the centre's own high-resolution regional model
+// inside its domain (HRRR in the US, ICON-D2 in central Europe, MSM in Japan, UKV in the UK, AROME in France, HRDPS in
+// Canada). `regional` models only exist inside their domain: `bbox` ([latMin, latMax, lonMin, lonMax], generous) avoids
+// requesting them elsewhere, and a model that still returns no data is reported as "not applicable" rather than failed.
+// Checked 2026-11-19; KMA and BOM models returned no data on Open-Meteo at that time, so they are not listed.
 const MODELS = {
-  om_best:  { model: 'best_match',        label: 'Open-Meteo 最优匹配', upstream: 'mixed' },
-  om_cma:   { model: 'cma_grapes_global', label: '中国气象局 GRAPES',   upstream: 'cma',   coverage: 'CN' },
-  om_ecmwf: { model: 'ecmwf_ifs',         label: 'ECMWF IFS 9km',       upstream: 'ecmwf' },
-  om_gfs:   { model: 'gfs_seamless',      label: 'NOAA GFS',            upstream: 'ncep' },
-  om_icon:  { model: 'icon_seamless',     label: 'DWD ICON',            upstream: 'dwd' },
-  om_jma:   { model: 'jma_seamless',      label: '日本气象厅 JMA',       upstream: 'jma' },
+  om_best:  { model: 'best_match',                 label: 'Open-Meteo 最优匹配',     upstream: 'mixed' },
+  om_ecmwf: { model: 'ecmwf_ifs',                  label: 'ECMWF IFS',               upstream: 'ecmwf' },
+  om_gfs:   { model: 'gfs_seamless',               label: 'NOAA GFS / HRRR',         upstream: 'ncep' },
+  om_icon:  { model: 'icon_seamless',              label: 'DWD ICON',                upstream: 'dwd-icon' },
+  om_jma:   { model: 'jma_seamless',               label: '日本气象厅 JMA',           upstream: 'jma' },
+  om_ukmo:  { model: 'ukmo_seamless',              label: '英国气象局 UKMO',          upstream: 'ukmo' },
+  om_mf:    { model: 'meteofrance_seamless',       label: '法国气象局 ARPEGE/AROME',  upstream: 'meteofrance' },
+  om_gem:   { model: 'gem_seamless',               label: '加拿大环境部 GEM',         upstream: 'eccc' },
+  om_cma:   { model: 'cma_grapes_global',          label: '中国气象局 GRAPES',        upstream: 'cma', regions: ['CN'] },
+  om_knmi:  { model: 'knmi_harmonie_arome_europe', label: '荷兰 KNMI HARMONIE',      upstream: 'harmonie', regional: true, bbox: [[35, 72, -15, 35]] },
+  om_dmi:   { model: 'dmi_harmonie_arome_europe',  label: '丹麦 DMI HARMONIE',       upstream: 'harmonie', regional: true, bbox: [[35, 75, -30, 45]] },
+  om_metno: { model: 'metno_nordic',               label: '挪威 MET Nordic',         upstream: 'harmonie', regional: true, bbox: [[52, 73, -2, 35]] },
+  om_ch:    { model: 'meteoswiss_icon_ch2',        label: '瑞士 MeteoSwiss ICON-CH', upstream: 'meteoswiss', regional: true, bbox: [[42, 50, 0, 17]] },
+  om_it:    { model: 'italia_meteo_arpae_icon_2i', label: '意大利 ItaliaMeteo ICON-2I', upstream: 'italiameteo', regional: true, bbox: [[33, 50, 2, 22]] },
 };
+
+const inBox = (loc, boxes) => boxes.some(([a, b, c, d]) => loc.lat >= a && loc.lat <= b && loc.lon >= c && loc.lon <= d);
+
+// which models to request for a location; the rest come back as "not applicable" entries
+function modelsFor(loc, region) {
+  const keys = [], na = [];
+  for (const [k, m] of Object.entries(MODELS)) {
+    const ok = (!m.regions || m.regions.includes(region)) && (!m.bbox || inBox(loc, m.bbox));
+    if (ok) keys.push(k);
+    else na.push({ source: k, label: m.label, upstream: m.upstream, na: true, reason: m.regions ? '只用于中国大陆的地点' : '此地点不在该区域模型的覆盖范围' });
+  }
+  return { keys, na };
+}
 
 const HOURLY_VARS = ['temperature_2m', 'relative_humidity_2m', 'apparent_temperature', 'weather_code', 'precipitation_probability',
   'precipitation', 'pressure_msl', 'wind_speed_10m', 'wind_direction_10m', 'wind_gusts_10m', 'is_day'];
@@ -59,14 +86,21 @@ function parseModel(j, key, now) {
     isDay: hv.is_day[i] == null ? null : !!hv.is_day[i],
   })).filter(x => x.temp != null);
   const dv = Object.fromEntries(DAILY_VARS.map(v => [v, col(d, v)]));
+  // a model whose hourly run ends mid-day would report a partial day's max/min: keep only fully covered days
+  const hoursPerDate = {};
+  (h.time || []).forEach((t, i) => { if (hv.temperature_2m[i] != null) hoursPerDate[t.slice(0, 10)] = (hoursPerDate[t.slice(0, 10)] || 0) + 1; });
   const daily = (d.time || []).map((date, i) => ({
     date, max: num(dv.temperature_2m_max[i]), min: num(dv.temperature_2m_min[i]),
     cat: dv.weather_code[i] == null ? null : fromWmo(dv.weather_code[i]),
     pop: num(dv.precipitation_probability_max[i]),
     sunrise: dv.sunrise[i] ? toEpoch(dv.sunrise[i]) : null, sunset: dv.sunset[i] ? toEpoch(dv.sunset[i]) : null,
     uv: num(dv.uv_index_max[i]),
-  })).filter(x => x.max != null);
-  if (!hourly.length && !daily.length) return { source: key, label: m.label, error: '该模型此地点无数据' };
+  })).filter(x => x.max != null && (hoursPerDate[x.date] || 0) >= 20);
+  if (!hourly.length && !daily.length) {
+    return m.regional
+      ? { source: key, label: m.label, upstream: m.upstream, na: true, reason: '此地点不在该区域模型的覆盖范围' }
+      : { source: key, label: m.label, upstream: m.upstream, error: '该模型此地点无数据' };
+  }
   return { source: key, label: m.label, upstream: m.upstream, current: currentFromHourly(hourly, now), hourly, daily, tzOffset: off };
 }
 
@@ -101,4 +135,4 @@ async function search(name) {
   }));
 }
 
-module.exports = { MODELS, fetchModels, currentFromHourly, fetchAir, search, getJson };
+module.exports = { MODELS, modelsFor, fetchModels, currentFromHourly, fetchAir, search, getJson };

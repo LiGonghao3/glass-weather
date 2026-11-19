@@ -4,8 +4,10 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 let cfg, weather = [], renaming = null;
 
 const SOURCE_LABELS = {
-  qw: '和风天气', om_best: 'Open-Meteo 最优匹配', om_cma: '中国气象局 GRAPES', om_ecmwf: 'ECMWF IFS 9km',
-  om_gfs: 'NOAA GFS', om_icon: 'DWD ICON', om_jma: '日本气象厅 JMA',
+  qw: '和风天气', om_best: 'Open-Meteo 最优匹配', om_ecmwf: 'ECMWF IFS', om_gfs: 'NOAA GFS / HRRR', om_icon: 'DWD ICON',
+  om_jma: '日本气象厅 JMA', om_ukmo: '英国气象局 UKMO', om_mf: '法国气象局 ARPEGE/AROME', om_gem: '加拿大环境部 GEM',
+  om_cma: '中国气象局 GRAPES（仅大陆）', om_knmi: '荷兰 KNMI HARMONIE（欧洲）', om_dmi: '丹麦 DMI HARMONIE（欧洲）',
+  om_metno: '挪威 MET Nordic（北欧）', om_ch: '瑞士 ICON-CH（阿尔卑斯）', om_it: '意大利 ICON-2I（意大利）',
 };
 const GLASS = [
   ['blur', '模糊强度', 0, 14, 0.5, 4],

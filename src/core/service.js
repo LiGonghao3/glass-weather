@@ -6,6 +6,7 @@ const om = require('./providers/openmeteo');
 const qw = require('./providers/qweather');
 const geocode = require('./geo/geocode');
 const { fuse } = require('./fusion/fuse');
+const { applyNowcast } = require('./fusion/nowcast');
 const { aqiCategory } = require('./codes');
 
 const MIN = 60e3;
@@ -75,10 +76,7 @@ class WeatherService extends EventEmitter {
     const qcfg = this.getQWeather();
     const region = loc.region || 'OTHER';
     const now = Date.now();
-    const applicable = (k) => !om.MODELS[k].coverage || om.MODELS[k].coverage === region;
-    const allKeys = Object.keys(om.MODELS);
-    const modelKeys = allKeys.filter(applicable);
-    const na = allKeys.filter(k => !applicable(k)).map(k => ({ source: k, label: om.MODELS[k].label, na: true, reason: '此地点不在该模型的推荐范围' }));
+    const { keys: modelKeys, na } = om.modelsFor(loc, region);
     const wrap = (key, label, p) => p.catch(e => ({ source: key, label, error: String(e.message || e) }));
     const omResults = await om.fetchModels(modelKeys, loc, now)
       .catch(e => modelKeys.map(k => ({ source: k, label: om.MODELS[k].label, error: String(e.message || e) })));
@@ -105,6 +103,7 @@ class WeatherService extends EventEmitter {
     const okCount = used.filter(s => !s.error && !s.na).length;
     if (!okCount) throw new Error(sources.filter(s => s.error).map(s => `${s.label}: ${s.error}`).join('; '));
     const fused = fuse(used, { region, userWeights: this.getConfig().weights, tzOffset, now });
+    fused.current = applyNowcast(fused.current, minutely, now);
     return { ...fused, air, minutely, errors, updatedAt: Date.now() };
   }
 

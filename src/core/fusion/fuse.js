@@ -83,8 +83,12 @@ function fuse(sources, { region = 'OTHER', userWeights = {}, now = Date.now(), t
   const ok = sources.filter(s => s && !s.error && !s.na);
   const wc0 = weightsFor(region, 'current', userWeights);
   const wf0 = weightsFor(region, 'forecast', userWeights);
-  const wc = s => (wc0[s.source] ?? 0.5) * staleFactor(s.staleAgeMs, 'current');
-  const wf = s => (wf0[s.source] ?? 0.5) * staleFactor(s.staleAgeMs, 'forecast');
+  // sources of one model family share one vote: e.g. three HARMONIE runs count like one model, not three
+  const famSize = {};
+  for (const s of ok) famSize[s.upstream || s.source] = (famSize[s.upstream || s.source] || 0) + 1;
+  const fam = s => 1 / (famSize[s.upstream || s.source] || 1);
+  const wc = s => (wc0[s.source] ?? 0.5) * fam(s) * staleFactor(s.staleAgeMs, 'current');
+  const wf = s => (wf0[s.source] ?? 0.5) * fam(s) * staleFactor(s.staleAgeMs, 'forecast');
   const localDate = t => new Date(t + tzOffset * 1000).toISOString().slice(0, 10);
 
   // ---- daily

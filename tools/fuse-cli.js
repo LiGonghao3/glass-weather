@@ -56,12 +56,9 @@ function parseArgs(argv) {
 }
 
 async function fetchSources(loc, region, now) {
-  const keys = Object.keys(openmeteo.MODELS).filter((k) => {
-    const coverage = openmeteo.MODELS[k].coverage;
-    return !coverage || coverage === region;
-  });
-  const sources = await openmeteo.fetchModels(keys, loc, now);
-  const tzOffset = sources.find((s) => !s.error)?.tzOffset ?? 8 * 3600;
+  const { keys, na } = openmeteo.modelsFor(loc, region);
+  const sources = [...await openmeteo.fetchModels(keys, loc, now), ...na];
+  const tzOffset = sources.find((s) => !s.error && !s.na)?.tzOffset ?? 8 * 3600;
 
   const host = process.env.QWEATHER_HOST;
   const key = process.env.QWEATHER_KEY;
