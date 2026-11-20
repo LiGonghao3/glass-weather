@@ -1,9 +1,0 @@
-site_id,icao,name,lat,lon,elev_m,service_region,unit,network,archive_begin,obs_hours_7d,sources,purpose
-vvnb,VVNB,Hanoi,21.2180,105.8050,6,VN,gradient,AWC,,168,om;metar;om_aq;qweather_lite,QWeather vs distance to CMA stations: near southern border
-rcss,RCSS,Taipei Songshan,25.0690,121.5520,8,TW,gradient,AWC,,168,om;metar;om_aq;qweather_lite,QWeather vs distance to CMA stations: across the strait
-uhww,UHWW,Vladivostok,43.3990,132.1460,11,RU,gradient,AWC,,168,om;metar;om_aq;qweather_lite,QWeather vs distance to CMA stations: near north-eastern border
-vnkt,VNKT,Kathmandu,27.6970,85.3590,1334,NP,gradient,AWC,,168,om;metar;om_aq;qweather_lite,QWeather vs distance to CMA stations: south of the Himalaya
-uaaa,UAAA,Almaty,43.3500,77.0270,673,KZ,gradient,AWC,,168,om;metar;om_aq;qweather_lite,QWeather vs distance to CMA stations: west of Xinjiang
-rkss,RKSS,Seoul Gimpo,37.5580,126.7910,18,KR,gradient,AWC,,168,om;metar;om_aq;qweather_lite,QWeather vs distance to CMA stations: across the Yellow Sea
-zmck,ZMCK,Ulaanbaatar,47.6510,106.8220,1366,MN,gradient,AWC,,168,om;metar;om_aq;qweather_lite,QWeather vs distance to CMA stations: north of Inner Mongolia
-vtbs,VTBS,Bangkok Suvarnabhumi,13.6860,100.7670,1,TH,gradient,AWC,,168,om;metar;om_aq;qweather_lite,QWeather vs distance to CMA stations: far south
