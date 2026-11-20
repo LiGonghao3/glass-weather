@@ -1,12 +1,15 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "isTest": true,
-  "source": "docs/current-weights.md; tools/calibrate/current_obs.py --days 60 (2026-09-19..2026-11-17, 42 airports)",
+  "source": "docs/current-weights.md (tools/calibrate/current_obs.py, 2026-09-19..2026-11-17); docs/backtest-2.md (tools/backtest2, 2026-08-22..2026-11-19, 89 airports)",
   "forecast": {
     "default": 1,
-    "perSource": { "om_best": 0 }
+    "perSourceNote": "om_best repeats another model. om_cma (GRAPES global): adding it made the bias-corrected mean worse in Europe, Asia, Oceania and North America (backtest #2 question 5), so it is not used anywhere.",
+    "perSource": { "om_best": 0, "om_cma": 0 }
   },
   "current": {
+    "obsWeighting": "vote",
+    "obsWeightingNote": "backtest #2 question 1: the correlated inverse-variance weights ('variance' with obsModelCorr) beat one vote overall but were significantly worse in 3 of 8 regions; by the rule in docs/plan-b-local.md section 2 a measurement counts as one vote.",
     "modelError": {
       "temp":     { "var": 3.25, "rho": 0.55 },
       "humidity": { "var": 4.15, "rho": 0.45 },
@@ -19,12 +22,24 @@
       "wind":     { "s0": 1.00, "c": 0.61, "k": 0.020 },
       "pressure": { "s0": 0.40, "c": 0.89, "k": 0.020 }
     },
+    "obsModelCorr": { "temp": 0.51, "humidity": 0.51, "wind": 0.51, "pressure": 0.51 },
     "lapseCPerM": 0.0065,
-    "maxObsAgeMin": 180,
-    "assumedObsNote": "QWeather 'now' is a 1 km global grid (sources: CMA, DWD, ECMWF, NOAA). Only mainland China has CMA's dense station network behind it; elsewhere it counts as one model-like vote, not as an observation.",
-    "assumedObs": {
-      "qw": { "CN": { "distKm": 10 } }
-    },
-    "defaultObsDistKm": 15
+    "maxObsAgeMin": 180
+  },
+  "bias": {
+    "source": "docs/backtest-2.md",
+    "fields": ["temp"],
+    "leadHours": [1, 3, 6, 12, 24, 48, 72, 96, 120],
+    "maxLeadHours": 144,
+    "segmentHours": 6,
+    "memoryDays": 21,
+    "n0": 12,
+    "k0": 0.49,
+    "distanceKm": null,
+    "heightM": 25,
+    "maxStationKm": 200,
+    "maxStations": 1,
+    "gate": { "memoryDays": 14, "minSamples": 48 },
+    "keepDays": 60
   }
 }

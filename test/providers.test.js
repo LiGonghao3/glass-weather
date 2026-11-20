@@ -8,6 +8,7 @@ const nws = require('../src/core/providers/nws');
 const brightsky = require('../src/core/providers/brightsky');
 const registry = require('../src/core/providers/registry');
 const metar = require('../src/core/providers/metar');
+const om = require('../src/core/providers/openmeteo');
 
 let passed = 0;
 const t = (name, fn) => { fn(); passed++; console.log('ok -', name); };
@@ -283,6 +284,14 @@ t('registry: provider interface + publicInfo enables by default', () => {
   for (const x of info) assert.ok(Array.isArray(x.bbox));
 });
 
+t('openmeteo: GRAPES is requested everywhere, models with a bbox stay inside it', () => {
+  const { keys, na } = om.modelsFor({ lat: 40, lon: -100 });
+  assert.ok(keys.includes('om_cma'), 'om_cma requested outside China');
+  const knmi = na.find((x) => x.source === 'om_knmi');
+  assert.equal(knmi.na, true);
+  assert.equal(knmi.reason, '此地点不在该区域模型的覆盖范围');
+});
+
 t('metar: nearest airports from station info, report parsed to the shared shape', () => {
   const stations = fixture('metar-stationinfo.json');
   assert.ok(stations.some((s) => s.icaoId === 'ZGGG'));
@@ -317,4 +326,6 @@ t('metar: weather groups and cloud cover map to categories; nearby (VC) weather 
   assert.ok(Math.abs(metar.rhFrom(20, 10) - 52.6) < 0.5);
 });
 
-console.log(`\n${passed} passed`);
+
+console.log(`
+${passed} passed`);

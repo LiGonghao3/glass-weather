@@ -178,11 +178,20 @@ def haversine(a, b, c, d):
     return 2 * 6371 * math.asin(math.sqrt(x))
 
 def load_sites():
-    with open(os.path.join(APP, 'sites.csv'), encoding='utf-8') as f:
-        rows = list(csv.DictReader(f))
+    """sites.csv (rule-based, build_sites.py) + sites-extra.csv (hand-picked, each row says why)."""
+    rows = []
+    for name in ('sites.csv', 'sites-extra.csv'):
+        p = os.path.join(APP, name)
+        if os.path.exists(p):
+            with open(p, encoding='utf-8') as f:
+                rows += list(csv.DictReader(f))
     for r in rows:
         r['lat'], r['lon'] = float(r['lat']), float(r['lon'])
         r['src'] = set(r['sources'].split(';'))
+        # QWeather is archived everywhere: in full where CMA's station network is behind it, and as a light
+        # sample elsewhere, so training can learn how its quality falls off with distance from that network
+        if 'qweather' not in r['src']:
+            r['src'].add('qweather_lite')
     return rows
 
 def load_qweather():
@@ -350,12 +359,16 @@ def do_qw(w, sites, kind):
     if not cred:
         return  # not configured yet: silently skip (documented in README)
     host, key = cred
-    targets = [s for s in sites if 'qweather' in s['src']]
-    paths = (['/weather/v1/current/{}?lang=zh', '/airquality/v1/current/{}?lang=zh'] if kind == 'now'
-             else ['/weather/v1/hourly/{}?hours=48&lang=zh', '/weather/v1/daily/{}?days=7&lang=zh'])
-    if not qw_budget(len(targets) * len(paths)):
+    full = (['/weather/v1/current/{}?lang=zh', '/airquality/v1/current/{}?lang=zh'] if kind == 'now'
+            else ['/weather/v1/hourly/{}?hours=48&lang=zh', '/weather/v1/daily/{}?days=7&lang=zh'])
+    # light sample: current conditions every 3 h (no air quality), forecasts every 12 h instead of 6 h
+    lite = full[:1] if kind == 'now' else (full if now_utc().hour % 12 == 2 else [])
+    plan = [(s, full) for s in sites if 'qweather' in s['src']] + \
+           [(s, lite) for s in sites if 'qweather_lite' in s['src'] and 'qweather' not in s['src']]
+    n = sum(len(p) for _, p in plan)
+    if not n or not qw_budget(n):
         return
-    for s in targets:
+    for s, paths in plan:
         ll = f"{s['lat']:.2f}/{s['lon']:.2f}"
         for p in paths:
             path = p.format(ll)

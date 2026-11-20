@@ -88,23 +88,40 @@ async function getJson(url, timeoutMs = 12000) {
 
 const stationCache = new Map();   // key -> {at, list}
 
-// METAR-reporting airports within MAX_KM, nearest first
-async function nearbyStations(loc, now = Date.now()) {
-  const key = `${loc.lat.toFixed(2)},${loc.lon.toFixed(2)}`;
+// METAR-reporting airports within maxKm, nearest first. The default (60 km, 3) keeps the original cache key.
+async function nearbyStations(loc, now = Date.now(), { maxKm = MAX_KM, limit = 3 } = {}) {
+  const base = `${loc.lat.toFixed(2)},${loc.lon.toFixed(2)}`;
+  const key = maxKm === MAX_KM && limit === 3 ? base : `${base}|${maxKm}|${limit}`;
   const hit = stationCache.get(key);
   if (hit && now - hit.at < STATION_TTL) return hit.list;
-  const dLat = MAX_KM / 111, dLon = MAX_KM / (111 * Math.max(0.2, Math.cos((loc.lat * Math.PI) / 180)));
+  const dLat = maxKm / 111, dLon = maxKm / (111 * Math.max(0.2, Math.cos((loc.lat * Math.PI) / 180)));
   const bbox = [loc.lat - dLat, loc.lon - dLon, loc.lat + dLat, loc.lon + dLon].map(v => v.toFixed(3)).join(',');
   const rows = await getJson(`${API}/stationinfo?bbox=${bbox}&format=json`);
   const list = rows
     .filter(s => (s.siteType || []).includes('METAR') && /^[A-Z0-9]{4}$/.test(s.icaoId || '') && num(s.lat) != null)
     .map(s => ({ id: s.icaoId, name: s.site || s.icaoId, lat: num(s.lat), lon: num(s.lon), elev: num(s.elev) }))
     .map(s => ({ ...s, km: haversineKm(loc, s) }))
-    .filter(s => s.km <= MAX_KM)
+    .filter(s => s.km <= maxKm)
     .sort((a, b) => a.km - b.km)
-    .slice(0, 3);
+    .slice(0, limit);
   stationCache.set(key, { at: now, list });
   return list;
+}
+
+// Hourly METAR reports for the learning store. `now` is each report's own time, so the 3-hour freshness
+// check in parseMetar() only drops malformed/undated rows, not the history.
+async function history(ids, hours) {
+  if (!ids || !ids.length) return [];
+  const rows = await getJson(`${API}/metar?ids=${ids.join(',')}&format=json&hours=${hours}`);
+  const out = [];
+  for (const m of rows) {
+    const rt = num(m.obsTime) != null ? num(m.obsTime) * 1000 : Date.parse(m.reportTime || '');
+    if (!Number.isFinite(rt)) continue;
+    const c = parseMetar(m, rt);
+    if (!c) continue;
+    out.push({ station: m.icaoId, t: c.time, temp: c.temp, dewpoint: c.dewpoint, wind: c.wind });
+  }
+  return out;
 }
 
 const LABEL = '机场实况（METAR）';
@@ -145,5 +162,6 @@ module.exports = {
   metarToCat,
   rhFrom,
   nearbyStations,
+  history,
   MAX_KM,
 };

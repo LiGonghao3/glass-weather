@@ -18,7 +18,7 @@ const MODELS = {
   om_ukmo:  { model: 'ukmo_seamless',              label: '英国气象局 UKMO',          upstream: 'ukmo' },
   om_mf:    { model: 'meteofrance_seamless',       label: '法国气象局 ARPEGE/AROME',  upstream: 'meteofrance' },
   om_gem:   { model: 'gem_seamless',               label: '加拿大环境部 GEM',         upstream: 'eccc' },
-  om_cma:   { model: 'cma_grapes_global',          label: '中国气象局 GRAPES',        upstream: 'cma', regions: ['CN'] },
+  om_cma:   { model: 'cma_grapes_global',          label: '中国气象局 GRAPES',        upstream: 'cma' },
   om_knmi:  { model: 'knmi_harmonie_arome_europe', label: '荷兰 KNMI HARMONIE',      upstream: 'harmonie', regional: true, bbox: [[35, 72, -15, 35]] },
   om_dmi:   { model: 'dmi_harmonie_arome_europe',  label: '丹麦 DMI HARMONIE',       upstream: 'harmonie', regional: true, bbox: [[35, 75, -30, 45]] },
   om_metno: { model: 'metno_nordic',               label: '挪威 MET Nordic',         upstream: 'harmonie', regional: true, bbox: [[52, 73, -2, 35]] },
@@ -29,12 +29,12 @@ const MODELS = {
 const inBox = (loc, boxes) => boxes.some(([a, b, c, d]) => loc.lat >= a && loc.lat <= b && loc.lon >= c && loc.lon <= d);
 
 // which models to request for a location; the rest come back as "not applicable" entries
-function modelsFor(loc, region) {
+function modelsFor(loc) {
   const keys = [], na = [];
   for (const [k, m] of Object.entries(MODELS)) {
-    const ok = (!m.regions || m.regions.includes(region)) && (!m.bbox || inBox(loc, m.bbox));
+    const ok = !m.bbox || inBox(loc, m.bbox);
     if (ok) keys.push(k);
-    else na.push({ source: k, label: m.label, upstream: m.upstream, na: true, reason: m.regions ? '只用于中国大陆的地点' : '此地点不在该区域模型的覆盖范围' });
+    else na.push({ source: k, label: m.label, upstream: m.upstream, na: true, reason: '此地点不在该区域模型的覆盖范围' });
   }
   return { keys, na };
 }
@@ -97,7 +97,7 @@ function parseModel(j, key, now) {
     uv: num(dv.uv_index_max[i]),
   })).filter(x => x.max != null && (hoursPerDate[x.date] || 0) >= 20);
   if (!hourly.length && !daily.length) {
-    return m.regional
+    return m.bbox
       ? { source: key, label: m.label, upstream: m.upstream, na: true, reason: '此地点不在该区域模型的覆盖范围' }
       : { source: key, label: m.label, upstream: m.upstream, error: '该模型此地点无数据' };
   }
@@ -115,6 +115,7 @@ async function fetchModels(keys, loc, now = Date.now()) {
     timezone: 'auto', forecast_days: '7', wind_speed_unit: 'kmh',
     models: keys.map(k => MODELS[k].model).join(','),
   });
+  if (Number.isFinite(loc.elev)) q.set('elevation', String(loc.elev));   // airport height, not the model's DEM point
   const j = await getJson(`https://api.open-meteo.com/v1/forecast?${q}`, 20000);
   return keys.map(k => parseModel(j, k, now));
 }
@@ -133,7 +134,6 @@ async function search(name) {
   return (j.results || []).map(r => ({
     name: r.name, lat: r.latitude, lon: r.longitude,
     desc: [r.admin2, r.admin1, r.country].filter(Boolean).join(' · '),
-    region: r.country_code === 'CN' ? 'CN' : 'OTHER',
   }));
 }
 

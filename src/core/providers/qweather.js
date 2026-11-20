@@ -68,8 +68,7 @@ async function fetchForecast(cfg, loc, tzOffset = 0) {
       uv: num(d.uvIndexMax),
     };
   }).filter(x => x.max != null);
-  // QWeather "now" is station-based (an observation), but the station's position isn't published:
-  // fusion uses an assumed distance for it (priors.js ASSUMED_OBS)
+  // QWeather does not publish the station position, so fusion treats its "now" as one model-like vote
   return { source: 'qw', label: '和风天气', observed: current != null, current, hourly, daily };
 }
 
@@ -82,12 +81,11 @@ async function fetchMinutely(cfg, loc) {
   };
 }
 
-async function fetchAir(cfg, loc, region) {
+async function fetchAir(cfg, loc) {
   const j = await call(cfg, `/airquality/v1/current/${ll(loc)}?lang=zh`);
   const idx = j?.indexes || [];
   if (!idx.length) return null;
-  const pick = (region === 'CN' && idx.find(i => /^cn/i.test(i.code)))
-    || idx.find(i => i.code !== 'qaqi' && i.code !== 'us-epa') || idx.find(i => i.code === 'us-epa') || idx[0];
+  const pick = idx.find(i => i.code !== 'qaqi' && i.code !== 'us-epa') || idx.find(i => i.code === 'us-epa') || idx[0];
   const pm = code => num(j.pollutants?.find(p => p.code === code)?.concentration?.value);
   return {
     aqi: num(pick.aqi), display: pick.aqiDisplay, category: pick.category, standard: pick.code,
@@ -101,7 +99,6 @@ async function search(cfg, name) {
   return (j.location || []).map(l => ({
     name: l.name, lat: Number(l.lat), lon: Number(l.lon),
     desc: [l.adm2 !== l.name ? l.adm2 : null, l.adm1, l.country].filter(Boolean).join(' · '),
-    region: l.country === '中国' && !/香港|澳门|台湾/.test(l.adm1 || '') ? 'CN' : 'OTHER',
   }));
 }
 

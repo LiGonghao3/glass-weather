@@ -3,8 +3,9 @@
 // Design notes: docs/fusion-design.md. Test evidence: docs/backtest-2026-11-19.md.
 const { CATEGORIES, windDirZh, beaufort } = require('../codes');
 const {
-  BASE_WEIGHTS, WEIGHTS_ARE_TEST, LAPSE, MAX_OBS_AGE_MIN, ASSUMED_OBS, DEFAULT_OBS_DIST_KM, forecastWeight, modelMeanVar, obsVar,
+  BASE_WEIGHTS, WEIGHTS_ARE_TEST, LAPSE, MAX_OBS_AGE_MIN, forecastWeight, modelMeanVar, obsVar, obsToModelRatio, OBS_WEIGHTING,
 } = require('./priors');
+const P_DEFAULT_VOTE = require('./priors.json').forecast.default;
 
 // physically plausible ranges: anything outside is a broken value, not weather
 const SANE = {
@@ -77,9 +78,11 @@ const ERR_FIELD = { temp: 'temp', feels: 'temp', humidity: 'humidity', wind: 'wi
 // sources: [{source, label, current, hourly, daily, staleAgeMs?}]   usable data
 //          [{source, label, error}]                                   failed, no usable fallback
 //          [{source, label, na: true, reason}]                        not applicable here (never requested)
-// A source with `observed: true` reports a measurement for "now"; `obs: {distKm, elev, station}` says where it was
-// measured (missing → priors.ASSUMED_OBS). `elevation` is the location's own height (from Open-Meteo's DEM).
-function fuse(sources, { region = 'OTHER', userWeights = {}, now = Date.now(), tzOffset = 0, elevation = null } = {}) {
+// A source counts as an observation only when `observed: true` and it carries its own station position
+// `obs: {distKm, elev, station}`; otherwise its "now" is one model-like vote. `elevation` is the location's own
+// height (from Open-Meteo's DEM). `obsWeighting` overrides priors current.obsWeighting ('vote' | 'variance').
+// Items may carry `lw` (hourly, current) / `lwMax`, `lwMin` (daily): local skill factors on temperature weights.
+function fuse(sources, { userWeights = {}, now = Date.now(), tzOffset = 0, elevation = null, obsWeighting = OBS_WEIGHTING } = {}) {
   const ok = sources.filter(s => s && !s.error && !s.na);
   const user = s => (userWeights && userWeights[s.source] != null ? Number(userWeights[s.source]) : 1);
   // sources of one model family share one vote: e.g. three HARMONIE runs count like one model, not three
@@ -98,7 +101,9 @@ function fuse(sources, { region = 'OTHER', userWeights = {}, now = Date.now(), t
   const today = localDate(now);
   const daily = [...dayMap.keys()].sort().filter(k => k >= today).slice(0, 7).map(date => {
     const L = dayMap.get(date);
-    const pick = f => L.map(x => ({ v: x.d[f], w: wf(x.src), s: x.src.source }));
+    // `lwMax` / `lwMin`: local skill factors on the temperature weights (bias.js applyToSources), 1 when absent
+    const lwOf = (x, f) => (f === 'max' ? x.d.lwMax : f === 'min' ? x.d.lwMin : null) ?? 1;
+    const pick = f => L.map(x => ({ v: x.d[f], w: wf(x.src) * lwOf(x, f), s: x.src.source }));
     const om = L.find(x => x.src.source === 'om_best')?.d || L[0].d;
     const qw = L.find(x => x.src.source === 'qw')?.d;
     return {
@@ -132,29 +137,26 @@ function fuse(sources, { region = 'OTHER', userWeights = {}, now = Date.now(), t
     const L = hourMap.get(t);
     return {
       t,
-      temp: fuseNumber(L.map(x => ({ v: x.h.temp, w: wf(x.src), s: x.src.source })), 'temp').value,
+      temp: fuseNumber(L.map(x => ({ v: x.h.temp, w: wf(x.src) * (x.h.lw ?? 1), s: x.src.source })), 'temp').value,
       pop: fuseNumber(L.map(x => ({ v: x.h.pop, w: wf(x.src), s: x.src.source })), 'pop').value,
       cat: fuseCategory(L.map(x => ({ cat: x.h.cat, w: wf(x.src) }))),
       isDay: isDayAt(t),
     };
   });
 
-  // ---- current: models get one vote each; an observation is weighed against the models' mean by inverse variance
+  // ---- current: models get one vote each; so does a measurement (priors current.obsWeighting, backtest #2)
   const C = ok.filter(s => s.current);
-  // a source without its own station position counts as an observation only in the regions priors.json lists for it
-  // (QWeather: mainland China only); elsewhere its "now" is one more model-like vote
-  const isObs = s => !!s.observed && (!!s.obs || !ASSUMED_OBS[s.source] || ASSUMED_OBS[s.source][region] != null);
+  // only a source that carries its own station position is an observation; every other "now" is one model-like vote
+  const isObs = s => !!s.observed && !!s.obs;
   const modelW = s => forecastWeight(s.source) * user(s) * fam(s) * staleFactor(s.staleAgeMs, 'current');
   const models = C.filter(s => !isObs(s) && modelW(s) > 0);
   const W_M = models.reduce((a, s) => a + modelW(s), 0);
   const nFam = new Set(models.map(s => s.upstream || s.source)).size;
   const obsMeta = new Map(C.filter(isObs).map((s) => {
-    const assumed = !s.obs;
-    const a = ASSUMED_OBS[s.source] || {};
-    const meta = s.obs || a[region] || { distKm: DEFAULT_OBS_DIST_KM };
+    const meta = s.obs;
     const dz = meta.elev != null && elevation != null ? meta.elev - elevation : 0;
     const ageMin = Math.max(0, (now - (s.current.time || now)) / 60e3);
-    return [s, { station: meta.station || null, distKm: meta.distKm ?? DEFAULT_OBS_DIST_KM, dz, ageMin, assumed }];
+    return [s, { station: meta.station || null, distKm: meta.distKm ?? 0, dz, ageMin }];
   }));
   // the same station reported through two services (e.g. NWS and METAR both reading KJFK) is one measurement
   const stationKey = s => String(obsMeta.get(s).station || '').toUpperCase().replace(/^K(?=[A-Z0-9]{3}$)/, '') || null;
@@ -162,12 +164,15 @@ function fuse(sources, { region = 'OTHER', userWeights = {}, now = Date.now(), t
   for (const s of obsMeta.keys()) { const k = stationKey(s); if (k) perStation[k] = (perStation[k] || 0) + 1; }
   const wcField = (s, f) => {
     const ef = ERR_FIELD[f] || 'temp';
-    if (!isObs(s)) return modelW(s);
+    if (!isObs(s)) return modelW(s) * (ef === 'temp' ? (s.current.lw ?? 1) : 1);   // lw: local skill (bias.js)
     const o = obsMeta.get(s);
     if (o.ageMin > MAX_OBS_AGE_MIN) return 0;
-    const scale = W_M > 0 ? W_M * modelMeanVar(ef, nFam) : 1;   // no models: observations by inverse variance alone
     const dup = perStation[stationKey(s)] || 1;
-    return (user(s) * scale) / obsVar(ef, o) / dup;
+    // 'vote' (backtest #2): a measurement counts like one more forecast. 'variance': weighed against the models' mean
+    // (priors.js header); kept for when local data can support it. No models: inverse variance alone.
+    const w = obsWeighting === 'vote' ? P_DEFAULT_VOTE
+      : W_M > 0 ? W_M * obsToModelRatio(ef, modelMeanVar(ef, nFam), obsVar(ef, o)) : 1 / obsVar(ef, o);
+    return (user(s) * w) / dup;
   };
   const wc = s => wcField(s, 'temp');
   // an observation's temperature is moved to the location's height (station 300 m higher → about 2° colder there)
@@ -214,12 +219,13 @@ function fuse(sources, { region = 'OTHER', userWeights = {}, now = Date.now(), t
       error: s.error || (s.na ? s.reason || '此地点不适用' : null) || s.staleError || null,
       temp: usable && s.current ? valueAt(s, 'temp') : null,
       weight: usable ? Math.round(w * 100) / 100 : null,
-      obs: usable && s.current && isObs(s) ? (({ station, distKm, dz, ageMin, assumed }) => ({
-        station, distKm: Math.round(distKm * 10) / 10, dz: Math.round(dz), ageMin: Math.round(ageMin), assumed,
+      obs: usable && s.current && isObs(s) ? (({ station, distKm, dz, ageMin }) => ({
+        station, distKm: Math.round(distKm * 10) / 10, dz: Math.round(dz), ageMin: Math.round(ageMin),
       }))(obsMeta.get(s)) : null,
       share: usable && keptW > 0 && temp.kept.includes(s.source) ? w / keptW : 0,
       shares: { h48: horizonShare(s, 'h48'), d37: horizonShare(s, 'd37') },
       ageMin: s.staleAgeMs ? Math.round(s.staleAgeMs / 60e3) : 0,
+      bias: s.bias || null,   // local bias correction applied before fusion (bias.js applyToSources)
     };
   }).sort((a, b) => (b.share - a.share) || ((b.weight ?? -1) - (a.weight ?? -1)));
 

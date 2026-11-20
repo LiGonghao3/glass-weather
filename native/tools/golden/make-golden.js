@@ -26,6 +26,7 @@ const modules = {
   'providers/brightsky': ['parseCurrent', 'parseWeather', 'aggregateDaily', 'brightskyIconToCat'],
   'providers/registry': ['localProvidersFor', 'publicInfo'],
   'providers/metar': ['parseMetar', 'metarToCat', 'rhFrom'],
+  'providers/openmeteo': ['modelsFor'],
 };
 const cases = [];
 const testInputFiles = ['test/fusion.test.js', 'test/providers.test.js'];
@@ -97,8 +98,13 @@ function randomCases() {
   const cats = ['clear', 'partly', 'fog', 'rain', 'snow', 'thunder', null];
   const hour = 3600e3;
   for (let run = 0; run < 10; run++) {
-    const options = { now, tzOffset: [-18000, 0, 19800, 28800][run % 4], region: run % 2 ? 'CN' : 'OTHER',
+    const options = { now, tzOffset: [-18000, 0, 19800, 28800][run % 4],
       elevation: 75, userWeights: { om_gfs: 0.25, om_knmi: 0, qw: 2 } };
+    // half the runs use the inverse-variance observation weighting, half the default (priors current.obsWeighting)
+    if (run % 2 === 1) options.obsWeighting = 'variance';
+    // some runs carry local skill factors on temperature weights (bias.js applyToSources), values in [0.5, 1.5]
+    const withSkill = run % 3 !== 1;
+    const skill = () => 0.5 + random();
     const sources = ids.map((source, index) => {
       const cat = cats[Math.floor(random() * cats.length)];
       const temp = random() * 8 + 17;
@@ -109,11 +115,12 @@ function randomCases() {
         staleAgeMs: run % 3 === 0 && index === 2 ? 2 * hour : 0,
         current: { temp: index === 1 && run % 3 === 0 ? 999 : temp, feels: temp - 2, humidity: random() * 100,
           wind: 10 * random(), windDeg: index % 2 ? 355 : 5, pressure: 980 + 30 * random(), cat,
-          time: now - Math.floor(random() * 105e5) },
+          time: now - Math.floor(random() * 105e5), ...(withSkill ? { lw: skill() } : {}) },
         hourly: Array.from({ length: 30 }, (_, i) => ({ t: now + (i - 1 + (index === 4 ? 0.5 : 0)) * hour,
-          temp: temp + random(), pop: random() * 100, cat })),
+          temp: temp + random(), pop: random() * 100, cat, ...(withSkill ? { lw: skill() } : {}) })),
         daily: Array.from({ length: 8 }, (_, i) => ({ date: new Date(now + i * 24 * hour).toISOString().slice(0, 10),
-          max: temp + 4, min: temp - 3, pop: random() * 100, uv: random() * 9, cat })),
+          max: temp + 4, min: temp - 3, pop: random() * 100, uv: random() * 9, cat,
+          ...(withSkill ? { lwMax: skill(), lwMin: skill() } : {}) })),
       };
     });
     const minutely = { items: [{ t: now, precip: random() * 1.5, type: run % 2 ? 'rain' : 'snow' }] };

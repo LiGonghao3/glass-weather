@@ -1,5 +1,7 @@
 # 权重训练规格：选站、真值处理、每一步的 loss
 
+> **2026-11-20：第 1 节（选站）已被 [global-plan.md](global-plan.md) 第 4 节取代。** 第 2 节（真值质控）和第 3 节（每一步的 loss）仍然有效。
+>
 > 状态：设计稿（2026-11-19）。总体方案见 [weight-training-plan.md](weight-training-plan.md)，数据源见 [data-sources.md](data-sources.md)。
 > 标"估计"的数字是试点之前的假设，试点（A4）会用实测数据把它们替换掉。
 

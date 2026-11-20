@@ -4,14 +4,20 @@ const { writeFileAtomic } = require('./fsx');
 const { EventEmitter } = require('events');
 const om = require('./providers/openmeteo');
 const qw = require('./providers/qweather');
+const metar = require('./providers/metar');
 const registry = require('./providers/registry');
 const geocode = require('./geo/geocode');
+const bias = require('./fusion/bias');
+const P = require('./fusion/priors.json');
 const { fuse } = require('./fusion/fuse');
 const { applyNowcast } = require('./fusion/nowcast');
 const { aqiCategory } = require('./codes');
 
 const MIN = 60e3;
+const H = 3600e3;
 const STALE_KEEP = 6 * 60 * MIN;   // a source's last good result may stand in for up to 6 h (with decaying weight)
+const MINUTELY_NA_KEEP = 30 * 24 * 60 * MIN;   // a location without minutely data is not asked again for 30 days
+const MINUTELY_ERR_KEEP = 24 * 60 * MIN;       // after an error, wait a day (an outage must not lock it out for a month)
 
 class WeatherService extends EventEmitter {
   constructor({ getConfig, getQWeather, cachePath }) {
@@ -29,6 +35,13 @@ class WeatherService extends EventEmitter {
     // last good raw result per location per source: {locId: {source: {data, at, lat, lon}}}
     this.rawPath = path.join(path.dirname(cachePath), 'sources-cache.json');
     try { this.raw = JSON.parse(fs.readFileSync(this.rawPath, 'utf8')) || {}; } catch { this.raw = {}; }
+    // "no minutely data here" markers: {"<lat>,<lon>": untilMs}
+    this.minutelyNaPath = path.join(path.dirname(cachePath), 'minutely-na.json');
+    try { this.minutelyNa = JSON.parse(fs.readFileSync(this.minutelyNaPath, 'utf8')) || {}; } catch { this.minutelyNa = {}; }
+    for (const [k, until] of Object.entries(this.minutelyNa)) if (!(until > Date.now())) delete this.minutelyNa[k];
+    // learned bias store: one plain-data state per learning airport, loaded lazily
+    this.biasDir = path.join(path.dirname(cachePath), 'bias');
+    this.biasStates = new Map();
   }
 
   locations() {
@@ -42,16 +55,80 @@ class WeatherService extends EventEmitter {
     return this.locations().map(l => ({ ...l, result: this.results[l.id] || null, loading: this.inflight.has(l.id) }));
   }
 
+  write(file, data) {
+    try { writeFileAtomic(file, JSON.stringify(data)); } catch (e) { console.error('cache save failed', e.message); }
+  }
+
   saveCache() {
-    const write = (file, data) => {
-      try { writeFileAtomic(file, JSON.stringify(data)); } catch (e) { console.error('cache save failed', e.message); }
-    };
     // drop cached data of locations the user has removed
     const ids = new Set(this.locations().map((l) => l.id));
     for (const k of Object.keys(this.results)) if (!ids.has(k)) delete this.results[k];
     for (const k of Object.keys(this.raw)) if (!ids.has(k)) delete this.raw[k];
-    write(this.cachePath, this.results);
-    write(this.rawPath, this.raw);
+    this.write(this.cachePath, this.results);
+    this.write(this.rawPath, this.raw);
+    this.write(this.minutelyNaPath, this.minutelyNa);
+  }
+
+  biasPath(id) {
+    return path.join(this.biasDir, `${id}.json`);
+  }
+
+  loadBias(station) {
+    const cached = this.biasStates.get(station.id);
+    if (cached) return cached;
+    let state = null;
+    try { state = JSON.parse(fs.readFileSync(this.biasPath(station.id), 'utf8')); } catch {}
+    if (!state || typeof state !== 'object' || !state.station || !state.table
+      || !state.obs || !Array.isArray(state.pending) || !state.gate) {
+      state = bias.createState({ id: station.id, lat: station.lat, lon: station.lon, elev: station.elev });
+    }
+    this.biasStates.set(station.id, state);
+    return state;
+  }
+
+  saveBias(state, keepIds = []) {
+    try {
+      fs.mkdirSync(this.biasDir, { recursive: true });
+      this.write(this.biasPath(state.station.id), state);
+    } catch (e) {
+      console.error('bias save failed', e.message);
+    }
+    this.trimBiasDir(keepIds);
+  }
+
+  // keep the store small: over 20 MB, drop least recently modified stations until under 15 MB
+  trimBiasDir(keepIds = []) {
+    const LIMIT = 20 * 1024 * 1024, TARGET = 15 * 1024 * 1024;
+    try {
+      const files = fs.readdirSync(this.biasDir)
+        .filter((f) => f.endsWith('.json'))
+        .map((f) => {
+          const file = path.join(this.biasDir, f);
+          const st = fs.statSync(file);
+          return { file, id: f.slice(0, -5), size: st.size, mtime: st.mtimeMs };
+        });
+      let total = files.reduce((a, f) => a + f.size, 0);
+      if (total <= LIMIT) return;
+      const keep = new Set(keepIds);
+      files.sort((a, b) => a.mtime - b.mtime);
+      for (const f of files) {
+        if (total <= TARGET) break;
+        if (keep.has(f.id)) continue;
+        try {
+          fs.unlinkSync(f.file);
+          total -= f.size;
+          this.biasStates.delete(f.id);
+        } catch {}
+      }
+    } catch (e) {
+      console.error('bias trim failed', e.message);
+    }
+  }
+
+  // for a future "clear learning data" button
+  clearLearning() {
+    try { fs.rmSync(this.biasDir, { recursive: true, force: true }); } catch (e) { console.error('bias clear failed', e.message); }
+    this.biasStates.clear();
   }
 
   // Replace failed sources by their last good result (if recent and for the same coordinates); remember good ones.
@@ -75,24 +152,36 @@ class WeatherService extends EventEmitter {
 
   async fetchOne(loc) {
     const qcfg = this.getQWeather();
-    const region = loc.region || 'OTHER';
     const now = Date.now();
-    const { keys: modelKeys, na } = om.modelsFor(loc, region);
+    const { keys: modelKeys, na } = om.modelsFor(loc);
     const wrap = (key, label, p) => p.catch(e => ({ source: key, label, error: String(e.message || e) }));
     const omResults = await om.fetchModels(modelKeys, loc, now)
       .catch(e => modelKeys.map(k => ({ source: k, label: om.MODELS[k].label, error: String(e.message || e) })));
     const tzOffset = omResults.find(r => !r.error)?.tzOffset ?? this.results[loc.id]?.tzOffset ?? 8 * 3600;
+    // the location's elevation is needed both by fuse() and by the bias shrink factor
+    const elevation = omResults.find(r => !r.error && r.elevation != null)?.elevation ?? null;
 
     const sources = [...omResults, ...na];
     let air = null, minutely = null;
     const errors = [];
     if (qcfg) {
+      const mKey = `${loc.lat.toFixed(2)},${loc.lon.toFixed(2)}`;
+      const fetchMinutely = async () => {
+        if ((this.minutelyNa[mKey] || 0) > now) return null;
+        try {
+          const m = await qw.fetchMinutely(qcfg, loc);
+          if (!m || !m.items.length) { this.minutelyNa[mKey] = now + MINUTELY_NA_KEEP; return null; }
+          return m;
+        } catch (e) {
+          errors.push('和风分钟降水: ' + e.message);
+          this.minutelyNa[mKey] = now + MINUTELY_ERR_KEEP;
+          return null;
+        }
+      };
       const [f, a, m] = await Promise.all([
         wrap('qw', '和风天气', qw.fetchForecast(qcfg, loc, tzOffset)),
-        qw.fetchAir(qcfg, loc, region).catch(e => { errors.push('和风空气质量: ' + e.message); return null; }),
-        region === 'CN'
-          ? qw.fetchMinutely(qcfg, loc).catch(e => { errors.push('和风分钟降水: ' + e.message); return null; })
-          : Promise.resolve(null),
+        qw.fetchAir(qcfg, loc).catch(e => { errors.push('和风空气质量: ' + e.message); return null; }),
+        fetchMinutely(),
       ]);
       sources.push(f); air = a; minutely = m;
     }
@@ -107,8 +196,79 @@ class WeatherService extends EventEmitter {
     const used = this.withFallback(loc, sources, now);
     const okCount = used.filter(s => !s.error && !s.na).length;
     if (!okCount) throw new Error(sources.filter(s => s.error).map(s => `${s.label}: ${s.error}`).join('; '));
-    const elevation = omResults.find(r => !r.error && r.elevation != null)?.elevation ?? null;
-    const fused = fuse(used, { region, userWeights: this.getConfig().weights, tzOffset, now, loc, elevation });
+
+    // Local bias correction: learn at the nearby airports, then subtract at this location. Nothing here may make
+    // a refresh fail; on any error we report it and fuse the uncorrected sources.
+    let corrected = used;
+    try {
+      const stations = await metar.nearbyStations(loc, now, { maxKm: P.bias.maxStationKm, limit: P.bias.maxStations });
+      if (!stations.length) {
+        corrected = used.map((s) => (s && !s.error && !s.na && !(s.observed && s.obs)
+          ? { ...s, bias: { status: 'none' } } : s));
+      } else {
+        const states = new Map();
+        for (const st of stations) states.set(st.id, this.loadBias(st));
+
+        // b. observations: one history call for the stations without a report in the last 3 hours
+        const need = stations.filter((st) => {
+          const obs = states.get(st.id).obs || {};
+          const latest = Object.keys(obs).reduce((m, k) => Math.max(m, Number(k) || 0), 0);
+          return latest < now - 3 * H;
+        });
+        if (need.length) {
+          const ids = need.map((st) => st.id);
+          // fetch back to the oldest gap (a sleeping PC can miss a day), at most 72 h
+          const latestOf = st => Object.keys(states.get(st.id).obs || {}).reduce((m, k) => Math.max(m, Number(k) || 0), 0);
+          const oldest = Math.min(...need.map(latestOf));
+          const hours = oldest ? Math.min(72, Math.ceil((now - oldest) / H) + 1) : 72;
+          const rows = await metar.history(ids, hours);
+          for (const row of rows) {
+            const state = states.get(row.station);
+            if (state) bias.addObs(state, { t: row.t, temp: row.temp });
+          }
+        }
+
+        // c. forecasts at each station's position, at most once every 3 hours per station
+        for (const st of stations) {
+          const state = states.get(st.id);
+          if (now - (state.lastFcAt || 0) < 3 * H) continue;
+          const stLoc = { lat: st.lat, lon: st.lon, elev: st.elev };
+          const got = [];
+          const jobs = [om.fetchModels(om.modelsFor(stLoc).keys, stLoc, now)
+            .then((r) => got.push(...r)).catch(() => {})];
+          if (qcfg) jobs.push(qw.fetchForecast(qcfg, stLoc, tzOffset).then((r) => got.push(r)).catch(() => {}));
+          for (const p of registry.localProvidersFor(stLoc, this.getConfig().providers).use) {
+            if (p.id === 'metar') continue;
+            jobs.push(p.fetch(stLoc, { now }).then((r) => got.push(r)).catch(() => {}));
+          }
+          await Promise.all(jobs);
+          bias.record(state, got, now);
+          state.lastFcAt = now;
+        }
+
+        // d. score what can be scored, keep the stores small, save
+        const keepIds = stations.map((st) => st.id);
+        for (const st of stations) {
+          const state = states.get(st.id);
+          bias.update(state);
+          bias.prune(state, now);
+          this.saveBias(state, keepIds);
+        }
+
+        // e/f. distance/height-shrunk correction at this location
+        const learn = stations.map((st) => ({
+          state: states.get(st.id),
+          k: bias.shrink(st.km, (st.elev ?? 0) - (elevation ?? 0)),
+          distKm: st.km,
+        }));
+        corrected = bias.applyToSources(used, learn, { now, lon: loc.lon, tzOffset });
+      }
+    } catch (e) {
+      errors.push('本地订正: ' + String(e.message || e));
+      corrected = used;
+    }
+
+    const fused = fuse(corrected, { userWeights: this.getConfig().weights, tzOffset, now, loc, elevation });
     fused.current = applyNowcast(fused.current, minutely, now);
     return { ...fused, air, minutely, errors, updatedAt: Date.now() };
   }

@@ -5,7 +5,7 @@ set -euo pipefail
 HOST="${1:-lab-195}"
 
 # only the archiver files go to the server; data never comes back through this script
-tar -cf - tools/archive/collect.py tools/archive/sites.csv tools/archive/README.md \
+tar -cf - tools/archive/collect.py tools/archive/sites.csv tools/archive/sites-extra.csv tools/archive/README.md \
   | ssh -o BatchMode=yes "$HOST" 'mkdir -p ~/glass-weather/{app,data,logs,secrets} && chmod 700 ~/glass-weather ~/glass-weather/secrets && tar -C ~/glass-weather/app -xf -'
 
 # cron entries are marked so they can be replaced without touching anyone else's lines

@@ -4,7 +4,6 @@
 const http = require('../http');
 const UA = 'GlassWeather/0.1 (desktop weather widget)';
 
-const NON_MAINLAND = /香港|澳门|澳門|台湾|臺灣|Hong Kong|Macao|Macau|Taiwan/i;
 let lastNominatim = 0;
 
 async function getJson(url, timeoutMs) {
@@ -26,10 +25,7 @@ async function nominatim(q) {
     const name = r.name || String(r.display_name || '').split(',')[0];
     const desc = uniq([a.road, a.suburb || a.neighbourhood || a.quarter, a.city_district || a.district || a.county,
       a.city || a.town || a.village, a.state, a.country]).filter((x) => x !== name).join(' · ');
-    return {
-      name, desc, lat: Number(r.lat), lon: Number(r.lon), source: 'OSM',
-      region: a.country_code === 'cn' && !NON_MAINLAND.test(`${a.state || ''}${a.city || ''}`) ? 'CN' : 'OTHER',
-    };
+    return { name, desc, lat: Number(r.lat), lon: Number(r.lon), source: 'OSM' };
   });
 }
 
@@ -43,7 +39,6 @@ async function photon(q) {
     return {
       name, lat, lon, source: 'OSM',
       desc: uniq([a.street, a.district, a.city, a.state, a.country]).filter((x) => x !== name).join(' · '),
-      region: a.countrycode === 'CN' && !NON_MAINLAND.test(`${a.state || ''}${a.city || ''}`) ? 'CN' : 'OTHER',
     };
   }).filter((x) => Number.isFinite(x.lat) && Number.isFinite(x.lon) && x.name);
 }

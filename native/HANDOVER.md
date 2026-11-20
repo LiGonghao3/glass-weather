@@ -335,6 +335,24 @@ native/
 3. 新格式的和风 Key 让 Electron 版读不了，用户能否接受？（切换之后可以接受；共存期间不要改写 Key）
 4. Windows 10 的验证环境：虚拟机还是另一台电脑？
 
+## 9. B 方案移植任务（2026-11-20，给 C# 会话）
+
+Node 参考引擎已按 [plan-b-local.md](../docs/plan-b-local.md) 和 [backtest-2.md](../docs/backtest-2.md) 改完，对照数据 `native/tests/golden/weather.json` 已重新生成。**现在 C# 的对照测试会失败，这是预期的**，要按下面的清单把 C# 引擎追平。逐行对照 Node 的实现移植，不要自己重新设计。
+
+| Node 文件 | 要移植的内容 |
+|---|---|
+| `src/core/fusion/priors.json` | schemaVersion 2：删掉 `assumedObs` 等字段；新增 `current.obsWeighting`、`current.obsModelCorr`、`bias` 段；`forecast.perSource.om_cma = 0` |
+| `src/core/fusion/priors.js` | `obsToModelRatio`（带相关系数）、`OBS_WEIGHTING` |
+| `src/core/fusion/fuse.js` | 没有 `region` 参数；只有带 `obs` 的源才算观测；`obsWeighting` 默认 `vote`，可以按次覆盖；温度权重乘 `lw` / `lwMax` / `lwMin`；报告里带 `bias` |
+| `src/core/fusion/bias.js`（新） | 整个模块：状态是纯 JSON，可以一对一移植。测试照 `test/bias.test.js` 写一份 xUnit 版（偏差模块不在对照数据里，因为它的状态是可变的） |
+| `src/core/providers/openmeteo.js` | `modelsFor(loc)` 不再需要区域参数（已进对照数据）；`fetchModels` 在 `loc.elev` 有值时带上 `elevation` |
+| `src/core/providers/metar.js` | `nearbyStations` 的 `maxKm` / `limit` 参数；`history(ids, hours)` |
+| `src/core/providers/qweather.js`、`geo/geocode.js` | 去掉区域判断和搜索结果里的 `region` |
+| `src/core/service.js` | 分钟降水：有 Key 就请求，返回空则 30 天不再请求，报错则 1 天不再请求（`minutely-na.json`）。本地订正流程：200 km 内最近的机场；每 3 小时在机场位置抓一次各源预报；补抓机场报文；`record` → `update` → `prune` → 保存到 `%APPDATA%\glass-weather\bias\<ICAO>.json`；目录超过 20 MB 时按最久未用的删到 15 MB；`applyToSources` 之后再 `fuse`；`clearLearning()`。这一步任何错误都不能让刷新失败 |
+| 设置界面（第 5 步） | 删掉区域下拉框和地点列表里的"大陆 / 其他"；数据源面板显示订正状态（`bias.status`：active / learning / none / off）和订正量、依据的机场、距离、样本数；"清除学习数据"按钮调用 `clearLearning` |
+
+验收：`dotnet test` 全部通过（含新的对照数据）；旧配置里的 `region` 字段原样保留但不再读取；本地存储有上限；截图展示订正状态。
+
 ---
 
 ## 变更记录
@@ -352,3 +370,4 @@ native/
 | 2026-11-20 | Claude | 小组件和 install.ps1 不再在打包应用（Claude 桌面版）环境里运行，而是通过 explorer.exe 重新启动 | 在 Claude 里启动的小组件把设置写进了 MSIX 私有副本，同时清理时删掉了真实目录里的 `Local State`；开机后真实配置只剩 2 个地点、和风 Key 解不开。已从私有副本恢复，见对话记录 |
 | 2026-11-20 | Claude | 删除 Electron 版、原型、Electron 对照工具和阶段报告；着色器和图标移进 `src/GlassWeather.Widget`；`switch-to-native.ps1` 换成 `tools/install.ps1`；旧格式和风 Key 启动时自动转存为 `dpapi-u:`，不再依赖 Chromium 的 `Local State` | 用户要求只保留原生版、保持代码简洁 |
 | 2026-11-20 | Claude | 小组件：卡片内容缓存成图层，只在内容或动画变化时重画；着色器每个进程只编译一次；渲染出错不再退出；忽略陌生的命令行参数；单实例管道启动时就开始监听；滚轮每格 100 px；位置检查改回 main.js 规则（启动和显示器变化时校验，展开时只调 Y）；菜单文案和顺序对齐 main.js，托盘加回"开机自启"；首次运行托盘提示；GC 改为非并发、ConserveMemory=7 | 审查结论见本次对话；同位置、同配置实测：CPU 7.3% → 4.3%，工作集 136 → 108 MB（仍超 100 MB 上限，下一步 NativeAOT） |
+| 2026-11-20 | Claude | 新增第 9 节：B 方案的移植清单；Node 引擎和对照数据已按回测 #2 更新 | 用户要求按 plan-b-local.md 推进 |
