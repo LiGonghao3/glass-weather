@@ -5,8 +5,10 @@ using static GlassWeather.Core.Providers.ProviderData;
 
 namespace GlassWeather.Core;
 
+// MinutelyRequested / MinutelyFailed: whether minutely precipitation was asked for and the request failed
+// (the service remembers locations without minutely data, service.js minutely-na.json)
 public sealed record WeatherBatch(IReadOnlyList<JsonElement> Sources, int TzOffset, double? Elevation,
-    JsonElement Air, JsonElement Minutely, IReadOnlyList<string> Errors);
+    JsonElement Air, JsonElement Minutely, IReadOnlyList<string> Errors, bool MinutelyRequested = false, bool MinutelyFailed = false);
 
 public sealed class WeatherClient
 {
@@ -29,18 +31,22 @@ public sealed class WeatherClient
     private static bool IsProviderError(Exception ex) =>
         ex is HttpRequestException or TimeoutException or InvalidOperationException or QWeatherException or JsonException;
 
-    public async Task<WeatherBatch> FetchAsync(Coordinates loc, string region, long now, QWeatherCredentials? credentials = null,
-        JsonElement providerConfig = default, int? fallbackOffset = null, bool includeExtras = true, CancellationToken token = default)
+    public Metar Metar => providers.Metar;
+
+    public async Task<WeatherBatch> FetchAsync(Coordinates loc, long now, QWeatherCredentials? credentials = null,
+        JsonElement providerConfig = default, int? fallbackOffset = null, bool includeExtras = true,
+        bool includeMinutely = true, CancellationToken token = default)
     {
-        var (keys, modelNa) = OpenMeteo.Select(loc, region);
+        var (keys, modelNa) = OpenMeteo.Select(loc);
         var (local, localNa) = providers.Select(loc, providerConfig);
         var localTasks = local.Select(p => Wrap(p.Id, p.Label, p.Id, () => p.Fetch(loc, now, token), token)).ToArray();
         var modelTask = FetchModels();
         var airTask = credentials != null && includeExtras
-            ? Extra(() => qweather.FetchAirAsync(credentials, loc, region, token), "和风空气质量")
+            ? Extra(() => qweather.FetchAirAsync(credentials, loc, token), "和风空气质量")
             : Task.FromResult((Null, (string?)null));
-        var minuteTask = credentials != null && includeExtras && region == "CN"
-            ? Extra(() => qweather.FetchMinutelyAsync(credentials, loc, now, token), "和风分钟降水")
+        var minutelyRequested = credentials != null && includeExtras && includeMinutely;
+        var minuteTask = minutelyRequested
+            ? Extra(() => qweather.FetchMinutelyAsync(credentials!, loc, now, token), "和风分钟降水")
             : Task.FromResult((Null, (string?)null));
 
         var modelResults = await modelTask.ConfigureAwait(false);
@@ -57,8 +63,8 @@ public sealed class WeatherClient
         if (credentials != null) sources.Add(await forecastTask.ConfigureAwait(false));
         sources.AddRange(await localResults.ConfigureAwait(false));
         sources.AddRange(localNa);
-        var (air, minutely, errors) = await extrasTask.ConfigureAwait(false);
-        return new(sources, (int)tzOffset, elevation, air, minutely, errors);
+        var (air, minutely, errors, minutelyFailed) = await extrasTask.ConfigureAwait(false);
+        return new(sources, (int)tzOffset, elevation, air, minutely, errors, minutelyRequested, minutelyFailed);
 
         async Task<IReadOnlyList<JsonElement>> FetchModels()
         {
@@ -80,7 +86,7 @@ public sealed class WeatherClient
             }
         }
 
-        async Task<(JsonElement, JsonElement, string[])> FinishExtras()
+        async Task<(JsonElement, JsonElement, string[], bool)> FinishExtras()
         {
             var (air, airError) = await airTask.ConfigureAwait(false);
             if (includeExtras && !air.HasValue())
@@ -89,7 +95,34 @@ public sealed class WeatherClient
                 if (air.HasValue()) air = air.With(("category", WeatherCodes.AqiCategory(air.Num("aqi"))));
             }
             var (minutely, minuteError) = await minuteTask.ConfigureAwait(false);
-            return (air, minutely, new[] { airError, minuteError }.OfType<string>().ToArray());
+            return (air, minutely, new[] { airError, minuteError }.OfType<string>().ToArray(), minuteError != null);
+        }
+    }
+
+    // Forecasts at a learning airport's position (bias correction): every model, QWeather and the local services
+    // except METAR. Failures are left out; this never throws for a provider error.
+    public async Task<IReadOnlyList<JsonElement>> FetchStationForecastsAsync(AirportStation station, long now, int tzOffset,
+        QWeatherCredentials? credentials, JsonElement providerConfig, CancellationToken token)
+    {
+        var loc = new Coordinates(station.Lat, station.Lon);
+        var jobs = new List<Task<IReadOnlyList<JsonElement>>>
+        {
+            Quiet(async () => await models.FetchModelsAsync(OpenMeteo.Select(loc).Keys, loc, now, token, station.Elev).ConfigureAwait(false))
+        };
+        if (credentials != null)
+            jobs.Add(Quiet(async () => [await qweather.FetchForecastAsync(credentials, loc, tzOffset, now, token).ConfigureAwait(false)]));
+        foreach (var p in providers.Select(loc, providerConfig).Use.Where(p => p.Id != "metar"))
+            jobs.Add(Quiet(async () => [await p.Fetch(loc, now, token).ConfigureAwait(false)]));
+        return (await Task.WhenAll(jobs).ConfigureAwait(false)).SelectMany(r => r).ToArray();
+
+        async Task<IReadOnlyList<JsonElement>> Quiet(Func<Task<IReadOnlyList<JsonElement>>> fetch)
+        {
+            try { return await fetch().ConfigureAwait(false); }
+            catch (Exception ex) when (IsProviderError(ex))
+            {
+                token.ThrowIfCancellationRequested();
+                return [];
+            }
         }
     }
 

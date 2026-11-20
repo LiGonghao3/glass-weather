@@ -136,7 +136,14 @@ internal static class Program
                 var changedLocations = Different("locations", "homeId");
                 if (changedLocations) window.SetLocations(weather.State());
                 if (changedLocations || Different("refreshMinutes")) weather.ConfigurationChanged();
-                if (Different("qweather", "weights", "providers") || changedLocations)
+                // 清除学习数据 in the settings window: forget the bias stores, then refresh without the correction
+                if (Different("biasClearedAt"))
+                    Observe(Task.Run(async () =>
+                    {
+                        await weather.ClearLearningAsync().ConfigureAwait(false);
+                        await weather.RefreshAllAsync(true, stop.Token).ConfigureAwait(false);
+                    }));
+                else if (Different("qweather", "weights", "providers") || changedLocations)
                     Observe(Task.Run(() => weather.RefreshAllAsync(true, stop.Token)));
             }
             previousConfig = data;

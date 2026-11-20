@@ -11,8 +11,8 @@ public sealed class ServiceTests : IDisposable
 {
     private readonly string profile = Directory.CreateTempSubdirectory("gw-native-weather-").FullName;
     private static readonly DateTimeOffset BaseTime = DateTimeOffset.Parse("2026-11-19T06:00:00Z", CultureInfo.InvariantCulture);
-    private static readonly WeatherLocation Home = new("home", "Fixture", 37, 120, "CN");
-    private static readonly WeatherLocation Other = new("other", "Fixture 2", 38, 121, "CN");
+    private static readonly WeatherLocation Home = new("home", "Fixture", 37, 120);
+    private static readonly WeatherLocation Other = new("other", "Fixture 2", 38, 121);
     private static readonly JsonElement Providers = ToJson(new { metar = new { enabled = false } });
 
     [Fact]

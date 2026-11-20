@@ -6,7 +6,7 @@ using static GlassWeather.Core.WeatherJson;
 namespace GlassWeather.Core.Providers;
 
 public readonly record struct Coordinates(double Lat, double Lon);
-public sealed record SearchPlace(string Name, double Lat, double Lon, string Desc, string Region,
+public sealed record SearchPlace(string Name, double Lat, double Lon, string Desc,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     string? Source = null);
 
@@ -24,6 +24,7 @@ public sealed record ProviderInfo(string Id, string Label, string Recommend, str
 public sealed record ForecastHours(IReadOnlyList<JsonElement> Hourly, int TzOffset);
 public sealed record WeatherStation(string Id, double Lat, double Lon, double? Elev);
 public sealed record AirportStation(string Id, string Name, double Lat, double Lon, double? Elev, double Km);
+public sealed record MetarReport(string Station, long T, double? Temp, double? Dewpoint, double? Wind);
 
 internal static class ProviderData
 {

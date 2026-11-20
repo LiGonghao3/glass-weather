@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using GlassWeather.Core.Providers;
 using static GlassWeather.Core.Providers.ProviderData;
 
@@ -14,8 +13,6 @@ public sealed class PlaceSearch(IWeatherHttp http, TimeProvider? clock = null)
     {
         ["User-Agent"] = "GlassWeather/0.1 (desktop weather widget)"
     };
-    private static readonly Regex NonMainland = new("香港|澳门|澳門|台湾|臺灣|Hong Kong|Macao|Macau|Taiwan",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private async Task<JsonElement> GetAsync(string url, CancellationToken token)
     {
@@ -53,8 +50,7 @@ public sealed class PlaceSearch(IWeatherHttp http, TimeProvider? clock = null)
             return new SearchPlace(name, r.Num("lat")!.Value, r.Num("lon")!.Value,
                 Description(name, a.Text("road"), a.NonEmpty("suburb") ?? a.NonEmpty("neighbourhood") ?? a.Text("quarter"),
                     a.NonEmpty("city_district") ?? a.NonEmpty("district") ?? a.Text("county"),
-                    city ?? a.NonEmpty("town") ?? a.Text("village"), state, a.Text("country")),
-                a.Text("country_code") == "cn" && !NonMainland.IsMatch(state + city) ? "CN" : "OTHER", "OSM");
+                    city ?? a.NonEmpty("town") ?? a.Text("village"), state, a.Text("country")), "OSM");
         }).ToArray();
     }
 
@@ -70,8 +66,7 @@ public sealed class PlaceSearch(IWeatherHttp http, TimeProvider? clock = null)
             var state = a.NonEmpty("state");
             var name = a.NonEmpty("name") ?? a.NonEmpty("street") ?? city;
             if (name == null || coords.At(0).Num() is not { } lon || coords.At(1).Num() is not { } lat) continue;
-            results.Add(new(name, lat, lon, Description(name, a.Text("street"), a.Text("district"), city, state, a.Text("country")),
-                a.Text("countrycode") == "CN" && !NonMainland.IsMatch(state + city) ? "CN" : "OTHER", "OSM"));
+            results.Add(new(name, lat, lon, Description(name, a.Text("street"), a.Text("district"), city, state, a.Text("country")), "OSM"));
         }
         return results;
     }

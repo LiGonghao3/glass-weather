@@ -14,6 +14,7 @@ public sealed class ProviderRegistry
 
     public ProviderRegistry(IWeatherHttp http)
     {
+        Metar = new Metar(http);
         providers =
         [
             new("hko", HongKongObservatory.Label, "香港（当地推荐）", "香港", "https://www.hko.gov.hk",
@@ -24,9 +25,12 @@ public sealed class ProviderRegistry
             new("dwd", BrightSky.Label, "德国（当地推荐）", "德国", "https://brightsky.dev",
                 [new(47.2, 55.1, 5.8, 15.1)], new BrightSky(http).FetchAsync),
             new("metar", Metar.Label, "全球（机场实测）", $"附近 {Metar.MaxKm} km 内有机场的地点", "https://aviationweather.gov/data/api/",
-                [new(-90, 90, -180, 180)], new Metar(http).FetchAsync)
+                [new(-90, 90, -180, 180)], Metar.FetchAsync)
         ];
     }
+
+    // shared with the bias learning so both use one station cache
+    public Metar Metar { get; }
 
     private static bool Enabled(JsonElement config, string id) => config.Get(id).Boolean("enabled") != false;
 

@@ -382,8 +382,9 @@ public sealed class ConfigStore : IDisposable
         var locations = data.Get("locations").Rows().Where(l => l.NonEmpty("id") != null &&
             l.Get("lat").ValueKind == JsonValueKind.Number && l.Get("lon").ValueKind == JsonValueKind.Number &&
             l.Num("lat") is >= -90 and <= 90 && l.Num("lon") is >= -180 and <= 180)
+            // an old `region` field stays in the file as it is but is no longer read (plan B: no region option)
             .Select(l => new WeatherLocation(l.Text("id")!, l.Text("name") ?? "", l.Num("lat")!.Value,
-                l.Num("lon")!.Value, l.NonEmpty("region") ?? "OTHER")).ToArray();
+                l.Num("lon")!.Value)).ToArray();
         return new(locations, data.Text("homeId"), data.Num("refreshMinutes") ?? 15, data.Get("providers"), data.Get("weights"));
     }
 

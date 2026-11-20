@@ -39,7 +39,7 @@ public sealed class GoldenTests
         return op switch
         {
             "fusion/fuse.fuse" => ToJson(Fusion.Fuse(a[0].Rows(), new(a[1].Epoch("now") ?? Now,
-                a[1].Text("region") ?? "OTHER", (int)(a[1].Num("tzOffset") ?? 0), a[1].Get("userWeights"), a[1].Num("elevation")))),
+                (int)(a[1].Num("tzOffset") ?? 0), a[1].Get("userWeights"), a[1].Num("elevation"), a[1].NonEmpty("obsWeighting")))),
             "fusion/fuse.fuseNumber" => ToJson(WeatherFusion.FuseNumber(a[0].Rows().Select(v =>
                 new NumberVote(v.Num("v"), v.Num("w") ?? 0, v.Text("s"))), Text(1)!)),
             "fusion/fuse.staleFactor" => ToJson(WeatherFusion.StaleFactor(Number(0), Text(1) == "current")),
@@ -62,6 +62,7 @@ public sealed class GoldenTests
             "providers/brightsky.brightskyIconToCat" => ToJson(BrightSky.IconToCategory(Text(0), Text(1))),
             "providers/registry.localProvidersFor" => SelectLocal(a[0], a[1]),
             "providers/registry.publicInfo" => ToJson(Registry.PublicInfo(a[0])),
+            "providers/openmeteo.modelsFor" => ToJson(OpenMeteo.Select(Coords(a[0]))),
             "providers/metar.parseMetar" => Metar.Parse(a[0], Time(1)),
             "providers/metar.metarToCat" => ToJson(Metar.ToCategory(Text(0), Text(1))),
             "providers/metar.rhFrom" => ToJson(Metar.RelativeHumidity(Number(0), Number(1))),
@@ -95,7 +96,7 @@ public sealed class GoldenTests
             "QWeather minutely" => await new QWeather(http).FetchMinutelyAsync(new("fixtures.invalid", "fixture-key"),
                 coords, now, default),
             "QWeather air quality" => await new QWeather(http).FetchAirAsync(new("fixtures.invalid", "fixture-key"),
-                coords, "CN", default),
+                coords, default),
             _ => throw new InvalidOperationException("Unmapped provider " + args[0].Text())
         };
         Assert.Equal(args[^1].GetArrayLength(), http.RequestCount);

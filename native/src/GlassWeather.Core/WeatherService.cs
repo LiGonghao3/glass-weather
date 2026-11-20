@@ -6,7 +6,7 @@ using static GlassWeather.Core.Providers.ProviderData;
 
 namespace GlassWeather.Core;
 
-public sealed record WeatherLocation(string Id, string Name, double Lat, double Lon, string Region = "OTHER")
+public sealed record WeatherLocation(string Id, string Name, double Lat, double Lon)
 {
     public Coordinates Coordinates => new(Lat, Lon);
 }
@@ -19,7 +19,12 @@ public sealed record WeatherLocationState(WeatherLocation Location, bool IsHome,
 public sealed class WeatherService : IDisposable
 {
     private const long Minute = 60_000;
+    private const long Hour = 60 * Minute;
     private const long MaxFallbackAge = 360 * Minute;
+    private const long MinutelyNaKeep = 30 * 24 * Hour;    // a location without minutely data is not asked again for 30 days
+    private const long MinutelyErrorKeep = 24 * Hour;      // after an error, wait a day (an outage must not lock it out a month)
+    internal const long BiasDirLimit = 20L * 1024 * 1024;  // bias store over 20 MB: drop least recently used stations ...
+    internal const long BiasDirTarget = 15L * 1024 * 1024; // ... until it is under 15 MB
     private readonly object gate = new();
     private readonly SemaphoreSlim saveGate = new(1);
     private readonly Dictionary<string, JsonElement> results;
@@ -34,6 +39,12 @@ public sealed class WeatherService : IDisposable
     private readonly ITimer timer;
     private readonly string cachePath;
     private readonly string rawPath;
+    private readonly string minutelyNaPath;
+    private readonly Dictionary<string, long> minutelyNa;   // "<lat>,<lon>" -> do not ask before (ms)
+    private readonly BiasCorrection? bias;
+    private readonly string biasDir;
+    private readonly Dictionary<string, BiasState> biasStates = [];
+    private readonly SemaphoreSlim biasGate = new(1);      // one bias step at a time: locations may share an airport
     private bool started;
     private bool disposed;
 
@@ -47,11 +58,17 @@ public sealed class WeatherService : IDisposable
         this.time = time ?? TimeProvider.System;
         this.client = client ?? new(clock: this.time);
         log = new NativeLog(profile, this.time);
-        fusion = new(priors ?? FusionPriors.LoadDefault());
+        priors ??= FusionPriors.LoadDefault();
+        fusion = new(priors);
+        bias = priors.Bias == null ? null : new BiasCorrection(priors.Bias);
         cachePath = Path.Combine(profile, "weather-cache.json");
         rawPath = Path.Combine(profile, "sources-cache.json");
+        minutelyNaPath = Path.Combine(profile, "minutely-na.json");
+        biasDir = Path.Combine(profile, "bias");
         results = LoadCache<Dictionary<string, JsonElement>>(cachePath) ?? new();
         raw = LoadCache<Dictionary<string, Dictionary<string, RawSource>>>(rawPath) ?? new();
+        minutelyNa = LoadCache<Dictionary<string, long>>(minutelyNaPath) ?? new();
+        foreach (var key in minutelyNa.Where(m => m.Value <= Now).Select(m => m.Key).ToArray()) minutelyNa.Remove(key);
         foreach (var (id, result) in results)
             if (result.Get("sources").Rows().Any(source => source.Get("status").ValueKind == JsonValueKind.Undefined))
                 results[id] = result.With(("updatedAt", 0));
@@ -96,16 +113,19 @@ public sealed class WeatherService : IDisposable
             var ids = getConfig().Locations.Select(l => l.Id).ToHashSet();
             string weatherJson;
             string rawJson;
+            string minutelyJson;
             lock (gate)
             {
                 foreach (var id in results.Keys.Where(id => !ids.Contains(id)).ToArray()) results.Remove(id);
                 foreach (var id in raw.Keys.Where(id => !ids.Contains(id)).ToArray()) raw.Remove(id);
                 weatherJson = JsonSerializer.Serialize(results, WeatherJson.Options);
                 rawJson = JsonSerializer.Serialize(raw, WeatherJson.Options);
+                minutelyJson = JsonSerializer.Serialize(minutelyNa, WeatherJson.Options);
             }
             Directory.CreateDirectory(Path.GetDirectoryName(cachePath)!);
             await AtomicFile.WriteAsync(cachePath, weatherJson, CancellationToken.None).ConfigureAwait(false);
             await AtomicFile.WriteAsync(rawPath, rawJson, CancellationToken.None).ConfigureAwait(false);
+            await AtomicFile.WriteAsync(minutelyNaPath, minutelyJson, CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -152,17 +172,180 @@ public sealed class WeatherService : IDisposable
     private async Task<JsonElement> FetchOneAsync(WeatherLocation loc, WeatherPreferences config, JsonElement previous, CancellationToken token)
     {
         var now = Now;
-        var batch = await client.FetchAsync(loc.Coordinates, loc.Region, now, getCredentials(), config.Providers,
-            (int?)previous.Num("tzOffset"), token: token).ConfigureAwait(false);
+        var credentials = getCredentials();
+        // minutely precipitation: asked for wherever there is a key, except where it recently came back empty or failed
+        var minutelyKey = $"{Fixed(loc.Lat, 2)},{Fixed(loc.Lon, 2)}";
+        bool askMinutely;
+        lock (gate) askMinutely = minutelyNa.GetValueOrDefault(minutelyKey) <= now;
+        var batch = await client.FetchAsync(loc.Coordinates, now, credentials, config.Providers,
+            (int?)previous.Num("tzOffset"), includeMinutely: askMinutely, token: token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
+        var minutely = batch.Minutely;
+        if (batch.MinutelyRequested)
+        {
+            var empty = !batch.MinutelyFailed && !minutely.Get("items").Rows().Any();
+            if (batch.MinutelyFailed || empty)
+                lock (gate) minutelyNa[minutelyKey] = now + (batch.MinutelyFailed ? MinutelyErrorKeep : MinutelyNaKeep);
+            if (empty) minutely = Null;
+        }
         var used = WithFallback(loc, batch.Sources, now);
         if (!used.Any(Usable))
             throw new InvalidOperationException(string.Join("; ", batch.Sources.Where(s => s.Flag("error"))
                 .Select(s => $"{s.Text("label")}: {s.Text("error")}")));
-        var fused = fusion.Fuse(used, new(now, loc.Region, batch.TzOffset, config.Weights, batch.Elevation));
-        fused = fused with { Current = Nowcast.Apply(fused.Current, batch.Minutely, now) };
-        return WeatherJson.ToJson(fused).With(("air", batch.Air), ("minutely", batch.Minutely), ("errors", batch.Errors),
+        var errors = batch.Errors.ToList();
+        var corrected = await CorrectAsync(loc, used, batch, credentials, config, now, errors, token).ConfigureAwait(false);
+        var fused = fusion.Fuse(corrected, new(now, batch.TzOffset, config.Weights, batch.Elevation));
+        fused = fused with { Current = Nowcast.Apply(fused.Current, minutely, now) };
+        return WeatherJson.ToJson(fused).With(("air", batch.Air), ("minutely", minutely), ("errors", errors),
             ("updatedAt", Now), ("lat", loc.Lat), ("lon", loc.Lon), ("failed", false));
+    }
+
+    // ---- local bias correction (service.js fetchOne, docs/plan-b-local.md section 3): learn at the nearest airport,
+    // then subtract at this location. Nothing here may make a refresh fail; on any error it is reported and the
+    // uncorrected sources are fused.
+    private async Task<IReadOnlyList<JsonElement>> CorrectAsync(WeatherLocation loc, IReadOnlyList<JsonElement> used,
+        WeatherBatch batch, QWeatherCredentials? credentials, WeatherPreferences config, long now, List<string> errors,
+        CancellationToken token)
+    {
+        if (bias == null) return used;
+        var p = bias.Parameters;
+        var entered = false;
+        try
+        {
+            var stations = await client.Metar.NearbyStationsAsync(loc.Coordinates, now, token, p.MaxStationKm, p.MaxStations)
+                .ConfigureAwait(false);
+            if (stations.Count == 0)
+                return used.Select(s => Usable(s) && !(s.Flag("observed") && s.Get("obs").Truthy())
+                    ? s.With(("bias", WeatherJson.ToJson(new { status = "none" }))) : s).ToArray();
+
+            await biasGate.WaitAsync(token).ConfigureAwait(false);
+            entered = true;
+            var states = stations.ToDictionary(st => st.Id, LoadBias);
+
+            // observations: one history call for the stations without a report in the last 3 hours
+            long Latest(AirportStation st) => states[st.Id].Obs.Keys
+                .Select(k => long.TryParse(k, System.Globalization.CultureInfo.InvariantCulture, out var h) ? h : 0)
+                .DefaultIfEmpty(0).Max();
+            var need = stations.Where(st => Latest(st) < now - 3 * Hour).ToArray();
+            if (need.Length > 0)
+            {
+                // fetch back to the oldest gap (a sleeping PC can miss a day), at most 72 h
+                var oldest = need.Min(Latest);
+                var hours = oldest != 0 ? (int)Math.Min(72, Math.Ceiling((now - oldest) / (double)Hour) + 1) : 72;
+                foreach (var row in await client.Metar.HistoryAsync(need.Select(st => st.Id).ToArray(), hours, token).ConfigureAwait(false))
+                    if (states.TryGetValue(row.Station, out var state)) bias.AddObs(state, row.T, row.Temp);
+            }
+
+            // forecasts at each station's position, at most once every 3 hours per station
+            foreach (var st in stations)
+            {
+                var state = states[st.Id];
+                if (now - (state.LastFcAt ?? 0) < 3 * Hour) continue;
+                var got = await client.FetchStationForecastsAsync(st, now, batch.TzOffset, credentials, config.Providers, token)
+                    .ConfigureAwait(false);
+                bias.Record(state, got, now);
+                state.LastFcAt = now;
+            }
+
+            // score what can be scored, keep the stores small, save
+            var keep = stations.Select(st => st.Id).ToHashSet();
+            foreach (var st in stations)
+            {
+                var state = states[st.Id];
+                bias.Update(state);
+                bias.Prune(state, now);
+                await SaveBiasAsync(state).ConfigureAwait(false);
+            }
+            TrimBiasDir(keep);
+
+            // distance/height-shrunk correction at this location
+            var learn = stations.Select(st => new BiasLearn(states[st.Id],
+                bias.Shrink(st.Km, (st.Elev ?? 0) - (batch.Elevation ?? 0)), st.Km)).ToArray();
+            return bias.ApplyToSources(used, learn, now, loc.Lon, batch.TzOffset);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+        catch (Exception ex)
+        {
+            errors.Add("本地订正: " + ex.Message);
+            await log.TryAppendAsync($"Bias correction failed ({ex.GetType().Name}).").ConfigureAwait(false);
+            return used;
+        }
+        finally
+        {
+            if (entered) biasGate.Release();
+        }
+    }
+
+    private string BiasPath(string id) => Path.Combine(biasDir, id + ".json");
+
+    private BiasState LoadBias(AirportStation station)
+    {
+        lock (biasStates)
+        {
+            if (biasStates.TryGetValue(station.Id, out var cached)) return cached;
+            BiasState? state = null;
+            try { state = BiasState.FromJson(File.ReadAllText(BiasPath(station.Id))); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            state ??= BiasCorrection.CreateState(new() { Id = station.Id, Lat = station.Lat, Lon = station.Lon, Elev = station.Elev });
+            biasStates[station.Id] = state;
+            return state;
+        }
+    }
+
+    private async Task SaveBiasAsync(BiasState state)
+    {
+        try
+        {
+            Directory.CreateDirectory(biasDir);
+            await AtomicFile.WriteAsync(BiasPath(state.Station.Id), state.ToJson(), CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            await log.TryAppendAsync($"Bias store write failed ({ex.GetType().Name}).").ConfigureAwait(false);
+        }
+    }
+
+    // keep the store small: over 20 MB, drop the least recently written stations until under 15 MB
+    internal void TrimBiasDir(IReadOnlySet<string> keep)
+    {
+        try
+        {
+            if (!Directory.Exists(biasDir)) return;
+            var files = new DirectoryInfo(biasDir).GetFiles("*.json").OrderBy(f => f.LastWriteTimeUtc).ToArray();
+            var total = files.Sum(f => f.Length);
+            if (total <= BiasDirLimit) return;
+            foreach (var file in files)
+            {
+                if (total <= BiasDirTarget) break;
+                var id = Path.GetFileNameWithoutExtension(file.Name);
+                if (keep.Contains(id)) continue;
+                try
+                {
+                    var size = file.Length;
+                    file.Delete();
+                    total -= size;
+                    lock (biasStates) biasStates.Remove(id);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>Forget everything learned (the settings window's 清除学习数据).</summary>
+    public async Task ClearLearningAsync()
+    {
+        await biasGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            lock (biasStates) biasStates.Clear();
+            try { if (Directory.Exists(biasDir)) Directory.Delete(biasDir, recursive: true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                await log.TryAppendAsync($"Bias store clear failed ({ex.GetType().Name}).").ConfigureAwait(false);
+            }
+        }
+        finally { biasGate.Release(); }
     }
 
     internal static bool Usable(JsonElement source) => !source.Flag("error") && !source.Flag("na");

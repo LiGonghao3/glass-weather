@@ -2,10 +2,18 @@ using System.Text.Json;
 
 namespace GlassWeather.Core.Fusion;
 
+/// <summary>priors.json `bias` section (src/core/fusion/priors.json, schema 2; docs/backtest-2.md).</summary>
+public sealed record BiasParameters(IReadOnlyList<string> Fields, IReadOnlyList<int> LeadHours, double MaxLeadHours,
+    double SegmentHours, double MemoryDays, double N0, double K0, double? DistanceKm, double? HeightM, double MaxStationKm,
+    int MaxStations, double GateMemoryDays, double GateMinSamples, double KeepDays);
+
 public sealed class FusionPriors
 {
+    // an observation may outweigh the models at most 20:1 (share ≤ 95 %), priors.js MAX_OBS_RATIO
+    private const double MaxObservationRatio = 20;
     private readonly JsonElement forecast;
     private readonly JsonElement current;
+    private readonly JsonElement observationCorrelation;
 
     public FusionPriors(string path)
     {
@@ -14,22 +22,36 @@ public sealed class FusionPriors
         IsTest = root.Flag("isTest");
         forecast = root.GetProperty("forecast").Clone();
         current = root.GetProperty("current").Clone();
+        observationCorrelation = current.Get("obsModelCorr");
         Lapse = current.GetProperty("lapseCPerM").GetDouble();
         MaxObservationAge = current.GetProperty("maxObsAgeMin").GetDouble();
-        DefaultObservationDistance = current.GetProperty("defaultObsDistKm").GetDouble();
+        // priors.js OBS_WEIGHTING: 'vote' or 'variance' (the default when the file does not say)
+        ObservationWeighting = current.NonEmpty("obsWeighting") ?? "variance";
+        DefaultForecastWeight = forecast.GetProperty("default").GetDouble();
+        var b = root.Get("bias");
+        if (b.HasValue())
+        {
+            var gate = b.Get("gate");
+            Bias = new(b.Get("fields").Rows().Select(f => f.GetString()!).ToArray(),
+                b.Get("leadHours").Rows().Select(l => l.GetInt32()).ToArray(), b.GetProperty("maxLeadHours").GetDouble(),
+                b.GetProperty("segmentHours").GetDouble(), b.GetProperty("memoryDays").GetDouble(), b.GetProperty("n0").GetDouble(),
+                b.GetProperty("k0").GetDouble(), b.Num("distanceKm"), b.Num("heightM"), b.GetProperty("maxStationKm").GetDouble(),
+                b.GetProperty("maxStations").GetInt32(), gate.GetProperty("memoryDays").GetDouble(),
+                gate.GetProperty("minSamples").GetDouble(), b.GetProperty("keepDays").GetDouble());
+        }
     }
 
     public bool IsTest { get; }
     public double Lapse { get; }
     public double MaxObservationAge { get; }
-    public double DefaultObservationDistance { get; }
+    public string ObservationWeighting { get; }
+    public double DefaultForecastWeight { get; }
+    public BiasParameters? Bias { get; }
 
     public static FusionPriors LoadDefault() => new(Path.Combine(AppContext.BaseDirectory, "priors.json"));
 
-    internal JsonElement AssumedObservation(string source) => current.Get("assumedObs").Get(source);
-
     internal double ForecastWeight(string source) =>
-        forecast.Get("perSource").Num(source) ?? forecast.GetProperty("default").GetDouble();
+        forecast.Get("perSource").Num(source) ?? DefaultForecastWeight;
 
     internal double ModelMeanVariance(string field, int families)
     {
@@ -46,5 +68,18 @@ public sealed class FusionPriors
         var heightError = field == "temp" ? 0.5 * Lapse * dz : 0;
         return model.GetProperty("s0").GetDouble() + model.GetProperty("c").GetDouble() * Math.Sqrt(Math.Max(0, distance))
             + heightError * heightError + model.GetProperty("k").GetDouble() * Math.Max(0, age);
+    }
+
+    // priors.js obsToModelRatio: weight of one observation relative to the total model weight,
+    // (σm² − c) / (σo² − c) with c = ρ·σm·σo; 0 when the observation adds nothing
+    internal double ObservationToModelRatio(string field, double modelVariance, double observationVariance)
+    {
+        var rho = observationCorrelation.Num(field) ?? observationCorrelation.Num("temp") ?? 0;
+        var c = rho * Math.Sqrt(modelVariance * observationVariance);
+        var num = modelVariance - c;
+        var den = observationVariance - c;
+        if (!(num > 0)) return 0;
+        if (!(den > 0)) return MaxObservationRatio;
+        return Math.Min(MaxObservationRatio, num / den);
     }
 }

@@ -68,12 +68,16 @@ public sealed class Metar(IWeatherHttp http)
         return response.Body.Rows().ToArray();
     }
 
-    public async Task<IReadOnlyList<AirportStation>> NearbyStationsAsync(Coordinates loc, long now, CancellationToken token)
+    // METAR-reporting airports within maxKm, nearest first. The default (60 km, 3) keeps the original cache key.
+    public async Task<IReadOnlyList<AirportStation>> NearbyStationsAsync(Coordinates loc, long now, CancellationToken token,
+        double maxKm = MaxKm, int limit = 3)
     {
-        var key = $"{Fixed(loc.Lat, 2)},{Fixed(loc.Lon, 2)}";
+        var baseKey = $"{Fixed(loc.Lat, 2)},{Fixed(loc.Lon, 2)}";
+        var key = maxKm == MaxKm && limit == 3 ? baseKey
+            : $"{baseKey}|{maxKm.ToString(System.Globalization.CultureInfo.InvariantCulture)}|{limit}";
         if (stations.TryGetValue(key, out var hit) && now - hit.At < StationTtl) return hit.List;
-        const double dLat = MaxKm / 111.0;
-        var dLon = MaxKm / (111 * Math.Max(0.2, Math.Cos(loc.Lat * Math.PI / 180)));
+        var dLat = maxKm / 111.0;
+        var dLon = maxKm / (111 * Math.Max(0.2, Math.Cos(loc.Lat * Math.PI / 180)));
         var bbox = string.Join(",", new[] { loc.Lat - dLat, loc.Lon - dLon, loc.Lat + dLat, loc.Lon + dLon }
             .Select(v => Fixed(v, 3)));
         var rows = await GetAsync("/stationinfo?bbox=" + bbox + "&format=json", token).ConfigureAwait(false);
@@ -85,8 +89,26 @@ public sealed class Metar(IWeatherHttp http)
                 var lat = s.Num("lat")!.Value;
                 var lon = s.Num("lon") ?? 0;
                 return new AirportStation(id, s.NonEmpty("site") ?? id, lat, lon, s.Num("elev"), HaversineKm(loc, new(lat, lon)));
-            }).Where(s => s.Km <= MaxKm).OrderBy(s => s.Km).Take(3).ToArray();
+            }).Where(s => s.Km <= maxKm).OrderBy(s => s.Km).Take(limit).ToArray();
         stations[key] = (now, list);
+        return list;
+    }
+
+    // Hourly METAR reports for the learning store. `now` is each report's own time, so the 3-hour freshness
+    // check in Parse() only drops malformed/undated rows, not the history.
+    public async Task<IReadOnlyList<MetarReport>> HistoryAsync(IReadOnlyList<string> ids, int hours, CancellationToken token)
+    {
+        if (ids.Count == 0) return [];
+        var rows = await GetAsync($"/metar?ids={string.Join(",", ids)}&format=json&hours={hours}", token).ConfigureAwait(false);
+        var list = new List<MetarReport>();
+        foreach (var m in rows)
+        {
+            var reportTime = m.Num("obsTime") is { } seconds ? (long)(seconds * 1000) : ParseTime(m.Text("reportTime"));
+            if (reportTime is not { } rt) continue;
+            var c = Parse(m, rt);
+            if (!c.HasValue()) continue;
+            list.Add(new(m.Text("icaoId") ?? "", c.Epoch("time")!.Value, c.Num("temp"), c.Num("dewpoint"), c.Num("wind")));
+        }
         return list;
     }
 

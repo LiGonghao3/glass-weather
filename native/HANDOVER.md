@@ -353,6 +353,8 @@ Node 参考引擎已按 [plan-b-local.md](../docs/plan-b-local.md) 和 [backtest
 
 验收：`dotnet test` 全部通过（含新的对照数据）；旧配置里的 `region` 字段原样保留但不再读取；本地存储有上限；截图展示订正状态。
 
+**状态（2026-11-20）：已移植完成**，见变更记录同日条目。
+
 ---
 
 ## 变更记录
@@ -371,3 +373,4 @@ Node 参考引擎已按 [plan-b-local.md](../docs/plan-b-local.md) 和 [backtest
 | 2026-11-20 | Claude | 删除 Electron 版、原型、Electron 对照工具和阶段报告；着色器和图标移进 `src/GlassWeather.Widget`；`switch-to-native.ps1` 换成 `tools/install.ps1`；旧格式和风 Key 启动时自动转存为 `dpapi-u:`，不再依赖 Chromium 的 `Local State` | 用户要求只保留原生版、保持代码简洁 |
 | 2026-11-20 | Claude | 小组件：卡片内容缓存成图层，只在内容或动画变化时重画；着色器每个进程只编译一次；渲染出错不再退出；忽略陌生的命令行参数；单实例管道启动时就开始监听；滚轮每格 100 px；位置检查改回 main.js 规则（启动和显示器变化时校验，展开时只调 Y）；菜单文案和顺序对齐 main.js，托盘加回"开机自启"；首次运行托盘提示；GC 改为非并发、ConserveMemory=7 | 审查结论见本次对话；同位置、同配置实测：CPU 7.3% → 4.3%，工作集 136 → 108 MB（仍超 100 MB 上限，下一步 NativeAOT） |
 | 2026-11-20 | Claude | 新增第 9 节：B 方案的移植清单；Node 引擎和对照数据已按回测 #2 更新 | 用户要求按 plan-b-local.md 推进 |
+| 2026-11-20 | Claude | B 方案移植到 C#（第 9 节逐项）：`FusionPriors` 读 schema 2（`obsWeighting`、`obsModelCorr`、`bias` 段）；`WeatherFusion` 去掉区域，只有带测站位置的源算观测，`vote`/`variance` 可按次覆盖，温度权重乘 `lw`/`lwMax`/`lwMin`，报告带 `bias`；新增 `Fusion/BiasCorrection.cs`（bias.js 一对一，状态 JSON 与 Node 同形）；Open-Meteo `Select(loc)` 无区域、机场点带 `elevation`；METAR `NearbyStationsAsync(maxKm, limit)` + `HistoryAsync`；和风、地名搜索去掉区域；`WeatherService` 加分钟降水 N/A 记忆（`minutely-na.json`，空 30 天 / 报错 1 天）和本地订正流程（`bias\<ICAO>.json`，20 MB 修到 15 MB，`ClearLearningAsync`，任何错误只记进 `errors`）；设置窗口删掉区域下拉框和"大陆/其他"，数据源每行显示订正状态、订正量、机场、距离、样本数，加"清除学习数据"；CLI 去掉 `--region` | 测试 124 项全过（原 100 项含 61 个对照场景 + `BiasTests` 17 项照 `test/bias.test.js` + `ServiceBiasTests` 7 项）。实网（北京，临时 profile）：学到 ZBAA 26.6 km，72 h 报文、78 条待评分预报，单站文件 8.5 KB。与 Node 的差异：①清除学习数据走配置字段 `biasClearedAt`（设置程序先删目录，小组件看到字段变化再清内存并刷新），因为两个进程之间没有现成的方法调用；②订正这一步用一个信号量串行，因为 C# 里多个地点会并行刷新、可能共用一个机场。截图（含一份用人造学习值演示"已生效"）在会话共享笔记目录 `plan-b-port-*.png` |

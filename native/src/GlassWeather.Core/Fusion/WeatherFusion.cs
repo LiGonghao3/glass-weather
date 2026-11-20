@@ -5,17 +5,18 @@ using static GlassWeather.Core.WeatherJson;
 
 namespace GlassWeather.Core.Fusion;
 
-public sealed record FusionOptions(long Now, string Region = "OTHER", int TzOffset = 0,
-    JsonElement UserWeights = default, double? Elevation = null);
+// ObsWeighting overrides priors current.obsWeighting ('vote' | 'variance') for one call (fuse.js `obsWeighting`).
+public sealed record FusionOptions(long Now, int TzOffset = 0, JsonElement UserWeights = default, double? Elevation = null,
+    string? ObsWeighting = null);
 
 public sealed record FusedWeather(JsonElement Current, IReadOnlyList<FusedHour> Hourly, IReadOnlyList<JsonElement> Daily,
     int TzOffset, IReadOnlyList<SourceReport> Sources, bool TestWeights);
 
 public sealed record FusedHour(long T, double? Temp, double? Pop, string? Cat, bool IsDay);
-public sealed record ObservationReport(string? Station, double DistKm, double Dz, double AgeMin, bool Assumed);
+public sealed record ObservationReport(string? Station, double DistKm, double Dz, double AgeMin);
 public sealed record ForecastShares(double H48, double D37);
 public sealed record SourceReport(string Source, string? Label, string Status, bool Ok, string? Error, double? Temp,
-    double? Weight, ObservationReport? Obs, double Share, ForecastShares Shares, double AgeMin);
+    double? Weight, ObservationReport? Obs, double Share, ForecastShares Shares, double AgeMin, JsonElement Bias);
 public sealed record NumberVote(double? V, double W, string? S = null);
 public sealed record NumberResult(double? Value, double? Spread, int N, IReadOnlyList<string?> Kept, IReadOnlyList<string> Rejected);
 
@@ -23,6 +24,7 @@ public sealed class WeatherFusion(FusionPriors priors)
 {
     private const long Hour = 3_600_000;
     private const long Minute = 60_000;
+    private static readonly JsonElement NullJson = ToJson<object?>(null);
 
     private static readonly Dictionary<string, (double Min, double Max, double Tolerance)> Limits = new()
     {
@@ -115,6 +117,8 @@ public sealed class WeatherFusion(FusionPriors priors)
         public string Id { get; } = data.Text("source") ?? "";
         public string? Label { get; } = data.Text("label");
         public string Family => data.NonEmpty("upstream") ?? Id;
+        // local bias correction applied before fusion (BiasCorrection.ApplyToSources); null when absent
+        public JsonElement Bias { get; } = data.Get("bias").Truthy() ? data.Get("bias") : NullJson;
         public bool Usable => !Na && Error == null;
     }
 
@@ -136,8 +140,11 @@ public sealed class WeatherFusion(FusionPriors priors)
             .GroupBy(v => v.Data.Text("date") ?? "").Where(g => string.CompareOrdinal(g.Key, today) >= 0)
             .OrderBy(g => g.Key, StringComparer.Ordinal).Take(7).Select(group =>
             {
+                // lwMax / lwMin: local skill factors on the temperature weights (bias correction), 1 when absent
+                double Skill(JsonElement d, string field) =>
+                    (field == "max" ? d.Num("lwMax") : field == "min" ? d.Num("lwMin") : null) ?? 1;
                 double? Pick(string field) => FuseNumber(group.Select(v =>
-                    new NumberVote(v.Data.Num(field), BaseWeight(v.Source, false), v.Source.Id)), field).Value;
+                    new NumberVote(v.Data.Num(field), BaseWeight(v.Source, false) * Skill(v.Data, field), v.Source.Id)), field).Value;
 
                 var om = group.FirstOrDefault(v => v.Source.Id == "om_best").Data;
                 if (!om.HasValue()) om = group.First().Data;
@@ -172,24 +179,22 @@ public sealed class WeatherFusion(FusionPriors priors)
             .GroupBy(v => v.Time).OrderBy(g => g.Key).Select(group =>
             {
                 double? Pick(string field) => FuseNumber(group.Select(v =>
-                    new NumberVote(v.Data.Num(field), BaseWeight(v.Source, false), v.Source.Id)), field).Value;
+                    new NumberVote(v.Data.Num(field), BaseWeight(v.Source, false) *
+                        (field == "temp" ? v.Data.Num("lw") ?? 1 : 1), v.Source.Id)), field).Value;
                 return new FusedHour(group.Key, Pick("temp"), Pick("pop"),
                     FuseCategory(group.Select(v => (v.Data.Text("cat"), BaseWeight(v.Source, false)))), IsDay(group.Key));
             }).ToArray();
 
+        // only a source that carries its own station position is an observation; every other "now" is one model-like vote
         var currentSources = usable.Where(s => s.Current.HasValue()).ToArray();
         var observations = new Dictionary<Source, ObservationReport>();
-        foreach (var s in currentSources.Where(s => s.Observed))
+        foreach (var s in currentSources.Where(s => s.Observed && s.Observation.Truthy()))
         {
-            var assumed = priors.AssumedObservation(s.Id);
             var metadata = s.Observation;
-            if (!metadata.HasValue() && assumed.HasValue() && !assumed.Get(options.Region).HasValue()) continue;
-            if (!metadata.HasValue()) metadata = assumed.Get(options.Region);
             var dz = metadata.Num("elev") is { } elev && options.Elevation is { } locationElevation ? elev - locationElevation : 0;
             var time = s.Current.Epoch("time");
             var age = Math.Max(0, (options.Now - (time is null or 0 ? options.Now : time.Value)) / (double)Minute);
-            observations.Add(s, new(metadata.NonEmpty("station"), metadata.Num("distKm") ?? priors.DefaultObservationDistance,
-                dz, age, !s.Observation.HasValue()));
+            observations.Add(s, new(metadata.NonEmpty("station"), metadata.Num("distKm") ?? 0, dz, age));
         }
 
         var models = currentSources.Where(s => !observations.ContainsKey(s) && BaseWeight(s, true) > 0).ToArray();
@@ -198,20 +203,29 @@ public sealed class WeatherFusion(FusionPriors priors)
         var perStation = observations.Values.Select(o => StationKey(o.Station)).OfType<string>()
             .GroupBy(key => key).ToDictionary(g => g.Key, g => g.Count());
 
+        var weighting = options.ObsWeighting ?? priors.ObservationWeighting;
         double Weight(Source s, string field = "temp")
         {
-            if (!observations.TryGetValue(s, out var obs)) return BaseWeight(s, true);
-            if (obs.AgeMin > priors.MaxObservationAge) return 0;
             var errorField = field switch
             {
                 "humidity" or "wind" or "pressure" => field,
                 "windDeg" => "wind",
                 _ => "temp"
             };
-            var scale = totalModelWeight > 0 ? totalModelWeight * priors.ModelMeanVariance(errorField, modelFamilies) : 1;
+            // lw: local skill factor on a model's temperature weight (bias correction)
+            if (!observations.TryGetValue(s, out var obs))
+                return BaseWeight(s, true) * (errorField == "temp" ? s.Current.Num("lw") ?? 1 : 1);
+            if (obs.AgeMin > priors.MaxObservationAge) return 0;
             var station = StationKey(obs.Station);
             var duplicates = station == null ? 1 : perStation[station];
-            return UserWeight(s) * scale / priors.ObservationVariance(errorField, obs.DistKm, obs.Dz, obs.AgeMin) / duplicates;
+            // 'vote' (backtest #2): a measurement counts like one more forecast. 'variance': weighed against the
+            // models' mean (priors.js header). No models: inverse variance alone.
+            var w = weighting == "vote" ? priors.DefaultForecastWeight
+                : totalModelWeight > 0 ? totalModelWeight * priors.ObservationToModelRatio(errorField,
+                    priors.ModelMeanVariance(errorField, modelFamilies),
+                    priors.ObservationVariance(errorField, obs.DistKm, obs.Dz, obs.AgeMin))
+                : 1 / priors.ObservationVariance(errorField, obs.DistKm, obs.Dz, obs.AgeMin);
+            return UserWeight(s) * w / duplicates;
         }
 
         double? ValueAt(Source s, string field) =>
@@ -263,7 +277,7 @@ public sealed class WeatherFusion(FusionPriors priors)
                 s.Usable && keptWeight > 0 && kept.Contains(s.Id) ? weight / keptWeight : 0,
                 new(s.Usable && hoursTotal > 0 && CoversHours(s) ? BaseWeight(s, false) / hoursTotal : 0,
                     s.Usable && daysTotal > 0 && CoversDays(s) ? BaseWeight(s, false) / daysTotal : 0),
-                Round((s.Age ?? 0) / Minute));
+                Round((s.Age ?? 0) / Minute), s.Bias);
         }).OrderByDescending(s => s.Share).ThenByDescending(s => s.Weight ?? -1).ToArray();
 
         return new(current, hourly, daily, options.TzOffset, reports, priors.IsTest);

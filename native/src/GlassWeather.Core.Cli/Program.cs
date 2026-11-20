@@ -6,19 +6,16 @@ using GlassWeather.Core;
 using GlassWeather.Core.Fusion;
 using GlassWeather.Core.Providers;
 
-const string usage = "Usage: GlassWeather.Core.Cli <lat> <lon> [--region CN|OTHER] [--json] [--profile=<directory>]";
+const string usage = "Usage: GlassWeather.Core.Cli <lat> <lon> [--json] [--profile=<directory>]";
 Console.OutputEncoding = Encoding.UTF8;
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 var positional = new List<string>();
-string? region = null;
 var json = false;
 for (var i = 0; i < args.Length; i++)
 {
     var arg = args[i];
     if (arg is "--help" or "-h") { Console.WriteLine(usage); return 0; }
     if (arg == "--json") json = true;
-    else if (arg == "--region" && i + 1 < args.Length) region = args[++i];
-    else if (arg.StartsWith("--region=", StringComparison.Ordinal)) region = arg["--region=".Length..];
     // The CLI is stateless. Accept the isolated profile argument used by the headless test commands.
     else if (arg.StartsWith("--profile=", StringComparison.Ordinal) && arg.Length > "--profile=".Length) { }
     else if (arg.StartsWith("--", StringComparison.Ordinal)) return UsageError("Unknown or incomplete option: " + arg);
@@ -30,9 +27,6 @@ if (positional.Count != 2 || !double.TryParse(positional[0], NumberStyles.Float,
     !double.IsFinite(lat) || !double.IsFinite(lon) || Math.Abs(lat) > 90 || Math.Abs(lon) > 180)
     return UsageError("Latitude/longitude must be valid numbers (lat -90..90, lon -180..180)");
 
-region = region?.ToUpperInvariant() ?? (lat is >= 18 and <= 54 && lon is >= 73 and <= 135 ? "CN" : "OTHER");
-if (region is not ("CN" or "OTHER")) return UsageError("--region must be CN or OTHER");
-
 var host = Environment.GetEnvironmentVariable("QWEATHER_HOST");
 var key = Environment.GetEnvironmentVariable("QWEATHER_KEY");
 var credentials = !string.IsNullOrEmpty(host) && !string.IsNullOrEmpty(key) ? new QWeatherCredentials(host, key) : null;
@@ -41,7 +35,7 @@ Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Cancel(); };
 try
 {
     var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-    var batch = await new WeatherClient().FetchAsync(new(lat, lon), region, now, credentials, includeExtras: false, token: stop.Token);
+    var batch = await new WeatherClient().FetchAsync(new(lat, lon), now, credentials, includeExtras: false, token: stop.Token);
     if (!batch.Sources.Any(s => !s.Flag("error") && !s.Flag("na")))
     {
         var errors = batch.Sources.Where(s => s.Flag("error")).Select(s => $"{s.Text("label") ?? s.Text("source")}: {s.Text("error")}").ToArray();
@@ -49,7 +43,7 @@ try
         return 1;
     }
     var fused = new WeatherFusion(FusionPriors.LoadDefault()).Fuse(batch.Sources, new(
-        DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), region, batch.TzOffset, Elevation: batch.Elevation));
+        DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), batch.TzOffset, Elevation: batch.Elevation));
     if (json)
     {
         var options = new JsonSerializerOptions(WeatherJson.Options) { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
@@ -73,7 +67,7 @@ static void PrintTable(FusedWeather weather)
     Console.WriteLine("  Label  Temp °C  Status  Share  Observation");
     foreach (var s in weather.Sources)
     {
-        var obs = s.Obs is { } o ? $"obs {o.DistKm} km{(o.Assumed ? " (assumed)" : "")}, Δz {o.Dz} m, {o.AgeMin} min old" : "";
+        var obs = s.Obs is { } o ? $"obs {o.DistKm} km, Δz {o.Dz} m, {o.AgeMin} min old" : "";
         Console.WriteLine($"  {s.Label ?? s.Source}  {Fmt(s.Temp)}  {s.Status}  {s.Share * 100:F1}%  {obs}".TrimEnd());
     }
 

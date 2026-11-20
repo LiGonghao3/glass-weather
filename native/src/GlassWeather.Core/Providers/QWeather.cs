@@ -89,6 +89,7 @@ public sealed class QWeather(IWeatherHttp http)
                 sunrise = ParseTime(astro.Text("sunrise")), sunset = ParseTime(astro.Text("sunset")), uv = d.Num("uvIndexMax")
             };
         }).Where(x => x.max != null && x.date != null).ToArray();
+        // QWeather does not publish the station position, so fusion treats its "now" as one model-like vote
         return ToJson(new { source = "qw", label = Label, observed = current.HasValue(), current, hourly, daily });
     }
 
@@ -115,13 +116,12 @@ public sealed class QWeather(IWeatherHttp http)
         });
     }
 
-    public async Task<JsonElement> FetchAirAsync(QWeatherCredentials cfg, Coordinates loc, string region, CancellationToken token)
+    public async Task<JsonElement> FetchAirAsync(QWeatherCredentials cfg, Coordinates loc, CancellationToken token)
     {
         var json = await CallAsync(cfg, $"/airquality/v1/current/{LatLon(loc)}?lang=zh", token).ConfigureAwait(false);
         var indexes = json.Get("indexes").Rows().ToArray();
         if (indexes.Length == 0) return Null;
-        var index = region == "CN" ? indexes.FirstOrDefault(i => i.Text("code")?.StartsWith("cn", StringComparison.OrdinalIgnoreCase) == true) : default;
-        if (!index.HasValue()) index = indexes.FirstOrDefault(i => i.Text("code") is not ("qaqi" or "us-epa"));
+        var index = indexes.FirstOrDefault(i => i.Text("code") is not ("qaqi" or "us-epa"));
         if (!index.HasValue()) index = indexes.FirstOrDefault(i => i.Text("code") == "us-epa");
         if (!index.HasValue()) index = indexes[0];
         double? Pollutant(string code) => json.Get("pollutants").Rows().FirstOrDefault(p => p.Text("code") == code)
@@ -145,8 +145,7 @@ public sealed class QWeather(IWeatherHttp http)
             var adm2 = l.NonEmpty("adm2");
             var country = l.NonEmpty("country");
             return new SearchPlace(place, l.Num("lat")!.Value, l.Num("lon")!.Value,
-                string.Join(" · ", new[] { adm2 == place ? null : adm2, adm1, country }.OfType<string>()),
-                country == "中国" && !Regex.IsMatch(adm1 ?? "", "香港|澳门|台湾") ? "CN" : "OTHER");
+                string.Join(" · ", new[] { adm2 == place ? null : adm2, adm1, country }.OfType<string>()));
         }).ToArray();
     }
 

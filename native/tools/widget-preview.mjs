@@ -2,9 +2,9 @@ import { mkdir, writeFile } from 'node:fs/promises';
 
 const base = new Date('2026-11-19T06:00:00Z').getTime(), hour = 3600000;
 const locations = [
-  { id: 'gz', name: '广州 · 天河', lat: 23.13, lon: 113.36, region: 'CN', kind: 'coord' },
-  { id: 'hk', name: '香港 · 天文台', lat: 22.30, lon: 114.17, region: 'OTHER', kind: 'coord' },
-  { id: 'bj', name: '北京 · 海淀', lat: 39.96, lon: 116.30, region: 'CN', kind: 'coord' },
+  { id: 'gz', name: '广州 · 天河', lat: 23.13, lon: 113.36, kind: 'coord' },
+  { id: 'hk', name: '香港 · 天文台', lat: 22.30, lon: 114.17, kind: 'coord' },
+  { id: 'bj', name: '北京 · 海淀', lat: 39.96, lon: 116.30, kind: 'coord' },
 ];
 const dayCats = ['partly', 'shower', 'rain', 'overcast', 'few', 'clear', 'partly'];
 const temps = [24, 23, 22, 23, 25, 26, 26];

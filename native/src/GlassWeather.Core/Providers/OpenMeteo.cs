@@ -5,8 +5,7 @@ using static GlassWeather.Core.Providers.ProviderData;
 
 namespace GlassWeather.Core.Providers;
 
-public sealed record WeatherModel(string Id, string Model, string Label, string Upstream, string? Region = null,
-    ProviderCoverage? Coverage = null);
+public sealed record WeatherModel(string Id, string Model, string Label, string Upstream, ProviderCoverage? Coverage = null);
 
 public sealed record ModelSelection(IReadOnlyList<string> Keys, IReadOnlyList<JsonElement> Na);
 
@@ -23,7 +22,7 @@ public sealed class OpenMeteo(IWeatherHttp http)
         new("om_ukmo", "ukmo_seamless", "英国气象局 UKMO", "ukmo"),
         new("om_mf", "meteofrance_seamless", "法国气象局 ARPEGE/AROME", "meteofrance"),
         new("om_gem", "gem_seamless", "加拿大环境部 GEM", "eccc"),
-        new("om_cma", "cma_grapes_global", "中国气象局 GRAPES", "cma", Region: "CN"),
+        new("om_cma", "cma_grapes_global", "中国气象局 GRAPES", "cma"),
         new("om_knmi", "knmi_harmonie_arome_europe", "荷兰 KNMI HARMONIE", "harmonie", Coverage: new(35, 72, -15, 35)),
         new("om_dmi", "dmi_harmonie_arome_europe", "丹麦 DMI HARMONIE", "harmonie", Coverage: new(35, 75, -30, 45)),
         new("om_metno", "metno_nordic", "挪威 MET Nordic", "harmonie", Coverage: new(52, 73, -2, 35)),
@@ -36,17 +35,15 @@ public sealed class OpenMeteo(IWeatherHttp http)
 
     public static WeatherModel Model(string id) => ModelsById[id];
 
-    public static ModelSelection Select(Coordinates location, string region)
+    // openmeteo.js modelsFor: which models to request for a location; the rest come back as "not applicable" entries
+    public static ModelSelection Select(Coordinates location)
     {
         var keys = new List<string>();
         var na = new List<JsonElement>();
         foreach (var model in Models)
         {
-            if ((model.Region == null || model.Region == region) && model.Coverage?.Contains(location) != false)
-                keys.Add(model.Id);
-            else
-                na.Add(Unavailable(model.Id, model.Label, model.Upstream,
-                    model.Region != null ? "只用于中国大陆的地点" : OutsideCoverage));
+            if (model.Coverage?.Contains(location) != false) keys.Add(model.Id);
+            else na.Add(Unavailable(model.Id, model.Label, model.Upstream, OutsideCoverage));
         }
         return new(keys, na);
     }
@@ -149,13 +146,16 @@ public sealed class OpenMeteo(IWeatherHttp http)
         return response.Body;
     }
 
+    // elevation: an airport's height (bias learning), so the models use it instead of their own DEM point
     public async Task<IReadOnlyList<JsonElement>> FetchModelsAsync(IReadOnlyList<string> keys, Coordinates loc, long now,
-        CancellationToken token)
+        CancellationToken token, double? elevation = null)
     {
         if (keys.Count == 0) return [];
         var query = Query(("latitude", Fixed(loc.Lat, 4)), ("longitude", Fixed(loc.Lon, 4)),
             ("hourly", HourlyVariables), ("daily", DailyVariables), ("timezone", "auto"), ("forecast_days", "7"),
             ("wind_speed_unit", "kmh"), ("models", string.Join(",", keys.Select(k => Model(k).Model))));
+        if (elevation is { } elev && double.IsFinite(elev))
+            query += "&" + Query(("elevation", elev.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         var body = await GetAsync("https://api.open-meteo.com/v1/forecast?" + query, token).ConfigureAwait(false);
         return keys.Select(k => ParseModel(body, k, now)).ToArray();
     }
@@ -177,7 +177,7 @@ public sealed class OpenMeteo(IWeatherHttp http)
             Query(("name", name), ("count", "10"), ("language", "zh"), ("format", "json")), token).ConfigureAwait(false);
         return body.Get("results").Rows().Where(r => r.Num("latitude") != null && r.Num("longitude") != null)
             .Select(r => new SearchPlace(r.Text("name") ?? "", r.Num("latitude")!.Value, r.Num("longitude")!.Value,
-                string.Join(" · ", new[] { r.NonEmpty("admin2"), r.NonEmpty("admin1"), r.NonEmpty("country") }.OfType<string>()),
-                r.Text("country_code") == "CN" ? "CN" : "OTHER")).ToArray();
+                string.Join(" · ", new[] { r.NonEmpty("admin2"), r.NonEmpty("admin1"), r.NonEmpty("country") }.OfType<string>())))
+            .ToArray();
     }
 }

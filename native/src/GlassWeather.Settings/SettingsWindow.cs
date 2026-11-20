@@ -64,7 +64,6 @@ internal sealed class SettingsWindow : Window
     private readonly TextBox cName = Input("家"), cPair = Input("23.1291, 113.2644　或　23°7′45″N 113°15′52″E　或　北纬23度7分45秒 东经113度15分52秒");
     private readonly TextBox cLat = Input("23.1291 / 23°7′45″N"), cLon = Input("113.2644 / 113°15′52″E");
     private readonly TextBlock cPreview = StatusLine();
-    private readonly ComboBox cRegion = Select(("CN", "中国大陆"), ("OTHER", "其他地区"));
     private readonly Border qwState = new() { CornerRadius = new(8), Padding = new(10, 6, 10, 6), Margin = new(0, 4, 0, 2) };
     private readonly TextBlock qwStateText = Wrap("", 12.5);
     private readonly TextBox qwHost = Input("例如 abc1234xyz.re.qweatherapi.com");
@@ -75,6 +74,7 @@ internal sealed class SettingsWindow : Window
     private readonly StackPanel srcTabs = new() { Orientation = Orientation.Horizontal };
     private readonly StackPanel sources = new() { Margin = new(0, 8, 0, 0) };
     private readonly StackPanel weights = new() { Margin = new(0, 6, 0, 10) };
+    private readonly TextBlock biasStatus = StatusLine();
     private readonly ComboBox refresh = Select(("10", "10 分钟"), ("15", "15 分钟"), ("30", "30 分钟"));
     private readonly StackPanel glassCtl = new() { Margin = new(0, 6, 0, 10) };
     private readonly CheckBox fadeLocked = Check("开启鼠标穿透时，鼠标移到卡片上卡片淡出");
@@ -151,15 +151,15 @@ internal sealed class SettingsWindow : Window
         coordPane.Children.Add(Field("坐标（可以整段粘贴）", cPair));
         coordPane.Children.Add(Grid2(Field("或分别填写纬度", cLat), Field("经度", cLon)));
         coordPane.Children.Add(cPreview);
-        coordPane.Children.Add(Row(InlineField("区域", cRegion, 0), Btn("添加", AddCoord, "PrimaryButton")));
+        coordPane.Children.Add(Row(Btn("添加", AddCoord, "PrimaryButton")));
         coordPane.Children.Add(Hint("支持的格式：十进制（23.1291）、度分（23°7.75′）、度分秒（23°7′45″），可以用 N/S/E/W 或北纬/南纬/东经/西经，也可以用负数表示南纬和西经，全角符号也行。高德和百度地图给出的坐标经过国家规定的加密偏移（GCJ-02/BD-09），和真实位置差几百米，对 1 公里级的天气数据影响不大。"));
         foreach (var box in new[] { cPair, cLat, cLon }) box.TextChanged += (_, _) => Preview();
         s.Children.Add(coordPane);
 
         // ---- 数据源 API
         s = Section("数据源 API");
-        s.Children.Add(H3("和风天气（中国大陆推荐）"));
-        s.Children.Add(Hint(Run("可选。不填也能用（只用免费的 Open-Meteo）；填好后国内实况更准，并多出分钟级降水。"), Bold("两项都要填才会启用"),
+        s.Children.Add(H3("和风天气"));
+        s.Children.Add(Hint(Run("可选。不填也能用（只用免费的 Open-Meteo）；填好后多一个预报源，有数据的地点还会多出分钟级降水。"), Bold("两项都要填才会启用"),
             Run("：Key 证明是你，Host 是和风分配给你账号的专属请求地址。")));
         qwState.Child = qwStateText;
         s.Children.Add(qwState);
@@ -185,7 +185,10 @@ internal sealed class SettingsWindow : Window
         s.Children.Add(srcTabs);
         s.Children.Add(sources);
         s.Children.Add(Hint(Run("卡片上的每个数字都是多源融合的结果。下表是各数据源所占的权重，从高到低排列，可以切换查看\"现在\"\"48 小时内\"\"3–7 天\"：区域高分辨率模型通常只算 2–3 天，所以远期的权重分配会不一样。目前用的是"),
-            Bold("测试权重"), Run("：预报各家等权；\"现在\"里的实测数据（机场、天文台、和风实况等）按测站离你多远、高差多少、测了多久，算出它比模型平均准多少再分配权重，系数来自 60 天机场数据的校准。之后会换成按地区训练出来的权重。")));
+            Bold("测试权重"), Run("：预报各家等权（中国气象局 GRAPES 不参与）；\"现在\"里带测站位置的实测（机场、天文台等）和预报一样各算一票，测站的高差会先换算掉。"),
+            Bold("本地订正"), Run("：每个预报源的气温会减去它在最近机场（200 km 内）最近几周的平均偏差，按距离和高差打折，6 天以后不订正；在那里表现好的源，气温权重也会略高一些。刚开始需要学习几天到两周。")));
+        s.Children.Add(Row(Btn("清除学习数据", ClearLearning, "GhostButton")));
+        s.Children.Add(biasStatus);
         s.Children.Add(Details("高级：手动调整权重倍率", Hint("倍率会乘在系统权重上；设为 0 表示停用这个数据源。一般不需要调整。"), weights));
         s.Children.Add(InlineField("常用地址刷新间隔", refresh));
         refresh.SelectionChanged += async (_, _) => { if (!rendering && Value(refresh) is { } v) await Safe(() => Save(new { refreshMinutes = int.Parse(v, CultureInfo.InvariantCulture) })); };
@@ -289,7 +292,7 @@ internal sealed class SettingsWindow : Window
             else mainCol.Children.Add(new TextBlock { Text = l.Text("name") ?? "", FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
             var desc = l.Text("desc") ?? "";
             var lat = l.Num("lat") ?? 0; var lon = l.Num("lon") ?? 0;
-            mainCol.Children.Add(Small($"{desc}{(desc.Length > 0 ? " · " : "")}{CoordinateParser.ToDms(lat, CoordinateAxis.Latitude)} {CoordinateParser.ToDms(lon, CoordinateAxis.Longitude)} · {(l.Text("region") == "CN" ? "大陆" : "其他")}"));
+            mainCol.Children.Add(Small($"{desc}{(desc.Length > 0 ? " · " : "")}{CoordinateParser.ToDms(lat, CoordinateAxis.Latitude)} {CoordinateParser.ToDms(lon, CoordinateAxis.Longitude)}"));
             Put(grid, mainCol, 1, new(0, 0, 8, 0));
 
             Put(grid, Chip(l.Text("kind") == "coord" ? "坐标" : "搜索"), 2, new(0, 0, 8, 0));
@@ -426,11 +429,11 @@ internal sealed class SettingsWindow : Window
             name.Children.Add(new TextBlock { Text = s.Text("label") ?? "", TextTrimming = TextTrimming.CharacterEllipsis });
             if (now && s.Get("obs") is { ValueKind: JsonValueKind.Object } o)
             {
-                var assumed = o.Flag("assumed");
                 var dz = o.Num("dz") ?? 0;
-                name.Children.Add(Wrap($"实测{(o.Text("station") is { Length: > 0 } st ? " " + st : "")} · {(assumed ? "约 " : "")}{Js(o.Num("distKm") ?? 0)} km{(assumed ? "（估计）" : "")}" +
+                name.Children.Add(Wrap($"实测{(o.Text("station") is { Length: > 0 } st ? " " + st : "")} · {Js(o.Num("distKm") ?? 0)} km" +
                     $"{(dz != 0 ? $" · 高差 {(dz > 0 ? "+" : "")}{Js(dz)} m" : "")} · {Js(o.Num("ageMin") ?? 0)} 分钟前", 11, "Fg2", lineHeight: 1.4));
             }
+            if (BiasLine(s.Get("bias")) is { } biasLine) name.Children.Add(Wrap(biasLine, 11, "Fg2", lineHeight: 1.4));
             var temp = now && s.Num("temp") is { } t && status != "failed" ? t.ToString("F1", CultureInfo.InvariantCulture) + "°" : "";
             var statusText = txt + (detail.Length > 0 && status == "stale" ? $"（{detail}）" : "");
             var tempCell = Cell(temp, cls == "bad" ? "Err" : null);
@@ -445,6 +448,43 @@ internal sealed class SettingsWindow : Window
                 Cell($"±{(c.Num("spread") ?? 0).ToString("F1", CultureInfo.InvariantCulture)}°", bold: true), Cell($"{Js(c.Num("n") ?? 0)} 个源参与", bold: true), last: na.Length == 0));
         if (na.Length > 0)
             sources.Children.Add(Wrap("此地点不适用：" + string.Join("、", na.Select(s => s.Text("label"))), 11.5, "Fg2", new(0, 8, 0, 0), lineHeight: 1.6));
+    }
+
+    // the 数据源 panel's local correction line for one source (fuse.js report `bias`, from bias.js applyToSources)
+    private static string? BiasLine(JsonElement b)
+    {
+        if (b.ValueKind != JsonValueKind.Object) return null;
+        var n = b.Num("n") ?? 0;
+        var where = b.NonEmpty("station") is { } st
+            ? $"{st} · {Js(b.Num("distKm") ?? 0)} km" + (n > 0 ? $" · {Js(n)} 个样本" : "") : "";
+        return b.Text("status") switch
+        {
+            // value is subtracted from the forecast: +0.8 means it ran 0.8° warm there, so it is lowered by 0.8°
+            "active" => $"本地订正 {Signed(-(b.Num("value") ?? 0))}°（{where}）",
+            "learning" => $"本地订正：学习中{(where.Length > 0 ? $"（{where}）" : "")}",
+            "none" => "本地订正：无（200 km 内没有发布报文的机场）",
+            "off" => "本地订正：关闭",
+            _ => null,
+        };
+    }
+
+    private static string Signed(double v)
+    {
+        var r = Math.Round(v, 1, MidpointRounding.AwayFromZero);
+        return r == 0 ? "±0.0" : (r > 0 ? "+" : "−") + Math.Abs(r).ToString("F1", CultureInfo.InvariantCulture);
+    }
+
+    // 清除学习数据: the widget forgets its in-memory stores when it sees `biasClearedAt` change (service ClearLearningAsync);
+    // the files are removed here too, so it also works while the widget is not running
+    private async Task ClearLearning()
+    {
+        if (!offscreen && MessageBox.Show(this, "清除后，各地点的本地订正要重新学习，需要几天到两周。确定清除吗？", "清除学习数据",
+                MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        var dir = Path.Combine(config.Profile, "bias");
+        try { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        await Save(new { biasClearedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() }, renderAll: false);
+        Status(biasStatus, "已清除学习数据，下次刷新起重新学习", "Ok");
     }
 
     private void RenderSliders()
@@ -545,7 +585,7 @@ internal sealed class SettingsWindow : Window
             var place = x;
             row.Click += async (_, _) => await Safe(async () =>
             {
-                await AddLocation(new { name = place.Name, lat = place.Lat, lon = place.Lon, region = place.Region, desc = place.Desc, kind = "search" });
+                await AddLocation(new { name = place.Name, lat = place.Lat, lon = place.Lon, desc = place.Desc, kind = "search" });
                 locResults.Children.Clear();
                 locResults.Children.Add(Status(StatusLine(), $"已添加：{place.Name}", "Ok"));
                 locSearch.Text = "";
@@ -578,9 +618,6 @@ internal sealed class SettingsWindow : Window
         if (r == null) { Status(cPreview, error ?? "", error == null ? "Fg" : "Err"); return null; }
         var (lat, lon) = r.Value;
         Status(cPreview, $"→ {lat.ToString("F6", CultureInfo.InvariantCulture)}, {lon.ToString("F6", CultureInfo.InvariantCulture)}（{CoordinateParser.ToDms(lat, CoordinateAxis.Latitude)} {CoordinateParser.ToDms(lon, CoordinateAxis.Longitude)}）", "Ok");
-        // rough mainland-China guess for the region selector (user can override): bounding box minus HK/Macau and Taiwan
-        var cn = lat > 18 && lat < 54 && lon > 73 && lon < 135 && !(lat < 22.6 && lon > 113.5 && lon < 114.5) && !(lon > 119.3 && lon < 122.5 && lat > 21.8 && lat < 25.5);
-        Select(cRegion, cn ? "CN" : "OTHER");
         return r;
     }
 
@@ -591,7 +628,7 @@ internal sealed class SettingsWindow : Window
         var (lat, lon) = r.Value;
         var name = cName.Text.Trim();
         if (name.Length == 0) name = $"坐标 {lat.ToString("F3", CultureInfo.InvariantCulture)}, {lon.ToString("F3", CultureInfo.InvariantCulture)}";
-        await AddLocation(new { name, lat, lon, region = Value(cRegion) ?? "OTHER", desc = "", kind = "coord" });
+        await AddLocation(new { name, lat, lon, desc = "", kind = "coord" });
         foreach (var box in new[] { cName, cPair, cLat, cLon }) box.Text = "";
         Status(cPreview, $"已添加：{name}", "Ok");
     }
