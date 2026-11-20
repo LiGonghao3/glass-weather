@@ -16,8 +16,13 @@ namespace GlassWeather.Core.Fusion;
 // Keys: source × field × lead (hours ahead, priors bias.leadHours) × local solar time segment (4 × 6 h).
 // Learning: decaying average with start-up normalisation:
 //     num ← (1−α)·num + α·e,  den ← (1−α)·den + α,  bias = num/den,  n += 1        (e = forecast − measured)
-// Applied correction: bias · n/(n+n0) · k. A lead stays uncorrected while its own recent score says the correction does
-// not help there ("gate").
+// Applied correction: bias · n/(n+n0) · k · freshness. A lead stays uncorrected while its own recent score says the
+// correction does not help there ("gate").
+//
+// Safety (not fitted, priors bias.staleDays / maxErrorC): each key remembers the valid time of its newest sample `t`;
+// staleDays after it the correction and its skill factor fade with e-folding memoryDays, so a bias learned weeks ago
+// (PC off, airport silent, another season) no longer applies at full strength. A measurement outside the plausible
+// range is not stored, and a forecast error above maxErrorC is not learned (a broken report or model run).
 
 public sealed class BiasStation
 {
@@ -33,6 +38,8 @@ public sealed class BiasCell
     public double Den { get; set; }
     public int N { get; set; }
     public double Ad { get; set; }   // decaying absolute error after correction (MAE = ad / den)
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? T { get; set; }     // valid time of the newest sample (freshness); absent in older stores
 }
 
 public sealed class BiasGate
@@ -128,11 +135,23 @@ public sealed class BiasCorrection
         return bin;
     }
 
+    // 1 while a key's newest sample is at most staleDays old, then exp(−(age − staleDays)/memoryDays). Keys without T
+    // (stores written before it existed) and calls without now count as fresh.
+    public double Freshness(BiasCell? c, long? now)
+    {
+        if (c?.T is not { } t || now is not { } at || b.StaleDays is not { } staleDays) return 1;
+        var ageDays = (at - t) / (double)Day;
+        return Math.Exp(-Math.Max(0, ageDays - staleDays) / b.MemoryDays);
+    }
+
+    public double StateFresh(BiasState state, string src, string field, int lead, int seg, long? now) =>
+        Freshness(state.Table.GetValueOrDefault(Key(src, field, lead, seg)), now);
+
     // shrunk bias of one key in one state (0 when nothing has been learned)
-    public (double Bias, int N) StateBias(BiasState state, string src, string field, int lead, int seg)
+    public (double Bias, int N) StateBias(BiasState state, string src, string field, int lead, int seg, long? now = null)
     {
         if (!state.Table.TryGetValue(Key(src, field, lead, seg), out var c) || !(c.Den > 0) || c.N == 0) return (0, 0);
-        return (c.Num / c.Den * (c.N / (c.N + b.N0)), c.N);
+        return (c.Num / c.Den * (c.N / (c.N + b.N0)) * Freshness(c, now), c.N);
     }
 
     // decaying mean absolute error (after correction) of one key, or null before the first sample
@@ -153,9 +172,11 @@ public sealed class BiasCorrection
 
     // Correction to SUBTRACT from src's forecast of `field` valid at t, issued hoursAhead before. Several stations
     // combine as a k-weighted mean scaled by Σk²/Σk (one station: k·bias). 'off': beyond maxLeadHours, where
-    // backtest #2 found the transferred correction harmful.
-    public BiasValue CorrectionFor(IReadOnlyList<BiasLearn>? learn, string src, string field, long t, double hoursAhead, double lon)
+    // backtest #2 found the transferred correction harmful. `now` (for freshness) defaults to the issue time t − hoursAhead.
+    public BiasValue CorrectionFor(IReadOnlyList<BiasLearn>? learn, string src, string field, long t, double hoursAhead, double lon,
+        long? now = null)
     {
+        now ??= t - (long)Math.Round(hoursAhead * Hour);
         if (learn == null || learn.Count == 0) return new(0, 0, "none");
         if (hoursAhead > b.MaxLeadHours) return new(0, 0, "off");
         var lead = LeadBin(hoursAhead);
@@ -166,7 +187,7 @@ public sealed class BiasCorrection
         foreach (var (state, k, _) in learn)
         {
             if (!(k > 0)) continue;
-            var (bias, count) = StateBias(state, src, field, lead, seg);
+            var (bias, count) = StateBias(state, src, field, lead, seg, now);
             if (GateOpen(state, lead)) open = true;
             num += k * bias; ksum += k; k2 += k * k; n += count;
         }
@@ -208,7 +229,7 @@ public sealed class BiasCorrection
                     v[f] = field.GetDouble();
                     // the correction as known at issue time, whether or not the gate lets it through: the gate compares
                     // exactly this against raw, so it must be scored even while closed (else it could never open)
-                    c[f] = StateBias(state, id, f, lead, Segment(t, lon)).Bias;
+                    c[f] = StateBias(state, id, f, lead, Segment(t, lon), now).Bias;
                 }
                 if (v.Count == 0) continue;
                 state.Pending.Add(new() { S = id, Lead = lead, T = t, V = v, C = c });
@@ -217,7 +238,9 @@ public sealed class BiasCorrection
         }
     }
 
-    // Store a measurement at the station, kept per hour (within ±10 min of the hour; the one closest to the hour wins)
+    // Store a measurement at the station, kept per hour (within ±10 min of the hour; the one closest to the hour wins).
+    // Values outside the plausible range are dropped; a report with no usable value is not stored, so it cannot block a
+    // good one for the same hour.
     public void AddObs(BiasState state, long t, IReadOnlyDictionary<string, double?> values)
     {
         var h = HourOf(t);
@@ -227,7 +250,9 @@ public sealed class BiasCorrection
         if (state.Obs.TryGetValue(key, out var cur) && cur.GetValueOrDefault("off", double.PositiveInfinity) <= off) return;
         var rec = new Dictionary<string, double> { ["off"] = off };
         foreach (var f in b.Fields)
-            if (values.TryGetValue(f, out var value) && value is { } x && double.IsFinite(x)) rec[f] = x;
+            if (values.TryGetValue(f, out var value) && value is { } x && double.IsFinite(x) &&
+                (!WeatherFusion.Limits.TryGetValue(f, out var range) || (x >= range.Min && x <= range.Max))) rec[f] = x;
+        if (rec.Count == 1) return;
         state.Obs[key] = rec;
     }
 
@@ -250,6 +275,7 @@ public sealed class BiasCorrection
             {
                 if (p.V == null || !p.V.TryGetValue(f, out var forecast) || !o.TryGetValue(f, out var measured)) continue;
                 var e = forecast - measured;
+                if (b.MaxErrorC is { } maxError && Math.Abs(e) > maxError) continue;   // a broken report or run, not a bias
                 var key = Key(p.S, f, p.Lead, seg);
                 if (!state.Table.TryGetValue(key, out var c)) state.Table[key] = c = new();
                 var previous = c.Den > 0 ? c.Num / c.Den : 0;
@@ -257,6 +283,7 @@ public sealed class BiasCorrection
                 c.Num = (1 - alpha) * c.Num + alpha * e;
                 c.Den = (1 - alpha) * c.Den + alpha;
                 c.N += 1;
+                c.T = Math.Max(c.T ?? 0, p.T);   // newest sample, for freshness
                 if (f == b.Fields[0])
                 {
                     var gk = $"{p.Lead}|{p.T}";
@@ -303,7 +330,8 @@ public sealed class BiasCorrection
     //
     // Local skill weights (backtest #2 question 6): each temperature value also gets `lw`, a factor on its fusion weight,
     //     lw = ½ + ½ · inv / mean(inv over the sources that have a score at that hour),  inv = 1 / max(MAE, 0.3)²
-    // with MAE the decaying error after correction at the nearest learning station. A source without a score gets 1.
+    // with MAE the decaying error after correction at the nearest learning station. A source without a score gets 1; a
+    // stale score fades back towards 1 with the same freshness as the correction.
     public IReadOnlyList<JsonElement> ApplyToSources(IReadOnlyList<JsonElement> sources, IReadOnlyList<BiasLearn>? learn,
         long now, double lon = 0, int tzOffset = 0)
     {
@@ -338,14 +366,16 @@ public sealed class BiasCorrection
             if (t is not { } at) return 1;
             var v = Inv(s, at);
             var m = MeanAt(at);
-            return v is not { } x || !(m > 0) ? 1 : 0.5 + 0.5 * x / m.Value;
+            if (v is not { } x || !(m > 0)) return 1;
+            var fresh = StateFresh(scoreState!, s.Text("source") ?? "", "temp", LeadBin(HoursAhead(at)), Segment(at, lon), now);
+            return 1 + fresh * (0.5 + 0.5 * x / m.Value - 1);
         }
 
         return sources.Select(s =>
         {
             if (!Corrected(s)) return s;
             var id = s.Text("source") ?? "";
-            BiasValue Corr(long t) => CorrectionFor(learn, id, "temp", t, HoursAhead(t), lon);
+            BiasValue Corr(long t) => CorrectionFor(learn, id, "temp", t, HoursAhead(t), lon, now);
             // only a finite number is corrected; a missing field stays missing, anything else as it was
             (string, object?)[] Fix(JsonElement row, string field, long? t)
             {

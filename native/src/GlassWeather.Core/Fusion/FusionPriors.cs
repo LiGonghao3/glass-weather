@@ -5,7 +5,8 @@ namespace GlassWeather.Core.Fusion;
 /// <summary>priors.json `bias` section (src/core/fusion/priors.json, schema 2; docs/backtest-2.md).</summary>
 public sealed record BiasParameters(IReadOnlyList<string> Fields, IReadOnlyList<int> LeadHours, double MaxLeadHours,
     double SegmentHours, double MemoryDays, double N0, double K0, double? DistanceKm, double? HeightM, double MaxStationKm,
-    int MaxStations, double GateMemoryDays, double GateMinSamples, double KeepDays);
+    int MaxStations, double GateMemoryDays, double GateMinSamples, double KeepDays, double? StaleDays = null,
+    double? MaxErrorC = null);
 
 public sealed class FusionPriors
 {
@@ -37,7 +38,8 @@ public sealed class FusionPriors
                 b.GetProperty("segmentHours").GetDouble(), b.GetProperty("memoryDays").GetDouble(), b.GetProperty("n0").GetDouble(),
                 b.GetProperty("k0").GetDouble(), b.Num("distanceKm"), b.Num("heightM"), b.GetProperty("maxStationKm").GetDouble(),
                 b.GetProperty("maxStations").GetInt32(), gate.GetProperty("memoryDays").GetDouble(),
-                gate.GetProperty("minSamples").GetDouble(), b.GetProperty("keepDays").GetDouble());
+                gate.GetProperty("minSamples").GetDouble(), b.GetProperty("keepDays").GetDouble(), b.Num("staleDays"),
+                b.Num("maxErrorC"));
         }
     }
 

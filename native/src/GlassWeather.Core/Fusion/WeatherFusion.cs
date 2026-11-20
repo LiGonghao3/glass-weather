@@ -26,7 +26,8 @@ public sealed class WeatherFusion(FusionPriors priors)
     private const long Minute = 60_000;
     private static readonly JsonElement NullJson = ToJson<object?>(null);
 
-    private static readonly Dictionary<string, (double Min, double Max, double Tolerance)> Limits = new()
+    // physically plausible ranges (fuse.js SANE) and outlier tolerances; also used by BiasCorrection.AddObs
+    internal static readonly Dictionary<string, (double Min, double Max, double Tolerance)> Limits = new()
     {
         ["temp"] = (-90, 60, 3), ["feels"] = (-100, 70, 4), ["max"] = (-90, 60, 3), ["min"] = (-90, 60, 3),
         ["humidity"] = (0, 100, 15), ["wind"] = (0, 400, 10), ["pressure"] = (850, 1100, 5),

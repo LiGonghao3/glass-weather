@@ -156,6 +156,21 @@ internal sealed class SettingsWindow : Window
         foreach (var box in new[] { cPair, cLat, cLon }) box.TextChanged += (_, _) => Preview();
         s.Children.Add(coordPane);
 
+        // ---- 数据源
+        s = Section("数据源");
+        s.Children.Add(InlineField("查看地点", srcLoc));
+        srcLoc.SelectionChanged += (_, _) => { if (!rendering && srcLoc.SelectedItem is ComboBoxItem { Tag: string id }) { srcLocId = id; RenderSources(); } };
+        s.Children.Add(srcTabs);
+        s.Children.Add(sources);
+        s.Children.Add(Hint(Run("卡片上的每个数字都是多源融合的结果。下表是各数据源所占的权重，从高到低排列，可以切换查看\"现在\"\"48 小时内\"\"3–7 天\"：区域高分辨率模型通常只算 2–3 天，所以远期的权重分配会不一样。目前用的是"),
+            Bold("测试权重"), Run("：预报各家等权（中国气象局 GRAPES 不参与）；\"现在\"里带测站位置的实测（机场、天文台等）和预报一样各算一票，测站的高差会先换算掉。"),
+            Bold("本地订正"), Run("：每个预报源的气温会减去它在最近机场（200 km 内）最近几周的平均偏差，按距离和高差打折，6 天以后不订正；在那里表现好的源，气温权重也会略高一些。刚开始需要学习几天到两周；超过一周没有新数据时，旧的订正会逐渐减弱。")));
+        s.Children.Add(Row(Btn("清除学习数据", ClearLearning, "GhostButton")));
+        s.Children.Add(biasStatus);
+        s.Children.Add(Details("高级：手动调整权重倍率", Hint("倍率会乘在系统权重上；设为 0 表示停用这个数据源。一般不需要调整。"), weights));
+        s.Children.Add(InlineField("常用地址刷新间隔", refresh));
+        refresh.SelectionChanged += async (_, _) => { if (!rendering && Value(refresh) is { } v) await Safe(() => Save(new { refreshMinutes = int.Parse(v, CultureInfo.InvariantCulture) })); };
+
         // ---- 数据源 API
         s = Section("数据源 API");
         s.Children.Add(H3("和风天气"));
@@ -177,21 +192,6 @@ internal sealed class SettingsWindow : Window
         s.Children.Add(provList);
         s.Children.Add(Details("规划中的平台", Hint("英国气象局 Met Office DataHub（英国，需免费 Key）"), Hint("法国气象局 Météo-France（法国，需免费账号）"),
             Hint("挪威气象局 MET Norway（北欧，需要在请求中提供联系方式）"), Hint("韩国气象厅 KMA（韩国，需免费 Key）"), Hint("台湾交通部中央气象署（台湾，需免费授权码）")));
-
-        // ---- 数据源
-        s = Section("数据源");
-        s.Children.Add(InlineField("查看地点", srcLoc));
-        srcLoc.SelectionChanged += (_, _) => { if (!rendering && srcLoc.SelectedItem is ComboBoxItem { Tag: string id }) { srcLocId = id; RenderSources(); } };
-        s.Children.Add(srcTabs);
-        s.Children.Add(sources);
-        s.Children.Add(Hint(Run("卡片上的每个数字都是多源融合的结果。下表是各数据源所占的权重，从高到低排列，可以切换查看\"现在\"\"48 小时内\"\"3–7 天\"：区域高分辨率模型通常只算 2–3 天，所以远期的权重分配会不一样。目前用的是"),
-            Bold("测试权重"), Run("：预报各家等权（中国气象局 GRAPES 不参与）；\"现在\"里带测站位置的实测（机场、天文台等）和预报一样各算一票，测站的高差会先换算掉。"),
-            Bold("本地订正"), Run("：每个预报源的气温会减去它在最近机场（200 km 内）最近几周的平均偏差，按距离和高差打折，6 天以后不订正；在那里表现好的源，气温权重也会略高一些。刚开始需要学习几天到两周。")));
-        s.Children.Add(Row(Btn("清除学习数据", ClearLearning, "GhostButton")));
-        s.Children.Add(biasStatus);
-        s.Children.Add(Details("高级：手动调整权重倍率", Hint("倍率会乘在系统权重上；设为 0 表示停用这个数据源。一般不需要调整。"), weights));
-        s.Children.Add(InlineField("常用地址刷新间隔", refresh));
-        refresh.SelectionChanged += async (_, _) => { if (!rendering && Value(refresh) is { } v) await Safe(() => Save(new { refreshMinutes = int.Parse(v, CultureInfo.InvariantCulture) })); };
 
         // ---- 玻璃效果
         s = Section("玻璃效果");

@@ -566,4 +566,91 @@ public sealed class BiasTests
             Assert.Equal(a, b);
         }
     }
+
+    // ------------------------------------------------------------------ 18
+    [Fact]
+    public void FreshnessFullForStaleDaysThenEFoldingOverMemoryDays()
+    {
+        var now = Utc(2026, 1, 30, 6);
+        var at = now + 6 * H;
+        var stale = B.StaleDays!.Value;
+        BiasValue Aged(double days)
+        {
+            var state = LearnedState(2, 1000);
+            foreach (var c in state.Table.Values) c.T = now - (long)(days * Day);
+            return Bias.CorrectionFor(new[] { new BiasLearn(state, 1) }, Src, "temp", at, 6, 0, now);
+        }
+        var full = Bias.StateBias(LearnedState(2, 1000), Src, "temp", 6, Bias.Segment(at, 0)).Bias;
+        Assert.True(Math.Abs(Aged(0).Value - full) < 1e-12, "fresh");
+        Assert.True(Math.Abs(Aged(stale).Value - full) < 1e-12, "exactly staleDays old");
+        Assert.True(Math.Abs(Aged(stale + B.MemoryDays).Value - full * Math.Exp(-1)) < 1e-12, "one memory later: 1/e");
+        Assert.True(Aged(stale + 5 * B.MemoryDays).Value < full * 0.01, "long gone");
+        Assert.Equal("active", Aged(stale + B.MemoryDays).Status);
+        // a key without T (store from before) and a call without now count as fresh
+        Assert.Equal(1.0, Bias.Freshness(new BiasCell { Num = 1, Den = 1, N = 1 }, now));
+        Assert.Equal(1.0, Bias.Freshness(new BiasCell { T = now - 100 * Day }, null));
+        // Update() stamps the newest scored valid time, and it survives a JSON round trip
+        var (learned, last) = Simulate(2, _ => 2);
+        Assert.All(learned.Table.Values, c => Assert.True(c.T is { } t && t <= last));
+        Assert.Equal(learned.Table.Values.Select(c => c.T), BiasState.FromJson(learned.ToJson())!.Table.Values.Select(c => c.T));
+    }
+
+    // ------------------------------------------------------------------ 19
+    [Fact]
+    public void FreshnessStaleSkillFactorFadesBackTowardsOne()
+    {
+        var now = Utc(2026, 1, 30, 6);
+        var state = BiasCorrection.CreateState(Station);
+        var old = now - (long)((B.StaleDays!.Value + B.MemoryDays) * Day);
+        foreach (var (source, mae) in new[] { ("a", 0.5), ("b", 1.0) })
+            foreach (var lead in B.LeadHours)
+                for (var seg = 0; seg < (int)(24 / B.SegmentHours); seg++)
+                    state.Table[$"{source}|temp|{lead}|{seg}"] = new BiasCell { Num = 0, Den = 1, N = 100, Ad = mae, T = old };
+        JsonElement Mk(string source) => JsonSerializer.SerializeToElement(new
+        {
+            source, label = source, current = new { time = now, temp = 10 }, hourly = Array.Empty<object>(), daily = Array.Empty<object>()
+        }, Web);
+        var result = Bias.ApplyToSources(new[] { Mk("a"), Mk("b") }, new[] { new BiasLearn(state, 1, 5) }, now, 0, 0);
+        // fresh they would be 1.3 / 0.7; one memory past staleDays only 1/e of the step from 1 is left
+        var a = result[0].GetProperty("current").GetProperty("lw").GetDouble();
+        var b = result[1].GetProperty("current").GetProperty("lw").GetDouble();
+        Assert.True(Math.Abs(a - (1 + 0.3 * Math.Exp(-1))) < 1e-12, $"a {a}");
+        Assert.True(Math.Abs(b - (1 - 0.3 * Math.Exp(-1))) < 1e-12, $"b {b}");
+    }
+
+    // ------------------------------------------------------------------ 20
+    [Fact]
+    public void BadDataImplausibleMeasurementsAreNotStoredAndCannotBlockAGoodReport()
+    {
+        var hour = Utc(2026, 1, 1, 5);
+        var state = BiasCorrection.CreateState(Station);
+        Bias.AddObs(state, hour, 99);                      // broken report exactly on the hour
+        Assert.Empty(state.Obs);
+        Bias.AddObs(state, hour + 5 * 60_000L, 12);        // the good one 5 min later still gets in
+        Assert.Equal(12.0, state.Obs[HourKey(hour)]["temp"]);
+        Bias.AddObs(state, hour + 2 * 60_000L, -120);
+        Assert.Equal(12.0, state.Obs[HourKey(hour)]["temp"]);
+    }
+
+    // ------------------------------------------------------------------ 21
+    [Fact]
+    public void BadDataAForecastErrorAboveMaxErrorIsNotLearned()
+    {
+        var state = BiasCorrection.CreateState(Station);
+        var now = Utc(2026, 1, 1, 5);
+        var lead = B.LeadHours[0];
+        var at = now + lead * H;
+        Bias.Record(state, new[]
+        {
+            Model(new object[] { new { t = at, temp = Truth + B.MaxErrorC!.Value + 1 } }),
+            Model(new object[] { new { t = at, temp = Truth + 1 } }, "ok")
+        }, now);
+        Bias.AddObs(state, at, Truth);
+        Bias.Update(state);
+        var seg = Bias.Segment(at, 0);
+        Assert.Equal(0, Bias.StateBias(state, Src, "temp", lead, seg).N);
+        Assert.Equal(1, Bias.StateBias(state, "ok", "temp", lead, seg).N);
+        Assert.All(state.Pending, p => Assert.True(p.Done));
+        Assert.True(Math.Abs(state.Gate[LeadKey(lead)].Raw - 1) < 1e-12);
+    }
 }
