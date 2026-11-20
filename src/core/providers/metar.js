@@ -108,18 +108,37 @@ async function nearbyStations(loc, now = Date.now(), { maxKm = MAX_KM, limit = 3
   return list;
 }
 
+// Did this report have precipitation at the station? (docs/backtest-3.md section 2, the truth for the precipitation
+// calibration.) Wet when the present weather has DZ RA SN SG PL GR GS UP with any intensity and SH/TS/FZ descriptor,
+// when a recent-weather group RE.. had precipitation since the last routine report, or when the hourly amount
+// `precip` (inches, North America only) is above 0 (a trace counts). Not wet: VC.. (8–16 km away), TS alone (thunder
+// heard), BLSN/DRSN (snow blown up), IC (ice crystals), and anything in the trend (TEMPO/BECMG) or remarks.
+const PRECIP_GROUP = /^[+-]?(SH|TS|FZ)?(DZ|RA|SN|SG|PL|GR|GS|UP)+$/;
+const RECENT_GROUP = /^RE(SH|TS|FZ)?(DZ|RA|SN|SG|PL|GR|GS|UP)+$/;
+function metarWet(m) {
+  if (!m) return false;
+  const present = String(m.wxString || '').split(/\s+/).filter(Boolean);
+  if (present.some(g => PRECIP_GROUP.test(g))) return true;
+  // RE groups are in the body of the raw report, before any trend or remarks
+  const body = String(m.rawOb || '').split(/\s(?:TEMPO|BECMG|NOSIG|RMK)\b/)[0];
+  if (body.split(/\s+/).some(g => RECENT_GROUP.test(g))) return true;
+  const p = num(m.precip);
+  return p != null && p > 0;
+}
+
 // Hourly METAR reports for the learning store. `now` is each report's own time, so the 3-hour freshness
-// check in parseMetar() only drops malformed/undated rows, not the history.
+// check in parseMetar() only drops malformed/undated rows, not the history. Every dated report is kept (routine and
+// special), with `wet` for the precipitation calibration; temp/dewpoint/wind are null when the report has no temperature.
 async function history(ids, hours) {
   if (!ids || !ids.length) return [];
   const rows = await getJson(`${API}/metar?ids=${ids.join(',')}&format=json&hours=${hours}`);
   const out = [];
   for (const m of rows) {
     const rt = num(m.obsTime) != null ? num(m.obsTime) * 1000 : Date.parse(m.reportTime || '');
-    if (!Number.isFinite(rt)) continue;
+    if (!Number.isFinite(rt) || !m.icaoId) continue;
     const c = parseMetar(m, rt);
-    if (!c) continue;
-    out.push({ station: m.icaoId, t: c.time, temp: c.temp, dewpoint: c.dewpoint, wind: c.wind });
+    out.push({ station: m.icaoId, t: rt, temp: c ? c.temp : null, dewpoint: c ? c.dewpoint : null,
+      wind: c ? c.wind : null, wet: metarWet(m) });
   }
   return out;
 }
@@ -160,6 +179,7 @@ module.exports = {
   fetch,
   parseMetar,
   metarToCat,
+  metarWet,
   rhFrom,
   nearbyStations,
   history,

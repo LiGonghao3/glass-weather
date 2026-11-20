@@ -25,7 +25,7 @@ const modules = {
     'parseWindSpeed', 'shortForecastToCat', 'haversineKm'],
   'providers/brightsky': ['parseCurrent', 'parseWeather', 'aggregateDaily', 'brightskyIconToCat'],
   'providers/registry': ['localProvidersFor', 'publicInfo'],
-  'providers/metar': ['parseMetar', 'metarToCat', 'rhFrom'],
+  'providers/metar': ['parseMetar', 'metarToCat', 'rhFrom', 'metarWet'],
   'providers/openmeteo': ['modelsFor'],
 };
 const cases = [];

@@ -326,6 +326,46 @@ t('metar: weather groups and cloud cover map to categories; nearby (VC) weather 
   assert.ok(Math.abs(metar.rhFrom(20, 10) - 52.6) < 0.5);
 });
 
+t('metar: wet/dry truth (backtest-3 section 2); precipitation, RE groups and p01i are wet, VC/TS/BL/DR/IC and trends dry', () => {
+  const wet = metar.metarWet;
+  // wet: present weather with any intensity/descriptor
+  assert.equal(wet({ wxString: '-RA' }), true, 'light rain');
+  assert.equal(wet({ wxString: '+SHRA' }), true, 'heavy rain shower');
+  assert.equal(wet({ wxString: 'TSRA' }), true, 'thunderstorm with rain');
+  assert.equal(wet({ wxString: '-FZDZ' }), true, 'freezing drizzle');
+  assert.equal(wet({ wxString: 'SN' }), true, 'snow');
+  assert.equal(wet({ wxString: 'SHGS' }), true, 'snow pellets shower');
+  assert.equal(wet({ wxString: 'RASN' }), true, 'rain and snow');
+  assert.equal(wet({ wxString: '+TSRAGR' }), true, 'thunderstorm with rain and hail');
+  assert.equal(wet({ wxString: 'UP' }), true, 'unknown precipitation');
+  assert.equal(wet({ wxString: 'BR -DZ' }), true, 'mist with drizzle');
+  // wet: recent weather in the body (RERA, RESHRA)
+  assert.equal(wet({ rawOb: 'KABC 011200Z 00000KT 10SM FEW030 20/10 A3000 RERA' }), true, 'RERA in the raw report');
+  assert.equal(wet({ rawOb: 'KABC 011200Z 00000KT 10SM FEW030 20/10 A3000 RESHRA' }), true, 'RESHRA in the raw report');
+  // wet: hourly precipitation amount above 0 (a trace counts, also as a string)
+  assert.equal(wet({ precip: 0.0001 }), true, 'a trace of precip');
+  assert.equal(wet({ precip: '0.02' }), true, 'precip as a string');
+
+  // dry
+  assert.equal(wet({}), false, 'empty report');
+  assert.equal(wet(null), false, 'null report');
+  assert.equal(wet({ wxString: '' }), false, 'empty weather string');
+  assert.equal(wet({ wxString: 'VCSH' }), false, 'VC shower (nearby, 8-16 km)');
+  assert.equal(wet({ wxString: 'VCTS' }), false, 'VC thunderstorm');
+  assert.equal(wet({ wxString: 'TS' }), false, 'thunder heard, no precipitation');
+  assert.equal(wet({ wxString: 'BLSN' }), false, 'blowing snow');
+  assert.equal(wet({ wxString: 'DRSN' }), false, 'drifting snow');
+  assert.equal(wet({ wxString: 'IC' }), false, 'ice crystals');
+  assert.equal(wet({ wxString: 'BR' }), false, 'mist only');
+  assert.equal(wet({ wxString: 'FZFG' }), false, 'freezing fog only');
+  assert.equal(wet({ wxString: 'HZ' }), false, 'haze only');
+  assert.equal(wet({ precip: 0 }), false, 'zero precip');
+  assert.equal(wet({ precip: null }), false, 'null precip');
+  assert.equal(wet({ rawOb: 'EGLL 011150Z 24010KT 9999 SCT030 15/08 Q1015 TEMPO SHRA' }), false, 'rain only in TEMPO');
+  assert.equal(wet({ rawOb: 'EGLL 011150Z 24010KT 9999 SCT030 15/08 Q1015 BECMG RA' }), false, 'rain only in BECMG');
+  assert.equal(wet({ rawOb: 'KABC 011200Z 00000KT 10SM FEW030 20/10 A3000 RMK RERA' }), false, 'recent rain only after RMK');
+});
+
 
 console.log(`
 ${passed} passed`);

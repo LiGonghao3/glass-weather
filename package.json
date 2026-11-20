@@ -4,7 +4,7 @@
   "description": "Liquid-glass desktop weather widget for Windows (native app in native/; src/core is the Node reference engine)",
   "private": true,
   "scripts": {
-    "test": "node test/fusion.test.js && node test/bias.test.js && node test/providers.test.js && node test/providers-net.test.js",
+    "test": "node test/fusion.test.js && node test/bias.test.js && node test/popcal.test.js && node test/providers.test.js && node test/providers-net.test.js",
     "golden": "node native/tools/golden/make-golden.js",
     "install-app": "powershell -NoProfile -ExecutionPolicy Bypass -File native/tools/install.ps1"
   }

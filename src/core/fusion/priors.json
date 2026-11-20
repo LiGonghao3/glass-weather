@@ -44,5 +44,16 @@
     "staleDays": 7,
     "maxErrorC": 15,
     "safetyNote": "staleDays and maxErrorC are safety limits, not fitted: a key whose newest sample is older than staleDays fades with e-folding memoryDays (an old bias may be out of season); a forecast error above maxErrorC °C is a broken report or model run and is not learned."
+  },
+  "popCal": {
+    "source": "docs/backtest-3.md section 9",
+    "binEdges": [0.5, 10, 20, 30, 40, 50, 60, 70, 80, 90],
+    "memoryDays": 45,
+    "n0": 3,
+    "maxLeadHours": 168,
+    "k0": 0.57,
+    "maxStationKm": 200,
+    "gate": { "memoryDays": 14, "minSamples": 48 },
+    "note": "Hourly precipitation probability only, every source that gives one, by the same rule. Leads are bias.leadHours; one table for the whole day; decay by time (popcal.js). The calibrated value means: the chance that the learning airport reports precipitation in that hour (in the US and Canada a trace counts)."
   }
 }

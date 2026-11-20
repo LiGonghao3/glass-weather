@@ -68,15 +68,17 @@ async function asyncTests() {
       { icaoId: 'ZGGG', obsTime: t1 / 1000, temp: 18, dewp: 9, wspd: 10, cover: 'CAVOK' },
       { icaoId: 'ZGSZ', obsTime: (t1 + H) / 1000, temp: 19, dewp: 10, wspd: 12 },
       { icaoId: 'ZGSZ', reportTime: '2026-11-17T08:00:00.000Z', temp: 20, dewp: 11, wspd: 8 },
-      { icaoId: 'ZGGG', obsTime: (t1 + 2 * H) / 1000, temp: null },
+      { icaoId: 'ZGGG', obsTime: (t1 + 2 * H) / 1000, temp: null, wxString: '-SHRA' },
       { icaoId: 'ZGGG', reportTime: 'not a date', temp: 21 },
     ];
     http.getJson = async (u) => { url.push(u); return { ok: true, status: 200, body: rows }; };
     try {
       const out = await metar.history(['ZGGG', 'ZGSZ'], 72);
       assert.equal(url[0], 'https://aviationweather.gov/api/data/metar?ids=ZGGG,ZGSZ&format=json&hours=72');
-      assert.equal(out.length, 3, 'two good obsTime rows + one good reportTime row');
-      assert.deepEqual(Object.keys(out[0]).sort(), ['dewpoint', 'station', 't', 'temp', 'wind']);
+      // every dated report is kept (a report without temperature still says whether it rained); bad dates are skipped
+      assert.equal(out.length, 4, 'three good obsTime rows + one good reportTime row');
+      assert.deepEqual(Object.keys(out[0]).sort(), ['dewpoint', 'station', 't', 'temp', 'wet', 'wind']);
+      assert.equal(out[0].wet, false);
       assert.equal(out[0].station, 'ZGGG');
       assert.equal(out[0].t, t1);
       assert.equal(out[0].temp, 18);
@@ -84,6 +86,7 @@ async function asyncTests() {
       assert.ok(Math.abs(out[0].wind - 10 * 1.852) < 1e-9);
       assert.equal(out[1].station, 'ZGSZ');
       assert.equal(out[2].t, Date.parse('2026-11-17T08:00:00.000Z'));
+      assert.deepEqual(out[3], { station: 'ZGGG', t: t1 + 2 * H, temp: null, dewpoint: null, wind: null, wet: true });
     } finally {
       http.getJson = real;
     }

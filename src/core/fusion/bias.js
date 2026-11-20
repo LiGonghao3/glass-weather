@@ -55,10 +55,10 @@ const key = (src, field, lead, seg) => `${src}|${field}|${lead}|${seg}`;
 
 // 1 while a key's newest sample is at most staleDays old, then exp(−(age − staleDays)/memoryDays). Keys without `t`
 // (stores written before it existed) and calls without `now` count as fresh.
-function freshness(c, now) {
+function freshness(c, now, memoryDays = B.memoryDays) {
   if (!c || c.t == null || now == null || !Number.isFinite(now) || B.staleDays == null) return 1;
   const ageDays = (now - c.t) / DAY;
-  return Math.exp(-Math.max(0, ageDays - B.staleDays) / B.memoryDays);
+  return Math.exp(-Math.max(0, ageDays - B.staleDays) / memoryDays);
 }
 
 // Shrunk bias of one key in one state (0 when nothing has been learned). Exposed for the report.
@@ -150,7 +150,8 @@ function record(state, sources, now) {
 
 // Store a measurement at the station: {t, temp, ...} in the same units as the forecasts. Kept per hour (report within
 // ±10 min of the hour; the one closest to the hour wins). Values outside the plausible range (fuse.js SANE) are
-// dropped; a report with no usable value is not stored, so it cannot block a good one for the same hour.
+// dropped; a report with no usable value is not stored, so it cannot block a good one for the same hour. The hour's
+// wet/dry truth (popcal.js addReports) is kept.
 function addObs(state, o) {
   if (!o || !Number.isFinite(o.t)) return;
   const h = hourOf(o.t), off = Math.abs(o.t - h);
@@ -160,7 +161,8 @@ function addObs(state, o) {
   const rec = { off };
   const sane = (f, v) => !SANE[f] || (v >= SANE[f][0] && v <= SANE[f][1]);
   for (const f of FIELDS) if (o[f] != null && Number.isFinite(o[f]) && sane(f, o[f])) rec[f] = o[f];
-  if (Object.keys(rec).length === 1) return;
+  if (!FIELDS.some(f => f in rec)) return;
+  if (cur && cur.wet != null) rec.wet = cur.wet;
   state.obs[h] = rec;
 }
 
@@ -171,7 +173,7 @@ function update(state) {
   for (const p of state.pending) {
     if (p.done) continue;
     const o = state.obs[p.t];
-    if (!o) continue;
+    if (!o || !FIELDS.some(f => o[f] != null)) continue;   // an hour known only as wet/dry has no temperature yet
     p.done = true;
     const seg = segment(p.t, lon);
     for (const f of FIELDS) {

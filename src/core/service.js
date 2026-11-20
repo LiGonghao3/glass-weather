@@ -8,6 +8,7 @@ const metar = require('./providers/metar');
 const registry = require('./providers/registry');
 const geocode = require('./geo/geocode');
 const bias = require('./fusion/bias');
+const popcal = require('./fusion/popcal');
 const P = require('./fusion/priors.json');
 const { fuse } = require('./fusion/fuse');
 const { applyNowcast } = require('./fusion/nowcast');
@@ -224,7 +225,9 @@ class WeatherService extends EventEmitter {
           const rows = await metar.history(ids, hours);
           for (const row of rows) {
             const state = states.get(row.station);
-            if (state) bias.addObs(state, { t: row.t, temp: row.temp });
+            if (!state) continue;
+            bias.addObs(state, { t: row.t, temp: row.temp });
+            popcal.addReports(state, [{ t: row.t, wet: row.wet }]);   // wet/dry truth for the pop calibration
           }
         }
 
@@ -243,6 +246,7 @@ class WeatherService extends EventEmitter {
           }
           await Promise.all(jobs);
           bias.record(state, got, now);
+          popcal.record(state, got, now);
           state.lastFcAt = now;
         }
 
@@ -251,7 +255,9 @@ class WeatherService extends EventEmitter {
         for (const st of stations) {
           const state = states.get(st.id);
           bias.update(state);
+          popcal.update(state);
           bias.prune(state, now);
+          popcal.prune(state, now);
           this.saveBias(state, keepIds);
         }
 
@@ -262,6 +268,9 @@ class WeatherService extends EventEmitter {
           distKm: st.km,
         }));
         corrected = bias.applyToSources(used, learn, { now, lon: loc.lon, tzOffset });
+        // hourly precipitation probability: calibrated with its own transfer factor (no distance/height decay)
+        const learnPop = stations.map((st) => ({ state: states.get(st.id), k: popcal.shrink(st.km), distKm: st.km }));
+        corrected = popcal.applyToSources(corrected, learnPop, { now });
       }
     } catch (e) {
       errors.push('本地订正: ' + String(e.message || e));
