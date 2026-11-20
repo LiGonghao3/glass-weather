@@ -18,7 +18,7 @@ internal sealed record MenuItem(int Id, string Text, string? Glyph = null, bool 
 }
 
 // A Windows 11 style context menu drawn by us: acrylic backdrop (DWMSBT_TRANSIENTWINDOW), rounded corners and shadow
-// from DWM, Fluent icons, accent check marks, system light/dark theme; on Windows 10 an opaque surface in the same tone.
+// from DWM, Fluent icons, blue check marks, system light/dark theme; on Windows 10 an opaque surface in the same tone.
 // Show() is modal like TrackPopupMenu(TPM_RETURNCMD): it returns the chosen id, or 0 when dismissed.
 internal sealed class ContextMenu
 {
@@ -135,7 +135,13 @@ internal sealed class ContextMenu
         return result;
     }
 
-    private void Close(int id) { result = id; done = true; PostMessage(hwnd, 0, 0, 0); }
+    // First close wins: DestroyWindow sends WM_ACTIVATE(WA_INACTIVE), which must not turn a chosen item into "dismissed".
+    private void Close(int id)
+    {
+        if (done) return;
+        result = id; done = true;
+        PostMessage(hwnd, 0, 0, 0);
+    }
 
     private static nint WindowProc(nint hwnd, uint msg, nint wp, nint lp)
     {
@@ -340,15 +346,6 @@ internal sealed class ContextMenu
         return fonts.FindFamilyName(family, out _);
     }
 
-    // the user's accent colour (Settings > Personalization > Colors), as the menus of Windows itself use it
-    private Color4 AccentColor()
-    {
-        if (Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\DWM", "AccentColor", null) is int abgr)
-        {
-            float r = (abgr & 0xFF) / 255f, g = ((abgr >> 8) & 0xFF) / 255f, b = ((abgr >> 16) & 0xFF) / 255f;
-            // the same lighter accent Windows uses on dark surfaces
-            return dark ? new Color4(r + (1 - r) * .35f, g + (1 - g) * .35f, b + (1 - b) * .35f, 1) : new Color4(r, g, b, 1);
-        }
-        return dark ? new Color4(.30f, .64f, 1, 1) : new Color4(0, .37f, .72f, 1);
-    }
+    // fixed blue, the accent of the settings window (settings.css --accent)
+    private Color4 AccentColor() => dark ? new Color4(0x4c / 255f, 0xa2 / 255f, 1, 1) : new Color4(0x0a / 255f, 0x66 / 255f, 0xd8 / 255f, 1);
 }
