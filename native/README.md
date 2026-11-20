@@ -55,7 +55,7 @@ $widget = (Resolve-Path 'native/src/GlassWeather.Widget/bin/Release/net10.0-wind
 
 运行中再次启动并传 `--show`、`--hide`、`--expanded=on|off`、`--layer=desktop|normal|top`、`--position-locked=on|off`、
 `--click-through=on|off`、`--reset-position`、`--snapshot`（把当前画面存成配置目录下的 `widget.bmp`）会转给已在运行的实例。
-`--exit-after=30` 30 秒后退出；`--preview --shot=<目录>` 离屏输出紧凑、展开和展开到底三张 BMP。
+`--menu=card|tray` 打开对应的右键菜单（调试用，不因失去焦点而关闭）；`--exit-after=30` 30 秒后退出；`--preview --shot=<目录>` 离屏输出紧凑、展开和展开到底三张 BMP。
 调试时设环境变量 `GW_DEBUG_NO_EXCLUDE=1`，窗口就不会从截图里排除（此时玻璃会采到自己，只用于截屏检查）。
 
 ## 数据

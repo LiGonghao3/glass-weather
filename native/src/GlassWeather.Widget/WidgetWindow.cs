@@ -14,15 +14,8 @@ internal sealed class WidgetWindow : IDisposable
     private const uint DispatchMessageId = WM_APP + 4, TrayMessage = WM_APP + 5;
     private const uint WmHotkey = 0x0312, WmPowerBroadcast = 0x0218, WmSessionChange = 0x02B1;
     private const int WindowLock = 7, WindowUnlock = 8;
-    private const string WidgetClass = "GlassWeatherWidget", MenuClass = "GlassWeatherMenu";
-    private const uint MenuChecked = 0x8, MenuDisabled = 0x1, MenuSeparator = 0x800, MenuPopup = 0x10;
+    private const string WidgetClass = "GlassWeatherWidget";
 
-    [DllImport("user32")] private static extern nint CreatePopupMenu();
-    [DllImport("user32", CharSet = CharSet.Unicode)] private static extern bool AppendMenu(nint menu, uint flags, nint id, string? text);
-    [DllImport("user32")] private static extern bool CheckMenuRadioItem(nint menu, uint first, uint last, uint check, uint flags);
-    [DllImport("user32")] private static extern int TrackPopupMenuEx(nint menu, uint flags, int x, int y, nint hwnd, nint parameters);
-    [DllImport("user32")] private static extern bool DestroyMenu(nint menu);
-    [DllImport("user32")] private static extern bool SetForegroundWindow(nint hwnd);
     [DllImport("user32", CharSet = CharSet.Unicode)] private static extern uint RegisterWindowMessage(string name);
     [DllImport("user32")] private static extern unsafe bool SystemParametersInfo(uint action, uint param, void* data, uint policy);
     [DllImport("wtsapi32")] private static extern bool WTSRegisterSessionNotification(nint window, int scope);
@@ -32,11 +25,9 @@ internal sealed class WidgetWindow : IDisposable
     private readonly WidgetOptions options;
     private readonly Action wake;
     private readonly WndProc proc;
-    private readonly WndProc menuProc = DefWindowProc;
     private readonly WinEventProc onForeground;
     private readonly uint taskbarCreated = RegisterWindowMessage("TaskbarCreated");
     private readonly nint hook;
-    private readonly nint menuOwner;
     private readonly ShellTray? tray;
     private readonly ConcurrentQueue<Action> actions = new();
     private IReadOnlyList<WeatherLocationState> locations = [];
@@ -85,7 +76,6 @@ internal sealed class WidgetWindow : IDisposable
 
         var inst = GetModuleHandle(0);
         Register(WidgetClass, proc, inst);
-        Register(MenuClass, menuProc, inst);
         Hwnd = CreateWindowEx(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_NOREDIRECTIONBITMAP | WS_EX_LAYERED,
             WidgetClass, "Glass Weather", WS_POPUP, 0, 0, (int)CardState.WinW, (int)WindowHeight, 0, 0, inst, 0);
         if (Hwnd == 0) throw new InvalidOperationException($"CreateWindowEx failed ({Marshal.GetLastWin32Error()}).");
@@ -93,7 +83,6 @@ internal sealed class WidgetWindow : IDisposable
         // GW_DEBUG_NO_EXCLUDE=1 (debug only): keep the window visible to screenshots so the real glass can be compared
         // with the Electron version. The glass then also samples itself, so never use it for daily runs.
         if (Environment.GetEnvironmentVariable("GW_DEBUG_NO_EXCLUDE") != "1") SetWindowDisplayAffinity(Hwnd, WDA_EXCLUDEFROMCAPTURE);
-        menuOwner = CreateWindowEx(WS_EX_TOOLWINDOW, MenuClass, null, WS_POPUP, 0, 0, 0, 0, 0, 0, inst, 0);
         scale = Math.Max(96, GetDpiForWindow(Hwnd)) / 96f;
 
         if (options.Shots == null)
@@ -239,6 +228,11 @@ internal sealed class WidgetWindow : IDisposable
         if (command.ResetPosition) ResetPosition();
         if (command.Position is { } p) { Place(p.X, p.Y); EnsureOnScreen(state.TargetH); }
         if (command.Show != null || requestShow) SetVisible(command.Show ?? true);
+        if (command.Menu is { } kind)
+        {
+            var r = Rect;
+            ShowMenu(kind == "tray", new POINT { X = r.Left + (int)((CardState.PAD + 60) * Scale), Y = r.Top + (int)((CardState.PAD + 40) * Scale) });
+        }
     }
 
     private void SetLayer(Layer value)
@@ -321,7 +315,7 @@ internal sealed class WidgetWindow : IDisposable
 
     private unsafe bool OnScreen(nint hwnd)
     {
-        if (hwnd == Hwnd || hwnd == menuOwner || !IsWindowVisible(hwnd) || IsIconic(hwnd)) return false;
+        if (hwnd == Hwnd || !IsWindowVisible(hwnd) || IsIconic(hwnd)) return false;
         int cloaked = 0;
         return DwmGetWindowAttribute(hwnd, 14, &cloaked, sizeof(int)) != 0 || cloaked == 0;
     }
@@ -760,46 +754,41 @@ internal sealed class WidgetWindow : IDisposable
     }
 
     // main.js widgetMenuItems() + buildTray(): same labels and order
-    private void ShowMenu(bool fromTray)
+    private void ShowMenu(bool fromTray, POINT? at = null)
     {
-        var menu = CreatePopupMenu();
-        var levels = CreatePopupMenu();
-        AppendMenu(levels, 0, 10, "在桌面上（推荐）");
-        AppendMenu(levels, 0, 11, "普通窗口");
-        AppendMenu(levels, 0, 12, "始终置顶");
-        CheckMenuRadioItem(levels, 10, 12, (uint)(10 + (int)layer), 0);
-        void Common(bool withRefresh, bool withReset)
-        {
-            if (withRefresh) AppendMenu(menu, 0, 1, "立即刷新");
-            AppendMenu(menu, locked ? MenuChecked : 0, 2, "锁定位置（防止误拖动）");
-            AppendMenu(menu, MenuPopup, levels, "显示层级");
-            AppendMenu(menu, (clickThrough ? MenuChecked : 0) | (layer == Layer.Top ? 0 : MenuDisabled), 3, "鼠标穿透（仅\"始终置顶\"时）");
-            if (withReset) AppendMenu(menu, 0, 4, "重置位置");
-        }
-        if (fromTray)
-        {
-            AppendMenu(menu, 0, 6, (IsVisible ? "隐藏小组件" : "显示小组件") + "\tCtrl+Alt+W");
-            Common(withRefresh: false, withReset: false);
-            AppendMenu(menu, 0, 1, "立即刷新");
-            AppendMenu(menu, MenuSeparator, 0, null);
-            AppendMenu(menu, 0, 5, "设置…");
-            AppendMenu(menu, (Autostart.Enabled(options) ? MenuChecked : 0) | (options.Isolated ? MenuDisabled : 0), 8, "开机自启");
-            AppendMenu(menu, 0, 4, "重置位置");
-            AppendMenu(menu, MenuSeparator, 0, null);
-            AppendMenu(menu, 0, 7, "退出");
-        }
-        else
-        {
-            Common(withRefresh: true, withReset: true);
-            AppendMenu(menu, MenuSeparator, 0, null);
-            AppendMenu(menu, 0, 5, "设置…");
-            AppendMenu(menu, 0, 6, "隐藏小组件");
-        }
-        GetCursorPos(out var cursor);
-        SetForegroundWindow(menuOwner);
-        int cmd;
-        try { cmd = TrackPopupMenuEx(menu, 0x100 | 0x2, cursor.X, cursor.Y, menuOwner, 0); }
-        finally { PostMessage(menuOwner, 0, 0, 0); DestroyMenu(menu); }
+        var layers = new[] { (10, "桌面上"), (11, "普通"), (12, "置顶") };
+        var pass = new MenuItem(3, "鼠标穿透", "", clickThrough && layer == Layer.Top, layer == Layer.Top,
+            layer == Layer.Top ? null : "仅置顶时可用");
+        var items = fromTray
+            ? new List<MenuItem>
+            {
+                new(6, IsVisible ? "隐藏小组件" : "显示小组件", IsVisible ? "" : "", Hint: "Ctrl+Alt+W"),
+                new(1, "立即刷新", ""),
+                MenuItem.Line,
+                new(2, "锁定位置", "", locked),
+                new(0, "显示层级", "", Segments: layers, Selected: (int)layer),
+                pass,
+                MenuItem.Line,
+                new(5, "设置…", ""),
+                new(8, "开机自启", "", Autostart.Enabled(options), !options.Isolated),
+                new(4, "重置位置", ""),
+                MenuItem.Line,
+                new(7, "退出", ""),
+            }
+            : new List<MenuItem>
+            {
+                new(1, "立即刷新", ""),
+                new(2, "锁定位置", "", locked),
+                new(0, "显示层级", "", Segments: layers, Selected: (int)layer),
+                pass,
+                new(4, "重置位置", ""),
+                MenuItem.Line,
+                new(5, "设置…", ""),
+                new(6, "隐藏小组件", "", Hint: "Ctrl+Alt+W"),
+            };
+        POINT cursor;
+        if (at is { } p) cursor = p; else GetCursorPos(out cursor);
+        var cmd = ContextMenu.Show(items, cursor, sticky: at != null);
         switch (cmd)
         {
             case 1: Refresh?.Invoke(); break;
@@ -837,7 +826,6 @@ internal sealed class WidgetWindow : IDisposable
         if (hook != 0) UnhookWinEvent(hook);
         if (!options.Isolated) UnregisterHotKey(Hwnd, 1);
         WTSUnRegisterSessionNotification(Hwnd);
-        if (menuOwner != 0) DestroyWindow(menuOwner);
         if (!destroyed) DestroyWindow(Hwnd);
     }
 }
