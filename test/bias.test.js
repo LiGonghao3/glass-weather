@@ -403,4 +403,76 @@ t('JSON round trip: the parsed state behaves identically in correctionFor', () =
   }
 });
 
+// ------------------------------------------------------------------ 18
+t('freshness: full strength for staleDays after the newest sample, then e-folding over memoryDays', () => {
+  const now = Date.UTC(2026, 0, 30, 6);
+  const at = now + 6 * H;
+  const seg = bias.segment(at, 0);
+  const aged = (days) => {
+    const state = learnedState(2, 1000);
+    for (const c of Object.values(state.table)) c.t = now - days * DAY;
+    return bias.correctionFor([{ state, k: 1 }], SRC, 'temp', at, 6, 0, now);
+  };
+  const full = bias.stateBias(learnedState(2, 1000), SRC, 'temp', 6, seg).bias;
+  assert.ok(Math.abs(aged(0).value - full) < 1e-12, 'fresh');
+  assert.ok(Math.abs(aged(B.staleDays).value - full) < 1e-12, 'exactly staleDays old');
+  assert.ok(Math.abs(aged(B.staleDays + B.memoryDays).value - full * Math.exp(-1)) < 1e-12, 'one memory later: 1/e');
+  assert.ok(aged(B.staleDays + 5 * B.memoryDays).value < full * 0.01, 'long gone');
+  assert.equal(aged(B.staleDays + B.memoryDays).status, 'active', 'still active, just weaker');
+  // a key without `t` (store from before) and a call without `now` count as fresh
+  assert.equal(bias.freshness({ num: 1, den: 1, n: 1 }, now), 1);
+  assert.equal(bias.freshness({ t: now - 100 * DAY }, undefined), 1);
+  // update() stamps the newest scored valid time
+  const { state, now: last } = simulate(2, () => 2);
+  const stamped = Object.values(state.table).map((c) => c.t);
+  assert.ok(stamped.every((x) => Number.isFinite(x) && x <= last), 'every learned key has t');
+});
+
+// ------------------------------------------------------------------ 19
+t('freshness: a stale skill factor fades back towards 1', () => {
+  const now = Date.UTC(2026, 0, 30, 6);
+  const state = bias.createState(STATION);
+  const segs = 24 / B.segmentHours;
+  const old = now - (B.staleDays + B.memoryDays) * DAY;
+  for (const [source, mae] of [['a', 0.5], ['b', 1.0]]) {
+    for (const lead of B.leadHours) {
+      for (let seg = 0; seg < segs; seg++) state.table[`${source}|temp|${lead}|${seg}`] = { num: 0, den: 1, n: 100, ad: mae, t: old };
+    }
+  }
+  const mk = (source) => ({ source, label: source, current: { time: now, temp: 10 }, hourly: [], daily: [] });
+  const [a, b] = bias.applyToSources([mk('a'), mk('b')], [{ state, k: 1, distKm: 5 }], { now, lon: 0, tzOffset: 0 });
+  // fresh they would be 1.3 / 0.7 (test 16); one memory past staleDays only 1/e of the step from 1 is left
+  assert.ok(Math.abs(a.current.lw - (1 + 0.3 * Math.exp(-1))) < 1e-12, `a ${a.current.lw}`);
+  assert.ok(Math.abs(b.current.lw - (1 - 0.3 * Math.exp(-1))) < 1e-12, `b ${b.current.lw}`);
+});
+
+// ------------------------------------------------------------------ 20
+t('bad data: implausible measurements are not stored and cannot block a good report', () => {
+  const hour = Date.UTC(2026, 0, 1, 5);
+  const state = bias.createState(STATION);
+  bias.addObs(state, { t: hour, temp: 99 });            // broken report exactly on the hour
+  assert.deepEqual(state.obs, {});
+  bias.addObs(state, { t: hour + 5 * 60e3, temp: 12 });  // the good one 5 min later still gets in
+  assert.equal(state.obs[hour].temp, 12);
+  bias.addObs(state, { t: hour + 2 * 60e3, temp: -120 });
+  assert.equal(state.obs[hour].temp, 12, 'an implausible closer report does not replace it');
+});
+
+// ------------------------------------------------------------------ 21
+t('bad data: a forecast error above maxErrorC is not learned', () => {
+  const state = bias.createState(STATION);
+  const now = Date.UTC(2026, 0, 1, 5);
+  const lead = B.leadHours[0];
+  const at = now + lead * H;
+  bias.record(state, [model([{ t: at, temp: TRUTH + B.maxErrorC + 1 }]), model([{ t: at, temp: TRUTH + 1 }], { source: 'ok' })], now);
+  bias.addObs(state, { t: at, temp: TRUTH });
+  bias.update(state);
+  const seg = bias.segment(at, 0);
+  assert.equal(bias.stateBias(state, SRC, 'temp', lead, seg).n, 0, 'the broken run is skipped');
+  assert.equal(bias.stateBias(state, 'ok', 'temp', lead, seg).n, 1, 'the normal one is learned');
+  assert.ok(state.pending.every((p) => p.done), 'both are marked scored');
+  // the gate only sees the normal forecast
+  assert.ok(Math.abs(state.gate[lead].raw - 1) < 1e-12, `gate raw ${state.gate[lead].raw}`);
+});
+
 console.log(`\n${passed} passed`);

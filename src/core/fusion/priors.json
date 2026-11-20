@@ -40,6 +40,9 @@
     "maxStationKm": 200,
     "maxStations": 1,
     "gate": { "memoryDays": 14, "minSamples": 48 },
-    "keepDays": 60
+    "keepDays": 60,
+    "staleDays": 7,
+    "maxErrorC": 15,
+    "safetyNote": "staleDays and maxErrorC are safety limits, not fitted: a key whose newest sample is older than staleDays fades with e-folding memoryDays (an old bias may be out of season); a forecast error above maxErrorC °C is a broken report or model run and is not learned."
   }
 }

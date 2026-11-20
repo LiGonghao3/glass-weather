@@ -10,12 +10,21 @@
 // Keys: source × field × lead (hours ahead, priors.bias.leadHours) × local time segment (4 × 6 h solar time).
 // Learning: NBM-style decaying average with start-up normalisation:
 //     num ← (1−α)·num + α·e,  den ← (1−α)·den + α,  bias = num/den,  n += 1        (e = forecast − measured)
-// Applied correction: bias · n/(n+n0) · k. A lead stays uncorrected while its own recent (decaying) score says the
-// correction does not help there ("gate").
+// Applied correction: bias · n/(n+n0) · k · freshness. A lead stays uncorrected while its own recent (decaying) score
+// says the correction does not help there ("gate").
+//
+// Safety (not fitted, see priors bias.staleDays / maxErrorC):
+// - Freshness: the decaying average only moves when new samples arrive, so after weeks without data (PC off, airport
+//   silent) an old, possibly out-of-season bias would otherwise stay at full strength. Each key remembers the valid time
+//   of its newest sample `t`; staleDays after it the correction (and its skill factor) fades with e-folding memoryDays.
+// - Bad data: a measurement outside the physically plausible range is not stored, and a forecast error larger than
+//   maxErrorC is not learned (a broken report or a broken model run, not a bias).
 const P = require('./priors.json');
+const { SANE } = require('./fuse');
 
 const B = P.bias;
 const H = 3600e3;
+const DAY = 24 * H;
 const LEADS = B.leadHours;                     // e.g. [1, 3, 6, 12, 24, 48, 72, 120, 168]
 const FIELDS = B.fields;                       // e.g. ['temp']
 const ALPHA = 1 / (B.memoryDays * (24 / B.segmentHours));
@@ -44,11 +53,24 @@ function leadBin(hoursAhead) {
 
 const key = (src, field, lead, seg) => `${src}|${field}|${lead}|${seg}`;
 
+// 1 while a key's newest sample is at most staleDays old, then exp(−(age − staleDays)/memoryDays). Keys without `t`
+// (stores written before it existed) and calls without `now` count as fresh.
+function freshness(c, now) {
+  if (!c || c.t == null || now == null || !Number.isFinite(now) || B.staleDays == null) return 1;
+  const ageDays = (now - c.t) / DAY;
+  return Math.exp(-Math.max(0, ageDays - B.staleDays) / B.memoryDays);
+}
+
 // Shrunk bias of one key in one state (0 when nothing has been learned). Exposed for the report.
-function stateBias(state, src, field, lead, seg) {
+function stateBias(state, src, field, lead, seg, now) {
   const c = state.table[key(src, field, lead, seg)];
   if (!c || !(c.den > 0) || !c.n) return { bias: 0, n: 0 };
-  return { bias: (c.num / c.den) * (c.n / (c.n + B.n0)), n: c.n };
+  return { bias: (c.num / c.den) * (c.n / (c.n + B.n0)) * freshness(c, now), n: c.n };
+}
+
+// freshness of one key (1 when it does not exist)
+function stateFresh(state, src, field, lead, seg, now) {
+  return freshness(state.table[key(src, field, lead, seg)], now);
 }
 
 // decaying mean absolute error (after correction) of one key, or null before the first sample
@@ -75,15 +97,16 @@ function shrink(distKm, dz) {
 // Correction to SUBTRACT from `src`'s forecast of `field` valid at `t`, issued `hoursAhead` before, at a spot whose
 // learning stations are `learn` = [{state, k}] (k from shrink()). Combines several stations as a k-weighted mean,
 // scaled by Σk²/Σk (one station: k·bias). Returns {value, n, status} — status 'active' | 'learning' | 'none' | 'off'
-// ('off': beyond maxLeadHours, where backtest #2 found the transferred correction harmful).
-function correctionFor(learn, src, field, t, hoursAhead, lon) {
+// ('off': beyond maxLeadHours, where backtest #2 found the transferred correction harmful). `now` (for freshness)
+// defaults to the issue time t − hoursAhead.
+function correctionFor(learn, src, field, t, hoursAhead, lon, now = t - hoursAhead * H) {
   if (!learn || !learn.length) return { value: 0, n: 0, status: 'none' };
   if (hoursAhead > B.maxLeadHours) return { value: 0, n: 0, status: 'off' };   // too far ahead: correcting hurt there
   const lead = leadBin(hoursAhead), seg = segment(t, lon);
   let num = 0, ksum = 0, k2 = 0, n = 0, open = false;
   for (const { state, k } of learn) {
     if (!(k > 0)) continue;
-    const b = stateBias(state, src, field, lead, seg);
+    const b = stateBias(state, src, field, lead, seg, now);
     if (gateOpen(state, lead)) open = true;
     num += k * b.bias; ksum += k; k2 += k * k; n += b.n;
   }
@@ -116,7 +139,7 @@ function record(state, sources, now) {
         v[f] = h[f];
         // the correction as known at issue time, whether or not the gate lets it through: the gate compares
         // exactly this against raw, so it must be scored even while closed (else it could never open)
-        c[f] = stateBias(state, s.source, f, L, segment(t, lon)).bias;
+        c[f] = stateBias(state, s.source, f, L, segment(t, lon), now).bias;
       }
       if (!Object.keys(v).length) continue;
       state.pending.push({ s: s.source, lead: L, t, v, c });
@@ -126,7 +149,8 @@ function record(state, sources, now) {
 }
 
 // Store a measurement at the station: {t, temp, ...} in the same units as the forecasts. Kept per hour (report within
-// ±10 min of the hour; the one closest to the hour wins).
+// ±10 min of the hour; the one closest to the hour wins). Values outside the plausible range (fuse.js SANE) are
+// dropped; a report with no usable value is not stored, so it cannot block a good one for the same hour.
 function addObs(state, o) {
   if (!o || !Number.isFinite(o.t)) return;
   const h = hourOf(o.t), off = Math.abs(o.t - h);
@@ -134,7 +158,9 @@ function addObs(state, o) {
   const cur = state.obs[h];
   if (cur && cur.off <= off) return;
   const rec = { off };
-  for (const f of FIELDS) if (o[f] != null && Number.isFinite(o[f])) rec[f] = o[f];
+  const sane = (f, v) => !SANE[f] || (v >= SANE[f][0] && v <= SANE[f][1]);
+  for (const f of FIELDS) if (o[f] != null && Number.isFinite(o[f]) && sane(f, o[f])) rec[f] = o[f];
+  if (Object.keys(rec).length === 1) return;
   state.obs[h] = rec;
 }
 
@@ -151,6 +177,7 @@ function update(state) {
     for (const f of FIELDS) {
       if (p.v[f] == null || o[f] == null) continue;
       const e = p.v[f] - o[f];
+      if (B.maxErrorC != null && Math.abs(e) > B.maxErrorC) continue;   // a broken report or model run, not a bias
       const k = key(p.s, f, p.lead, seg);
       const c = state.table[k] || (state.table[k] = { num: 0, den: 0, n: 0, ad: 0 });
       const bprev = c.den > 0 ? c.num / c.den : 0;
@@ -158,6 +185,7 @@ function update(state) {
       c.num = (1 - ALPHA) * c.num + ALPHA * e;
       c.den = (1 - ALPHA) * c.den + ALPHA;
       c.n += 1;
+      c.t = Math.max(c.t || 0, p.t);   // newest sample, for freshness
       if (f === FIELDS[0]) {
         const gk = `${p.lead}|${p.t}`;
         if (!groups.has(gk)) groups.set(gk, { lead: p.lead, y: o[f], raw: [], bc: [] });
@@ -195,7 +223,8 @@ function prune(state, now) {
 // Local skill weights (backtest #2 question 6): each temperature value also gets `lw`, a factor on its fusion weight,
 //     lw = ½ + ½ · inv / mean(inv over the sources that have a score at that hour),  inv = 1 / max(MAE, 0.3)²
 // with MAE the decaying error after correction at the nearest learning station for that lead and time of day. This is
-// the "shrunk halfway to equal weights" rule; a source without a score yet gets 1.
+// the "shrunk halfway to equal weights" rule; a source without a score yet gets 1. A stale score fades back towards 1
+// with the same freshness as the correction.
 function applyToSources(sources, learn, { now = Date.now(), lon = 0, tzOffset = 0 } = {}) {
   const near = (learn || []).find(l => l.k > 0);
   const scoreSt = (learn || [])[0]?.state || null;
@@ -219,11 +248,13 @@ function applyToSources(sources, learn, { now = Date.now(), lon = 0, tzOffset = 
   };
   const lw = (s, t) => {
     const v = inv(s, t), m = meanAt(t);
-    return v == null || !(m > 0) ? 1 : 0.5 + 0.5 * v / m;
+    if (v == null || !(m > 0)) return 1;
+    const f = stateFresh(scoreSt, s.source, 'temp', leadBin(hoursAhead(t)), segment(t, lon), now);
+    return 1 + f * (0.5 + 0.5 * v / m - 1);
   };
   return sources.map((s) => {
     if (!eligible(s)) return s;
-    const corr = t => correctionFor(learn, s.source, 'temp', t, hoursAhead(t), lon);
+    const corr = t => correctionFor(learn, s.source, 'temp', t, hoursAhead(t), lon, now);
     const head = corr(Math.floor(now / H) * H + H);
     const fix = (v, t) => (v == null || !Number.isFinite(v) ? v : v - corr(t).value);
     return {
@@ -239,4 +270,7 @@ function applyToSources(sources, learn, { now = Date.now(), lon = 0, tzOffset = 
   });
 }
 
-module.exports = { applyToSources, createState, record, addObs, update, prune, correctionFor, shrink, segment, leadBin, stateBias, stateMae, gateOpen, LAPSE };
+module.exports = {
+  applyToSources, createState, record, addObs, update, prune, correctionFor, shrink, segment, leadBin, stateBias, stateMae,
+  stateFresh, freshness, gateOpen, LAPSE,
+};
