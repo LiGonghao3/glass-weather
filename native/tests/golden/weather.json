@@ -1,6 +1,6 @@
 {
-  "baseline": "4824c3e",
-  "inputSha256": "ec3de0857f9e5ca39b4d91c8a89c3eabf9e5e832d1d7be2cec25f1e728fd0e03",
+  "baseline": "b2f0933",
+  "inputSha256": "9ca5a3fddc012de6100c0e5ad6dfa3e9a9a7fd87a3af12970066f0e1c0b7bda3",
   "cases": [
     {"name":"normal: QWeather close to models is kept and pulls the result", "calls": [
       {"operation":"fusion/fuse.fuse","inputs":[{"value":[{"source":"om_best","label":"om_best","current":{"time":1795068000000,"temp":21.3,"humidity":70,"wind":10,"windDeg":90,"cat":"cloudy"},"hourly":[],"daily":[]},{"source":"om_cma","label":"om_cma","current":{"time":1795068000000,"temp":20,"humidity":70,"wind":10,"windDeg":90,"cat":"cloudy"},"hourly":[],"daily":[]},{"source":"om_ecmwf","label":"om_ecmwf","current":{"time":1795068000000,"temp":21.3,"humidity":70,"wind":10,"windDeg":90,"cat":"cloudy"},"hourly":[],"daily":[]},{"source":"om_gfs","label":"om_gfs","current":{"time":1795068000000,"temp":22.3,"humidity":70,"wind":10,"windDeg":90,"cat":"cloudy"},"hourly":[],"daily":[]},{"source":"om_icon","label":"om_icon","current":{"time":1795068000000,"temp":19.5,"humidity":70,"wind":10,"windDeg":90,"cat":"cloudy"},"hourly":[],"daily":[]},{"source":"om_jma","label":"om_jma","current":{"time":1795068000000,"temp":21.4,"humidity":70,"wind":10,"windDeg":90,"cat":"cloudy"},"hourly":[],"daily":[]},{"source":"qw","label":"qw","current":{"time":1795068000000,"temp":20.4,"humidity":70,"wind":10,"windDeg":90,"cat":"cloudy"},"hourly":[],"daily":[],"observed":true}]},{"value":{"now":1795068000000,"tzOffset":28800}}],"expected":{"current":{"temp":20.98,"spread":0.9537295214053094,"n":5,"feels":null,"humidity":70,"pressure":null,"wind":10,"windDeg":90,"windDir":"东风","windScale":2,"cat":null,"catZh":"","uv":null,"visibility":null,"isDay":true},"hourly":[],"daily":[],"tzOffset":28800,"sources":[{"source":"om_ecmwf","label":"om_ecmwf","status":"ok","ok":true,"error":null,"temp":21.3,"weight":1,"obs":null,"share":0.2,"shares":{"h48":0,"d37":0},"ageMin":0,"bias":null},{"source":"om_gfs","label":"om_gfs","status":"ok","ok":true,"error":null,"temp":22.3,"weight":1,"obs":null,"share":0.2,"shares":{"h48":0,"d37":0},"ageMin":0,"bias":null},{"source":"om_icon","label":"om_icon","status":"ok","ok":true,"error":null,"temp":19.5,"weight":1,"obs":null,"share":0.2,"shares":{"h48":0,"d37":0},"ageMin":0,"bias":null},{"source":"om_jma","label":"om_jma","status":"ok","ok":true,"error":null,"temp":21.4,"weight":1,"obs":null,"share":0.2,"shares":{"h48":0,"d37":0},"ageMin":0,"bias":null},{"source":"qw","label":"qw","status":"ok","ok":true,"error":null,"temp":20.4,"weight":1,"obs":null,"share":0.2,"shares":{"h48":0,"d37":0},"ageMin":0,"bias":null},{"source":"om_best","label":"om_best","status":"ok","ok":true,"error":null,"temp":21.3,"weight":0,"obs":null,"share":0,"shares":{"h48":0,"d37":0},"ageMin":0,"bias":null},{"source":"om_cma","label":"om_cma","status":"ok","ok":true,"error":null,"temp":20,"weight":0,"obs":null,"share":0,"shares":{"h48":0,"d37":0},"ageMin":0,"bias":null}],"testWeights":true}}
@@ -246,6 +246,39 @@
       {"operation":"providers/metar.metarToCat","inputs":[{"value":null},{"value":"OVC"}],"expected":"overcast"},
       {"operation":"providers/metar.rhFrom","inputs":[{"value":20},{"value":20}],"expected":100},
       {"operation":"providers/metar.rhFrom","inputs":[{"value":20},{"value":10}],"expected":52.54132558106587}
+    ]},
+    {"name":"metar: wet/dry truth (backtest-3 section 2); precipitation, RE groups and p01i are wet, VC/TS/BL/DR/IC and trends dry", "calls": [
+      {"operation":"providers/metar.metarWet","inputs":[{"value":{"wxString":"-RA"}}],"expected":true},
+      {"operation":"providers/metar.metarWet","inputs":[{"value":{"wxString":"+SHRA"}}],"expected":true},
+      {"operation":"providers/metar.metarWet","inputs":[{"value":{"wxString":"TSRA"}}],"expected":true},
+      {"operation":"providers/metar.metarWet","inputs":[{"value":{"wxString":"-FZDZ"}}],"expected":true},
+      {"operation":"providers/metar.metarWet","inputs":[{"value":{"wxString":"SN"}}],"expected":true},
+      {"operation":"providers/metar.metarWet","inputs":[{"value":{"wxString":"SHGS"}}],"expected":true},
+      {"operation":"providers/metar.metarWet","inputs":[{"value":{"wxString":"RASN"}}],"expected":true},
+      {"operation":"providers/metar.metarWet","inputs":[{"value":{"wxString":"+TSRAGR"}}],"expected":true},
+      {"operation":"providers/metar.metarWet","inputs":[{"value":{"wxString":"UP"}}],"expected":true},
+      {"operation":"providers/metar.metarWet","inputs":[{"value":{"wxString":"BR -DZ"}}],"expected":true},
+      {"operation":"providers/metar.metarWet","inputs":[{"value":{"rawOb":"KABC 011200Z 00000KT 10SM FEW030 20/10 A3000 RERA"}}],"expected":true},
+      {"operation":"providers/metar.metarWet","inputs":[{"value":{"rawOb":"KABC 011200Z 00000KT 10SM FEW030 20/10 A3000 RESHRA"}}],"expected":true},
+      {"operation":"providers/metar.metarWet","inputs":[{"value":{"precip":0.0001}}],"expected":true},
+      {"operation":"providers/metar.metarWet","inputs":[{"value":{"precip":"0.02"}}],"expected":true},
+      {"operation":"providers/metar.metarWet","inputs":[{"value":{}}],"expected":false},
+      {"operation":"providers/metar.metarWet","inputs":[{"value":null}],"expected":false},
+      {"operation":"providers/metar.metarWet","inputs":[{"value":{"wxString":""}}],"expected":false},
+      {"operation":"providers/metar.metarWet","inputs":[{"value":{"wxString":"VCSH"}}],"expected":false},
+      {"operation":"providers/metar.metarWet","inputs":[{"value":{"wxString":"VCTS"}}],"expected":false},
+      {"operation":"providers/metar.metarWet","inputs":[{"value":{"wxString":"TS"}}],"expected":false},
+      {"operation":"providers/metar.metarWet","inputs":[{"value":{"wxString":"BLSN"}}],"expected":false},
+      {"operation":"providers/metar.metarWet","inputs":[{"value":{"wxString":"DRSN"}}],"expected":false},
+      {"operation":"providers/metar.metarWet","inputs":[{"value":{"wxString":"IC"}}],"expected":false},
+      {"operation":"providers/metar.metarWet","inputs":[{"value":{"wxString":"BR"}}],"expected":false},
+      {"operation":"providers/metar.metarWet","inputs":[{"value":{"wxString":"FZFG"}}],"expected":false},
+      {"operation":"providers/metar.metarWet","inputs":[{"value":{"wxString":"HZ"}}],"expected":false},
+      {"operation":"providers/metar.metarWet","inputs":[{"value":{"precip":0}}],"expected":false},
+      {"operation":"providers/metar.metarWet","inputs":[{"value":{"precip":null}}],"expected":false},
+      {"operation":"providers/metar.metarWet","inputs":[{"value":{"rawOb":"EGLL 011150Z 24010KT 9999 SCT030 15/08 Q1015 TEMPO SHRA"}}],"expected":false},
+      {"operation":"providers/metar.metarWet","inputs":[{"value":{"rawOb":"EGLL 011150Z 24010KT 9999 SCT030 15/08 Q1015 BECMG RA"}}],"expected":false},
+      {"operation":"providers/metar.metarWet","inputs":[{"value":{"rawOb":"KABC 011200Z 00000KT 10SM FEW030 20/10 A3000 RMK RERA"}}],"expected":false}
     ]},
     {"name":"HKO full fetch", "calls": [
       {"operation":"provider.fetch","inputs":[{"value":"HKO full fetch"},{"value":{"lat":22.3,"lon":114.17}},{"value":1795068000000},{"value":[{"contains":"dataType=rhrread","fixture":"hko-rhrread.json"},{"contains":"dataType=fnd","fixture":"hko-fnd.json"}]}],"expected":{"source":"hko","label":"香港天文台","upstream":"hko","observed":true,"obs":{"station":"香港天文台","distKm":0.4809725511140497,"elev":32},"current":{"time":1795068120000,"temp":20,"feels":null,"humidity":73,"wind":null,"windDeg":null,"gust":null,"pressure":null,"precip":null,"cat":"overcast","isDay":null},"hourly":[],"daily":[{"date":"2026-11-20","max":18,"min":15,"cat":"partly","pop":10,"sunrise":null,"sunset":null,"uv":null},{"date":"2026-11-21","max":22,"min":15,"cat":"few","pop":10,"sunrise":null,"sunset":null,"uv":null},{"date":"2026-11-22","max":22,"min":19,"cat":"overcast","pop":10,"sunrise":null,"sunset":null,"uv":null},{"date":"2026-11-23","max":24,"min":21,"cat":"overcast","pop":10,"sunrise":null,"sunset":null,"uv":null},{"date":"2026-11-24","max":22,"min":19,"cat":"lightRain","pop":25,"sunrise":null,"sunset":null,"uv":null},{"date":"2026-11-25","max":21,"min":17,"cat":"partly","pop":25,"sunrise":null,"sunset":null,"uv":null},{"date":"2026-11-26","max":22,"min":18,"cat":"overcast","pop":10,"sunrise":null,"sunset":null,"uv":null}],"tzOffset":28800}}

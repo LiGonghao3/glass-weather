@@ -8,6 +8,10 @@ public sealed record BiasParameters(IReadOnlyList<string> Fields, IReadOnlyList<
     int MaxStations, double GateMemoryDays, double GateMinSamples, double KeepDays, double? StaleDays = null,
     double? MaxErrorC = null);
 
+/// <summary>priors.json `popCal` section: hourly precipitation-probability calibration (docs/backtest-3.md section 9).</summary>
+public sealed record PopCalParameters(IReadOnlyList<double> BinEdges, double MemoryDays, double N0, double MaxLeadHours,
+    double K0, double MaxStationKm, double GateMemoryDays, double GateMinSamples);
+
 public sealed class FusionPriors
 {
     // an observation may outweigh the models at most 20:1 (share ≤ 95 %), priors.js MAX_OBS_RATIO
@@ -41,6 +45,15 @@ public sealed class FusionPriors
                 gate.GetProperty("minSamples").GetDouble(), b.GetProperty("keepDays").GetDouble(), b.Num("staleDays"),
                 b.Num("maxErrorC"));
         }
+        var pc = root.Get("popCal");
+        if (pc.HasValue())
+        {
+            var gate = pc.Get("gate");
+            PopCal = new(pc.Get("binEdges").Rows().Select(e => e.GetDouble()).ToArray(), pc.GetProperty("memoryDays").GetDouble(),
+                pc.GetProperty("n0").GetDouble(), pc.GetProperty("maxLeadHours").GetDouble(), pc.GetProperty("k0").GetDouble(),
+                pc.GetProperty("maxStationKm").GetDouble(), gate.GetProperty("memoryDays").GetDouble(),
+                gate.GetProperty("minSamples").GetDouble());
+        }
     }
 
     public bool IsTest { get; }
@@ -49,6 +62,7 @@ public sealed class FusionPriors
     public string ObservationWeighting { get; }
     public double DefaultForecastWeight { get; }
     public BiasParameters? Bias { get; }
+    public PopCalParameters? PopCal { get; }
 
     public static FusionPriors LoadDefault() => new(Path.Combine(AppContext.BaseDirectory, "priors.json"));
 

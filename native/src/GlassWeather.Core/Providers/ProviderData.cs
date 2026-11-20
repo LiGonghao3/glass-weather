@@ -24,7 +24,7 @@ public sealed record ProviderInfo(string Id, string Label, string Recommend, str
 public sealed record ForecastHours(IReadOnlyList<JsonElement> Hourly, int TzOffset);
 public sealed record WeatherStation(string Id, double Lat, double Lon, double? Elev);
 public sealed record AirportStation(string Id, string Name, double Lat, double Lon, double? Elev, double Km);
-public sealed record MetarReport(string Station, long T, double? Temp, double? Dewpoint, double? Wind);
+public sealed record MetarReport(string Station, long T, double? Temp, double? Dewpoint, double? Wind, bool Wet);
 
 internal static class ProviderData
 {

@@ -63,6 +63,25 @@ public sealed class BiasPending
     public bool Done { get; set; }
 }
 
+// precipitation-probability calibration (PopCalibration.cs, popcal.js): a cell decays with time; T is its clock
+public sealed class PopCell
+{
+    public double Num { get; set; }
+    public double Den { get; set; }
+    public long T { get; set; }
+}
+
+public sealed class PopPending
+{
+    public string S { get; set; } = "";
+    public int Lead { get; set; }
+    public long T { get; set; }
+    public double P { get; set; }   // the source's pop (%) at the station, clamped to 0–100
+    public double C { get; set; }   // the shift known at issue time (probability points), for the gate
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Done { get; set; }
+}
+
 public sealed class BiasState
 {
     public int V { get; set; } = 1;
@@ -72,6 +91,9 @@ public sealed class BiasState
     public Dictionary<string, Dictionary<string, double>> Obs { get; set; } = [];   // hour (ms) -> {off, temp, ...}
     public Dictionary<string, BiasCell> Table { get; set; } = [];
     public Dictionary<string, BiasGate> Gate { get; set; } = [];                    // lead -> gate score
+    public List<PopPending> PopPending { get; set; } = [];
+    public Dictionary<string, PopCell> PopTable { get; set; } = [];                 // "src|pop|lead|bin"
+    public Dictionary<string, BiasGate> PopGate { get; set; } = [];                 // lead -> Brier score raw vs calibrated
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public long? LastFcAt { get; set; }
 
@@ -80,7 +102,12 @@ public sealed class BiasState
         try
         {
             var state = JsonSerializer.Deserialize<BiasState>(json, Options);
-            return state is { Station: not null, Table: not null, Obs: not null, Pending: not null, Gate: not null } ? state : null;
+            if (state is not { Station: not null, Table: not null, Obs: not null, Pending: not null, Gate: not null }) return null;
+            // stores written before the precipitation calibration have no pop fields
+            state.PopPending ??= [];
+            state.PopTable ??= [];
+            state.PopGate ??= [];
+            return state;
         }
         catch (JsonException) { return null; }
     }
@@ -137,11 +164,14 @@ public sealed class BiasCorrection
 
     // 1 while a key's newest sample is at most staleDays old, then exp(−(age − staleDays)/memoryDays). Keys without T
     // (stores written before it existed) and calls without now count as fresh.
-    public double Freshness(BiasCell? c, long? now)
+    public double Freshness(BiasCell? c, long? now) => Freshness(c?.T, now, b.MemoryDays);
+
+    // freshness of anything whose newest sample is at t (popcal.js uses it with its own memoryDays)
+    public double Freshness(long? newest, long? now, double memoryDays)
     {
-        if (c?.T is not { } t || now is not { } at || b.StaleDays is not { } staleDays) return 1;
+        if (newest is not { } t || now is not { } at || b.StaleDays is not { } staleDays) return 1;
         var ageDays = (at - t) / (double)Day;
-        return Math.Exp(-Math.Max(0, ageDays - staleDays) / b.MemoryDays);
+        return Math.Exp(-Math.Max(0, ageDays - staleDays) / memoryDays);
     }
 
     public double StateFresh(BiasState state, string src, string field, int lead, int seg, long? now) =>
@@ -240,7 +270,7 @@ public sealed class BiasCorrection
 
     // Store a measurement at the station, kept per hour (within ±10 min of the hour; the one closest to the hour wins).
     // Values outside the plausible range are dropped; a report with no usable value is not stored, so it cannot block a
-    // good one for the same hour.
+    // good one for the same hour. The hour's wet/dry truth (PopCalibration.AddReports) is kept.
     public void AddObs(BiasState state, long t, IReadOnlyDictionary<string, double?> values)
     {
         var h = HourOf(t);
@@ -252,7 +282,8 @@ public sealed class BiasCorrection
         foreach (var f in b.Fields)
             if (values.TryGetValue(f, out var value) && value is { } x && double.IsFinite(x) &&
                 (!WeatherFusion.Limits.TryGetValue(f, out var range) || (x >= range.Min && x <= range.Max))) rec[f] = x;
-        if (rec.Count == 1) return;
+        if (!b.Fields.Any(rec.ContainsKey)) return;
+        if (cur != null && cur.TryGetValue("wet", out var wet)) rec["wet"] = wet;
         state.Obs[key] = rec;
     }
 
@@ -268,7 +299,8 @@ public sealed class BiasCorrection
         foreach (var p in state.Pending)
         {
             if (p.Done) continue;
-            if (!state.Obs.TryGetValue(Js(p.T), out var o)) continue;
+            // an hour known only as wet/dry has no temperature yet
+            if (!state.Obs.TryGetValue(Js(p.T), out var o) || !b.Fields.Any(o.ContainsKey)) continue;
             p.Done = true;
             var seg = Segment(p.T, lon);
             foreach (var f in b.Fields)
@@ -414,5 +446,5 @@ public sealed class BiasCorrection
     }
 
     // JS Number#toString for the integer-valued keys used here (hours in ms, leads)
-    private static string Js(double v) => v.ToString("0.##########", System.Globalization.CultureInfo.InvariantCulture);
+    internal static string Js(double v) => v.ToString("0.##########", System.Globalization.CultureInfo.InvariantCulture);
 }

@@ -73,6 +73,35 @@ public sealed class ServiceBiasTests : IDisposable
     }
 
     [Fact]
+    public async Task PrecipitationProbabilityLearnsAtTheAirportToo()
+    {
+        var clock = new Clock();
+        var http = new Http(clock) { Station = true };
+        var config = new WeatherPreferences([Home], Providers: Providers);
+        using var service = new WeatherService(profile, () => config, () => null, new(http, clock), time: clock);
+        await service.RefreshAsync(Home.Id, force: true);
+        var gfs = Sources(service).First(s => s.Text("source") == "om_gfs");
+        Assert.Equal("learning", gfs.Get("bias").Get("pop").Text("status"));
+        Assert.Equal(70, Assert.Single(service.State()).Result.Get("hourly").At(1).Num("pop"));   // nothing learned yet
+        var stored = ReadJson("bias/ZTST.json");
+        Assert.NotEmpty(stored.Get("popPending").Rows());
+        // every hourly report became a wet/dry flag; the rainy hours are wet
+        var wet = stored.Get("obs").EnumerateObject().Select(o => o.Value.Num("wet")).ToArray();
+        Assert.Contains(1.0, wet);
+        Assert.Contains(0.0, wet);
+
+        // 4 h later the +1 h and +3 h pops are scored: a 70 % forecast, mostly dry hours → a positive shift
+        clock.Advance(TimeSpan.FromHours(4));
+        await service.RefreshAsync(Home.Id, force: true);
+        var cells = ReadJson("bias/ZTST.json").Get("popTable").EnumerateObject()
+            .Where(c => c.Name.StartsWith("om_gfs|pop|", StringComparison.Ordinal)).ToArray();
+        Assert.NotEmpty(cells);
+        Assert.All(cells, c => Assert.True(c.Value.Num("den") > 0));
+        Assert.Contains(cells, c => c.Value.Num("num") / c.Value.Num("den") > 0);
+        Assert.DoesNotContain(Errors(service), e => e.StartsWith("本地订正", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task NoAirportNearbyMeansStatusNone()
     {
         var clock = new Clock();
@@ -221,6 +250,7 @@ public sealed class ServiceBiasTests : IDisposable
                     {
                         ["time"] = hours.Select(t => t.ToString("yyyy-MM-dd'T'HH:mm", CultureInfo.InvariantCulture)).ToArray(),
                         ["temperature_2m"] = hours.Select(_ => station ? 12.0 : 10.0).ToArray(),
+                        ["precipitation_probability"] = hours.Select(_ => 70).ToArray(),
                         ["weather_code"] = hours.Select(_ => 0).ToArray()
                     }
                 });
@@ -237,7 +267,11 @@ public sealed class ServiceBiasTests : IDisposable
                 // hourly reports at :00 for the requested hours up to now, always 10 °C
                 var hoursBack = int.Parse(url[(url.LastIndexOf('=') + 1)..], CultureInfo.InvariantCulture);
                 var top = now.ToUnixTimeSeconds() / 3600 * 3600;
-                return Ok(Enumerable.Range(0, hoursBack).Select(i => new { icaoId = "ZTST", obsTime = top - i * 3600L, temp = 10.0 }).ToArray());
+                // it rains in every 4th hour (ZTST reports -RA then), so a 70 % forecast is far too high
+                return Ok(Enumerable.Range(0, hoursBack).Select(i => new
+                {
+                    icaoId = "ZTST", obsTime = top - i * 3600L, temp = 10.0, wxString = (top / 3600 - i) % 4 == 0 ? "-RA" : ""
+                }).ToArray());
             }
             if (url.StartsWith("https://fixtures.invalid/v7/minutely/5m?", StringComparison.Ordinal))
             {

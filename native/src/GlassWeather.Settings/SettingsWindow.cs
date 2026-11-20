@@ -164,7 +164,8 @@ internal sealed class SettingsWindow : Window
         s.Children.Add(sources);
         s.Children.Add(Hint(Run("卡片上的每个数字都是多源融合的结果。下表是各数据源所占的权重，从高到低排列，可以切换查看\"现在\"\"48 小时内\"\"3–7 天\"：区域高分辨率模型通常只算 2–3 天，所以远期的权重分配会不一样。目前用的是"),
             Bold("测试权重"), Run("：预报各家等权（中国气象局 GRAPES 不参与）；\"现在\"里带测站位置的实测（机场、天文台等）和预报一样各算一票，测站的高差会先换算掉。"),
-            Bold("本地订正"), Run("：每个预报源的气温会减去它在最近机场（200 km 内）最近几周的平均偏差，按距离和高差打折，6 天以后不订正；在那里表现好的源，气温权重也会略高一些。刚开始需要学习几天到两周；超过一周没有新数据时，旧的订正会逐渐减弱。")));
+            Bold("本地订正"), Run("：每个预报源的气温会减去它在最近机场（200 km 内）最近几周的平均偏差，按距离和高差打折，6 天以后不订正；在那里表现好的源，气温权重也会略高一些。刚开始需要学习几天到两周；超过一周没有新数据时，旧的订正会逐渐减弱。"),
+            Bold("降水概率"), Run("：各家的逐小时降水概率普遍偏高，会按最近机场实际报告降水的频率逐家校准（7 天以内）。校准后的意思是\"附近机场在这一小时报告降水的可能性\"，美国和加拿大的微量降水也算。每天的降水概率和晴雨图标不变。")));
         s.Children.Add(Row(Btn("清除学习数据", ClearLearning, "GhostButton")));
         s.Children.Add(biasStatus);
         s.Children.Add(Details("高级：手动调整权重倍率", Hint("倍率会乘在系统权重上；设为 0 表示停用这个数据源。一般不需要调整。"), weights));
@@ -450,22 +451,33 @@ internal sealed class SettingsWindow : Window
             sources.Children.Add(Wrap("此地点不适用：" + string.Join("、", na.Select(s => s.Text("label"))), 11.5, "Fg2", new(0, 8, 0, 0), lineHeight: 1.6));
     }
 
-    // the 数据源 panel's local correction line for one source (fuse.js report `bias`, from bias.js applyToSources)
+    // the 数据源 panel's local correction line for one source (fuse.js report `bias`: temperature from bias.js, `bias.pop`
+    // from popcal.js). One line: 本地订正 气温 −0.3° · 降水概率 −12 个百分点（VMMC · 13.7 km · 200 个样本）
     private static string? BiasLine(JsonElement b)
     {
         if (b.ValueKind != JsonValueKind.Object) return null;
+        var status = b.Text("status");
+        if (status == "none") return "本地订正：无（200 km 内没有发布报文的机场）";
         var n = b.Num("n") ?? 0;
         var where = b.NonEmpty("station") is { } st
             ? $"{st} · {Js(b.Num("distKm") ?? 0)} km" + (n > 0 ? $" · {Js(n)} 个样本" : "") : "";
-        return b.Text("status") switch
+        // value is subtracted from the forecast: +0.8 means it ran 0.8° warm there, so it is lowered by 0.8°
+        var temp = status switch
         {
-            // value is subtracted from the forecast: +0.8 means it ran 0.8° warm there, so it is lowered by 0.8°
-            "active" => $"本地订正 {Signed(-(b.Num("value") ?? 0))}°（{where}）",
-            "learning" => $"本地订正：学习中{(where.Length > 0 ? $"（{where}）" : "")}",
-            "none" => "本地订正：无（200 km 内没有发布报文的机场）",
-            "off" => "本地订正：关闭",
-            _ => null,
+            "active" => $"气温 {Signed(-(b.Num("value") ?? 0))}°", "learning" => "气温学习中", "off" => "气温不订正", _ => null,
         };
+        var p = b.Get("pop");
+        var pop = p.Text("status") switch
+        {
+            // value: mean lowering over the next 24 h; 0 when those hours are already at 0 % (nothing to lower)
+            "active" => Math.Abs(p.Num("value") ?? 0) < 0.05 ? "降水概率已校准" : $"降水概率 {Signed(-(p.Num("value") ?? 0))} 个百分点",
+            "learning" => "降水概率学习中",
+            "off" => "降水概率不订正", _ => null,
+        };
+        if (status == "learning" && p.Text("status") is null or "learning")
+            return $"本地订正：学习中{(where.Length > 0 ? $"（{where}）" : "")}";
+        var parts = string.Join(" · ", new[] { temp, pop }.OfType<string>());
+        return parts.Length == 0 ? null : $"本地订正 {parts}{(where.Length > 0 ? $"（{where}）" : "")}";
     }
 
     private static string Signed(double v)

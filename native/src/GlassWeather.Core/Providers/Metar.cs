@@ -45,6 +45,23 @@ public sealed class Metar(IWeatherHttp http)
         };
     }
 
+    // metar.js metarWet: did this report have precipitation at the station? (docs/backtest-3.md section 2) Wet when the
+    // present weather has DZ RA SN SG PL GR GS UP with any intensity and SH/TS/FZ descriptor, when a recent-weather
+    // group RE.. had precipitation, or when the hourly amount `precip` is above 0 (a trace counts). Not wet: VC..,
+    // TS alone, BLSN/DRSN, IC, and anything in the trend (TEMPO/BECMG/NOSIG) or remarks.
+    private static readonly Regex PrecipGroup = new("^[+-]?(SH|TS|FZ)?(DZ|RA|SN|SG|PL|GR|GS|UP)+$", RegexOptions.CultureInvariant);
+    private static readonly Regex RecentGroup = new("^RE(SH|TS|FZ)?(DZ|RA|SN|SG|PL|GR|GS|UP)+$", RegexOptions.CultureInvariant);
+    private static readonly Regex TrendOrRemarks = new(@"\s(?:TEMPO|BECMG|NOSIG|RMK)\b", RegexOptions.CultureInvariant);
+
+    public static bool Wet(JsonElement report)
+    {
+        if (report.ValueKind != JsonValueKind.Object) return false;
+        if (Regex.Split(report.Text("wxString") ?? "", @"\s+").Any(g => g.Length != 0 && PrecipGroup.IsMatch(g))) return true;
+        var body = TrendOrRemarks.Split(report.Text("rawOb") ?? "")[0];
+        if (Regex.Split(body, @"\s+").Any(g => g.Length != 0 && RecentGroup.IsMatch(g))) return true;
+        return report.Num("precip") is > 0;
+    }
+
     public static JsonElement Parse(JsonElement report, long now)
     {
         var time = report.Num("obsTime") is { } seconds ? (long)(seconds * 1000) : ParseTime(report.Text("reportTime"));
@@ -95,7 +112,8 @@ public sealed class Metar(IWeatherHttp http)
     }
 
     // Hourly METAR reports for the learning store. `now` is each report's own time, so the 3-hour freshness
-    // check in Parse() only drops malformed/undated rows, not the history.
+    // check in Parse() only drops malformed/undated rows, not the history. Every dated report is kept (routine and
+    // special), with Wet for the precipitation calibration; Temp/Dewpoint/Wind are null without a temperature.
     public async Task<IReadOnlyList<MetarReport>> HistoryAsync(IReadOnlyList<string> ids, int hours, CancellationToken token)
     {
         if (ids.Count == 0) return [];
@@ -104,10 +122,9 @@ public sealed class Metar(IWeatherHttp http)
         foreach (var m in rows)
         {
             var reportTime = m.Num("obsTime") is { } seconds ? (long)(seconds * 1000) : ParseTime(m.Text("reportTime"));
-            if (reportTime is not { } rt) continue;
+            if (reportTime is not { } rt || m.NonEmpty("icaoId") is not { } station) continue;
             var c = Parse(m, rt);
-            if (!c.HasValue()) continue;
-            list.Add(new(m.Text("icaoId") ?? "", c.Epoch("time")!.Value, c.Num("temp"), c.Num("dewpoint"), c.Num("wind")));
+            list.Add(new(station, rt, c.Num("temp"), c.Num("dewpoint"), c.Num("wind"), Wet(m)));
         }
         return list;
     }

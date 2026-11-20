@@ -42,6 +42,7 @@ public sealed class WeatherService : IDisposable
     private readonly string minutelyNaPath;
     private readonly Dictionary<string, long> minutelyNa;   // "<lat>,<lon>" -> do not ask before (ms)
     private readonly BiasCorrection? bias;
+    private readonly PopCalibration? pop;
     private readonly string biasDir;
     private readonly Dictionary<string, BiasState> biasStates = [];
     private readonly SemaphoreSlim biasGate = new(1);      // one bias step at a time: locations may share an airport
@@ -61,6 +62,7 @@ public sealed class WeatherService : IDisposable
         priors ??= FusionPriors.LoadDefault();
         fusion = new(priors);
         bias = priors.Bias == null ? null : new BiasCorrection(priors.Bias);
+        pop = bias == null || priors.PopCal == null ? null : new PopCalibration(priors.PopCal, bias);
         cachePath = Path.Combine(profile, "weather-cache.json");
         rawPath = Path.Combine(profile, "sources-cache.json");
         minutelyNaPath = Path.Combine(profile, "minutely-na.json");
@@ -233,7 +235,11 @@ public sealed class WeatherService : IDisposable
                 var oldest = need.Min(Latest);
                 var hours = oldest != 0 ? (int)Math.Min(72, Math.Ceiling((now - oldest) / (double)Hour) + 1) : 72;
                 foreach (var row in await client.Metar.HistoryAsync(need.Select(st => st.Id).ToArray(), hours, token).ConfigureAwait(false))
-                    if (states.TryGetValue(row.Station, out var state)) bias.AddObs(state, row.T, row.Temp);
+                {
+                    if (!states.TryGetValue(row.Station, out var state)) continue;
+                    bias.AddObs(state, row.T, row.Temp);
+                    pop?.AddReports(state, [(row.T, row.Wet)]);   // wet/dry truth for the precipitation calibration
+                }
             }
 
             // forecasts at each station's position, at most once every 3 hours per station
@@ -244,6 +250,7 @@ public sealed class WeatherService : IDisposable
                 var got = await client.FetchStationForecastsAsync(st, now, batch.TzOffset, credentials, config.Providers, token)
                     .ConfigureAwait(false);
                 bias.Record(state, got, now);
+                pop?.Record(state, got, now);
                 state.LastFcAt = now;
             }
 
@@ -253,7 +260,9 @@ public sealed class WeatherService : IDisposable
             {
                 var state = states[st.Id];
                 bias.Update(state);
+                pop?.Update(state);
                 bias.Prune(state, now);
+                pop?.Prune(state, now);
                 await SaveBiasAsync(state).ConfigureAwait(false);
             }
             TrimBiasDir(keep);
@@ -261,7 +270,11 @@ public sealed class WeatherService : IDisposable
             // distance/height-shrunk correction at this location
             var learn = stations.Select(st => new BiasLearn(states[st.Id],
                 bias.Shrink(st.Km, (st.Elev ?? 0) - (batch.Elevation ?? 0)), st.Km)).ToArray();
-            return bias.ApplyToSources(used, learn, now, loc.Lon, batch.TzOffset);
+            var corrected = bias.ApplyToSources(used, learn, now, loc.Lon, batch.TzOffset);
+            if (pop == null) return corrected;
+            // hourly precipitation probability: calibrated with its own transfer factor (no distance/height decay)
+            var learnPop = stations.Select(st => new BiasLearn(states[st.Id], pop.Shrink(st.Km), st.Km)).ToArray();
+            return pop.ApplyToSources(corrected, learnPop, now);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
         catch (Exception ex)
