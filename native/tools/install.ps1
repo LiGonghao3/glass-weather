@@ -30,5 +30,7 @@ foreach ($name in $required) {
         throw "Installed file failed verification: $name"
     }
 }
-Start-Process -FilePath $target -WorkingDirectory $install
+# Start through explorer.exe: launched directly from a packaged app's shell (e.g. the Claude desktop app) the widget would
+# run with that package's identity and its %APPDATA% writes would land in the package's private LocalCache.
+Start-Process -FilePath explorer.exe -ArgumentList "`"$target`""
 Write-Output "Installed and started: $target"

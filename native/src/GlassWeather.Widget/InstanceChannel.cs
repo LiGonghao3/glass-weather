@@ -76,8 +76,12 @@ internal sealed class InstanceChannel : IDisposable
         }
     }
 
+    private bool disposed;
     public void Dispose()
     {
+        // may run twice: Program releases the instance early when it restarts itself outside a package
+        if (disposed) return;
+        disposed = true;
         stop.Cancel();
         listener?.GetAwaiter().GetResult();
         stop.Dispose();

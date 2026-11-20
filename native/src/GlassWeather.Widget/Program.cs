@@ -11,6 +11,18 @@ internal static class Program
 {
     [DllImport("shell32", CharSet = CharSet.Unicode, ExactSpelling = true)]
     private static extern int SetCurrentProcessExplicitAppUserModelID(string id);
+    [DllImport("kernel32", CharSet = CharSet.Unicode)]
+    private static extern int GetCurrentPackageFullName(ref uint length, char[]? name);
+
+    // True when this process runs with a packaged (MSIX) app's identity, e.g. started from inside the Claude desktop
+    // app. Windows then redirects writes under %APPDATA% into that package's private LocalCache while deletes still
+    // reach the real folder, so the widget would keep a hidden copy of the settings that the normal, autostarted
+    // widget never sees (this lost two locations and the QWeather key once).
+    private static bool InsidePackage()
+    {
+        uint length = 0;
+        return GetCurrentPackageFullName(ref length, null) != 15700;   // APPMODEL_ERROR_NO_PACKAGE
+    }
 
     [STAThread]
     private static int Main(string[] args)
@@ -26,6 +38,14 @@ internal static class Program
             if (instance?.Primary == false)
             {
                 instance.ForwardAsync(args).GetAwaiter().GetResult();
+                return 0;
+            }
+            if (instance != null && !options.Isolated && InsidePackage() && Environment.ProcessPath is { } self)
+            {
+                // restart outside the package: explorer.exe launches it in the normal user context
+                SafeLog(log, "Started inside a packaged app; restarting through explorer.exe so settings go to the real data folder.");
+                instance.Dispose();
+                Process.Start(new ProcessStartInfo("explorer.exe", $"\"{self}\"") { UseShellExecute = false })?.Dispose();
                 return 0;
             }
             if (!options.Isolated) SetCurrentProcessExplicitAppUserModelID("io.github.glassweather.widget");

@@ -98,7 +98,8 @@ native/
 5. **不要用 CS_DBLCLKS**，否则快速的第二次点击会变成双击。右键要自己处理 `WM_NCRBUTTONDOWN`/`UP`，否则会弹出系统菜单。
 6. **弹出菜单需要一个能成为前台的 owner 窗口**（小组件本身不激活）：用一个隐藏的 owner 窗口，先 `SetForegroundWindow(owner)`，再 `TrackPopupMenuEx`，最后 `PostMessage(owner, WM_NULL)`。
 7. **用 `SendInput` 写测试时**：x64 上 `INPUT` 结构体是 **40 字节**（多一个字段就会被系统静默拒绝）；还要按 `SM_SWAPBUTTON` 选主键。
-8. **Windows PowerShell 5.1 会把没有 BOM 的 .ps1 当成 ANSI 读**，路径里的"桌面"会变成乱码。测试脚本只用 ASCII，路径通过参数传进去。
+8. **Claude 桌面版（MSIX）里启动的进程，`%APPDATA%` 的写入会进它的私有 LocalCache，删除却会作用到真实目录。** 不要从代理命令行改、删用户数据；要读真实文件，用 `explorer.exe` 启动脚本。小组件发现自己带着包身份时，会通过 explorer 在外面重新启动（`Program.InsidePackage`）。
+9. **Windows PowerShell 5.1 会把没有 BOM 的 .ps1 当成 ANSI 读**，路径里的"桌面"会变成乱码。测试脚本只用 ASCII，路径通过参数传进去。
 
 **原型里需要在正式代码里改掉的地方**：
 - 文字每帧都重新排版：改成文字变化时才排版，并缓存成纹理。
@@ -348,5 +349,6 @@ native/
 | 2026-11-20 | Codex | 原生设置通过配置文件变更通知生效，两个原生进程用写入锁合并配置修改 | 可与 Electron 文件兼容，避免原生窗口位置与设置同时保存覆盖不同字段。命令转发使用当前用户的命名管道。 |
 | 2026-11-20 | Codex | 用户确认切换。把桌面、开始菜单和当前用户开机自启切到已部署的 Win32 小组件，并更新仓库启动入口 | 关闭 Electron 日常进程并避免重复自启。迁移、隔离验证及备份见 [M6](progress/M6.md) |
 | 2026-11-20 | Claude | 设置窗口按原版 `src/settings/*` 重写：`SettingsTheme.xaml/.cs`（CSS 变量、控件样式、Mica 背景）+ `SettingsWindow.cs`（文案逐字照抄，结构和交互对应 settings.html/js）；窗口 560×760；补回开机自启、开始菜单和桌面快捷方式开关 | 用户要求恢复原来那版。对照工具：`tools/settings-reference.cjs`（原版整页截图）、`tools/settings-shot`（WPF 整页截图） |
+| 2026-11-20 | Claude | 小组件和 install.ps1 不再在打包应用（Claude 桌面版）环境里运行，而是通过 explorer.exe 重新启动 | 在 Claude 里启动的小组件把设置写进了 MSIX 私有副本，同时清理时删掉了真实目录里的 `Local State`；开机后真实配置只剩 2 个地点、和风 Key 解不开。已从私有副本恢复，见对话记录 |
 | 2026-11-20 | Claude | 删除 Electron 版、原型、Electron 对照工具和阶段报告；着色器和图标移进 `src/GlassWeather.Widget`；`switch-to-native.ps1` 换成 `tools/install.ps1`；旧格式和风 Key 启动时自动转存为 `dpapi-u:`，不再依赖 Chromium 的 `Local State` | 用户要求只保留原生版、保持代码简洁 |
 | 2026-11-20 | Claude | 小组件：卡片内容缓存成图层，只在内容或动画变化时重画；着色器每个进程只编译一次；渲染出错不再退出；忽略陌生的命令行参数；单实例管道启动时就开始监听；滚轮每格 100 px；位置检查改回 main.js 规则（启动和显示器变化时校验，展开时只调 Y）；菜单文案和顺序对齐 main.js，托盘加回"开机自启"；首次运行托盘提示；GC 改为非并发、ConserveMemory=7 | 审查结论见本次对话；同位置、同配置实测：CPU 7.3% → 4.3%，工作集 136 → 108 MB（仍超 100 MB 上限，下一步 NativeAOT） |
