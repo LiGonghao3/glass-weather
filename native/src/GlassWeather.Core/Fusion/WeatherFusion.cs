@@ -94,11 +94,13 @@ public sealed class WeatherFusion(FusionPriors priors)
         return x == 0 && y == 0 ? null : (Math.Atan2(x, y) * 180 / Math.PI + 360) % 360;
     }
 
-    public static string? FuseCategory(IEnumerable<(string? Cat, double W)> items)
+    // fuse.js fuseCategory: wetShare = the weight share that must say precipitation before it is shown (backtest #5:
+    // 0.5 for hours, 0.7 for days; current conditions keep the untested 0.4). The margin keeps 3 of 6 at exactly 50 %.
+    public static string? FuseCategory(IEnumerable<(string? Cat, double W)> items, double wetShare = 0.4)
     {
         var valid = items.Where(v => v.Cat != null && Categories.ContainsKey(v.Cat) && v.W > 0).ToArray();
         if (valid.Length == 0) return null;
-        var wet = valid.Where(v => Categories[v.Cat!].Precipitation).Sum(v => v.W) / valid.Sum(v => v.W) >= 0.4;
+        var wet = valid.Where(v => Categories[v.Cat!].Precipitation).Sum(v => v.W) / valid.Sum(v => v.W) >= wetShare - 1e-9;
         return valid.Where(v => Categories[v.Cat!].Precipitation == wet).GroupBy(v => v.Cat!)
             .OrderByDescending(g => g.Sum(v => v.W)).ThenByDescending(g => Categories[g.Key].Severity).First().Key;
     }
@@ -153,7 +155,8 @@ public sealed class WeatherFusion(FusionPriors priors)
                 var day = ToJson(new
                 {
                     date = group.Key, max = Pick("max"), min = Pick("min"), pop = Pick("pop"),
-                    cat = FuseCategory(group.Select(v => (v.Data.Text("cat"), BaseWeight(v.Source, false)))),
+                    cat = FuseCategory(group.Select(v => (v.Data.Text("cat"), BaseWeight(v.Source, false))),
+                        priors.PrecipCall.DailyWetShare),
                     uv = Pick("uv")
                 });
                 foreach (var field in new[] { "sunrise", "sunset" })
@@ -183,7 +186,8 @@ public sealed class WeatherFusion(FusionPriors priors)
                     new NumberVote(v.Data.Num(field), BaseWeight(v.Source, false) *
                         (field == "temp" ? v.Data.Num("lw") ?? 1 : 1), v.Source.Id)), field).Value;
                 return new FusedHour(group.Key, Pick("temp"), Pick("pop"),
-                    FuseCategory(group.Select(v => (v.Data.Text("cat"), BaseWeight(v.Source, false)))), IsDay(group.Key));
+                    FuseCategory(group.Select(v => (v.Data.Text("cat"), BaseWeight(v.Source, false))),
+                        priors.PrecipCall.HourlyWetShare), IsDay(group.Key));
             }).ToArray();
 
         // only a source that carries its own station position is an observation; every other "now" is one model-like vote

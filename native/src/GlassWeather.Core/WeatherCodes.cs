@@ -34,7 +34,8 @@ public static class WeatherCodes
     public static string FromWmo(double? code) => code switch
     {
         0 => "clear", 1 => "few", 2 => "partly", 3 => "overcast", 45 or 48 => "fog",
-        >= 51 and <= 55 => "drizzle", 56 or 57 or 66 or 67 => "freezing",
+        // 51/53/55: the models' small-amount codes, not a drizzle forecast (backtest #5 section 5) → light rain
+        >= 51 and <= 55 => "lightRain", 56 or 57 or 66 or 67 => "freezing",
         61 => "lightRain", 63 => "rain", 65 => "heavyRain", 71 or 77 or 85 => "lightSnow",
         73 => "snow", 75 or 86 => "heavySnow", 80 or 81 => "shower", 82 => "storm",
         >= 95 => "thunder", _ => "overcast"
@@ -91,23 +92,48 @@ public static class WeatherCodes
     };
     private static readonly string[] SkyOfRank = ["clear", "few", "partly", "overcast"];
 
+    // Rain/snow (backtest #5): with >= precipCall.dailyMinHours hourly amounts (`precip`, mm) the day is wet only when the
+    // total is >= precipCall.dailyWetMm (named after the most severe precipitation hour, or FromWmo(51) when no hour has
+    // a precipitation category); a dry day's daytime precipitation hours count as overcast. Fewer amounts (NWS, HKO):
+    // any precipitation hour makes the day wet, as before.
+    private static readonly Lazy<Fusion.PrecipCallParameters> PrecipCall = new(() =>
+    {
+        try { return Fusion.FusionPriors.LoadDefault().PrecipCall; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            return Fusion.PrecipCallParameters.Old;
+        }
+    });
+
     public static string? DailyCategory(IEnumerable<System.Text.Json.JsonElement> hourly, string? date, int tzOffset)
     {
         string? wet = null;
+        int amounts = 0;
+        double total = 0;
         var day = new List<int>();
         foreach (var h in hourly)
         {
-            if (h.Epoch("t") is not { } t || h.Text("cat") is not { } cat || !Categories.TryGetValue(cat, out var info)) continue;
-            if (WeatherJson.LocalDate(t, tzOffset) != date) continue;
-            if (info.Precipitation)
+            if (h.Epoch("t") is not { } t || WeatherJson.LocalDate(t, tzOffset) != date) continue;
+            if (h.Get("precip").ValueKind == System.Text.Json.JsonValueKind.Number && h.Num("precip") is { } mm)
             {
-                if (wet == null || info.Severity > Categories[wet].Severity) wet = cat;
-                continue;
+                amounts++;
+                total += mm;
             }
+            if (h.Text("cat") is not { } cat || !Categories.TryGetValue(cat, out var info)) continue;
+            if (info.Precipitation && (wet == null || info.Severity > Categories[wet].Severity)) wet = cat;
             var hour = DateTimeOffset.FromUnixTimeMilliseconds(t + tzOffset * 1000L).Hour;
-            if (hour is >= 8 and <= 18 && SkyRank.TryGetValue(cat, out var rank)) day.Add(rank);
+            if (hour is >= 8 and <= 18)
+            {
+                if (info.Precipitation) day.Add(3);
+                else if (SkyRank.TryGetValue(cat, out var rank)) day.Add(rank);
+            }
         }
-        if (wet != null) return wet;
+        var rule = PrecipCall.Value;
+        if (rule.DailyWetMm is { } wetMm && amounts >= rule.DailyMinHours)
+        {
+            if (total >= wetMm - 1e-9) return wet ?? FromWmo(51);
+        }
+        else if (wet != null) return wet;
         if (day.Count < 9) return null;
         day.Sort();
         return SkyOfRank[day[(day.Count - 1) / 2]];

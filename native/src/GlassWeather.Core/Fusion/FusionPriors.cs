@@ -12,6 +12,13 @@ public sealed record BiasParameters(IReadOnlyList<string> Fields, IReadOnlyList<
 public sealed record PopCalParameters(IReadOnlyList<double> BinEdges, double MemoryDays, double N0, double MaxLeadHours,
     double K0, double MaxStationKm, double GateMemoryDays, double GateMinSamples);
 
+/// <summary>priors.json `precipCall`: rain/no-rain on the card (docs/backtest-5.md section 7).</summary>
+public sealed record PrecipCallParameters(double HourlyWetShare, double DailyWetShare, double? DailyWetMm, int DailyMinHours)
+{
+    // without the section: the rule before backtest #5 (40 % for hours and days, any precipitation hour makes a day wet)
+    public static PrecipCallParameters Old { get; } = new(0.4, 0.4, null, 20);
+}
+
 public sealed class FusionPriors
 {
     // an observation may outweigh the models at most 20:1 (share ≤ 95 %), priors.js MAX_OBS_RATIO
@@ -45,6 +52,10 @@ public sealed class FusionPriors
                 gate.GetProperty("minSamples").GetDouble(), b.GetProperty("keepDays").GetDouble(), b.Num("staleDays"),
                 b.Num("maxErrorC"));
         }
+        var rain = root.Get("precipCall");
+        if (rain.HasValue())
+            PrecipCall = new(rain.Num("hourlyWetShare") ?? 0.4, rain.Num("dailyWetShare") ?? 0.4, rain.Num("dailyWetMm"),
+                (int)(rain.Num("dailyMinHours") ?? 20));
         var pc = root.Get("popCal");
         if (pc.HasValue())
         {
@@ -63,6 +74,7 @@ public sealed class FusionPriors
     public double DefaultForecastWeight { get; }
     public BiasParameters? Bias { get; }
     public PopCalParameters? PopCal { get; }
+    public PrecipCallParameters PrecipCall { get; } = PrecipCallParameters.Old;
 
     public static FusionPriors LoadDefault() => new(Path.Combine(AppContext.BaseDirectory, "priors.json"));
 
