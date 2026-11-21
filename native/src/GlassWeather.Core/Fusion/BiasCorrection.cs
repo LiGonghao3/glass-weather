@@ -363,7 +363,10 @@ public sealed class BiasCorrection
     // Local skill weights (backtest #2 question 6): each temperature value also gets `lw`, a factor on its fusion weight,
     //     lw = ½ + ½ · inv / mean(inv over the sources that have a score at that hour),  inv = 1 / max(MAE, 0.3)²
     // with MAE the decaying error after correction at the nearest learning station. A source without a score gets 1; a
-    // stale score fades back towards 1 with the same freshness as the correction.
+    // stale score fades back towards 1 with the same freshness as the correction. Backtest #2 measured this rule after
+    // 45 days of scores; with only a few, one lucky hour gave a source half the weight, so the step away from 1 is also
+    // shrunk by the score's own sample count, n/(n+n0) (the same start-up shrinkage as the correction):
+    //     lw = 1 + n/(n+n0) · freshness · (½ + ½ · inv/mean − 1)
     public IReadOnlyList<JsonElement> ApplyToSources(IReadOnlyList<JsonElement> sources, IReadOnlyList<BiasLearn>? learn,
         long now, double lon = 0, int tzOffset = 0)
     {
@@ -399,8 +402,9 @@ public sealed class BiasCorrection
             var v = Inv(s, at);
             var m = MeanAt(at);
             if (v is not { } x || !(m > 0)) return 1;
-            var fresh = StateFresh(scoreState!, s.Text("source") ?? "", "temp", LeadBin(HoursAhead(at)), Segment(at, lon), now);
-            return 1 + fresh * (0.5 + 0.5 * x / m.Value - 1);
+            var cell = scoreState!.Table[Key(s.Text("source") ?? "", "temp", LeadBin(HoursAhead(at)), Segment(at, lon))];
+            var w = cell.N / (cell.N + b.N0) * Freshness(cell, now);
+            return 1 + w * (0.5 + 0.5 * x / m.Value - 1);
         }
 
         return sources.Select(s =>

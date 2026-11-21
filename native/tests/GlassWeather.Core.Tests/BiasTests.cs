@@ -524,22 +524,24 @@ public sealed class BiasTests
         var b = result[1];
         var c = result[2];
         // inv = 1/max(MAE, 0.3)^2: inv(a) = 4, inv(b) = 1, mean = 2.5
-        // lw(a) = 1/2 + 1/2*4/2.5 = 1.3; lw(b) = 1/2 + 1/2*1/2.5 = 0.7
-        Assert.True(Math.Abs(a.GetProperty("current").GetProperty("lw").GetDouble() - 1.3) < 1e-12,
+        // full step lw(a) = 1.3, lw(b) = 0.7; with n = 100 samples only n/(n+n0) of the step
+        var ramp = 100 / (100 + B.N0);
+        double la = 1 + ramp * 0.3, lb = 1 - ramp * 0.3;
+        Assert.True(Math.Abs(a.GetProperty("current").GetProperty("lw").GetDouble() - la) < 1e-12,
             $"a current lw {a.GetProperty("current").GetProperty("lw").GetDouble()}");
-        Assert.True(Math.Abs(a.GetProperty("hourly")[0].GetProperty("lw").GetDouble() - 1.3) < 1e-12,
+        Assert.True(Math.Abs(a.GetProperty("hourly")[0].GetProperty("lw").GetDouble() - la) < 1e-12,
             $"a hourly lw {a.GetProperty("hourly")[0].GetProperty("lw").GetDouble()}");
-        Assert.True(Math.Abs(a.GetProperty("daily")[0].GetProperty("lwMax").GetDouble() - 1.3) < 1e-12,
+        Assert.True(Math.Abs(a.GetProperty("daily")[0].GetProperty("lwMax").GetDouble() - la) < 1e-12,
             $"a lwMax {a.GetProperty("daily")[0].GetProperty("lwMax").GetDouble()}");
-        Assert.True(Math.Abs(a.GetProperty("daily")[0].GetProperty("lwMin").GetDouble() - 1.3) < 1e-12,
+        Assert.True(Math.Abs(a.GetProperty("daily")[0].GetProperty("lwMin").GetDouble() - la) < 1e-12,
             $"a lwMin {a.GetProperty("daily")[0].GetProperty("lwMin").GetDouble()}");
-        Assert.True(Math.Abs(b.GetProperty("current").GetProperty("lw").GetDouble() - 0.7) < 1e-12,
+        Assert.True(Math.Abs(b.GetProperty("current").GetProperty("lw").GetDouble() - lb) < 1e-12,
             $"b current lw {b.GetProperty("current").GetProperty("lw").GetDouble()}");
-        Assert.True(Math.Abs(b.GetProperty("hourly")[0].GetProperty("lw").GetDouble() - 0.7) < 1e-12,
+        Assert.True(Math.Abs(b.GetProperty("hourly")[0].GetProperty("lw").GetDouble() - lb) < 1e-12,
             $"b hourly lw {b.GetProperty("hourly")[0].GetProperty("lw").GetDouble()}");
-        Assert.True(Math.Abs(b.GetProperty("daily")[0].GetProperty("lwMax").GetDouble() - 0.7) < 1e-12,
+        Assert.True(Math.Abs(b.GetProperty("daily")[0].GetProperty("lwMax").GetDouble() - lb) < 1e-12,
             $"b lwMax {b.GetProperty("daily")[0].GetProperty("lwMax").GetDouble()}");
-        Assert.True(Math.Abs(b.GetProperty("daily")[0].GetProperty("lwMin").GetDouble() - 0.7) < 1e-12,
+        Assert.True(Math.Abs(b.GetProperty("daily")[0].GetProperty("lwMin").GetDouble() - lb) < 1e-12,
             $"b lwMin {b.GetProperty("daily")[0].GetProperty("lwMin").GetDouble()}");
         // a source without a score at that instant gets 1
         Assert.Equal(1.0, c.GetProperty("current").GetProperty("lw").GetDouble());
@@ -611,11 +613,12 @@ public sealed class BiasTests
             source, label = source, current = new { time = now, temp = 10 }, hourly = Array.Empty<object>(), daily = Array.Empty<object>()
         }, Web);
         var result = Bias.ApplyToSources(new[] { Mk("a"), Mk("b") }, new[] { new BiasLearn(state, 1, 5) }, now, 0, 0);
-        // fresh they would be 1.3 / 0.7; one memory past staleDays only 1/e of the step from 1 is left
+        // fresh they would be 1 ± ramp·0.3; one memory past staleDays only 1/e of that step is left
+        var ramp = 100 / (100 + B.N0);
         var a = result[0].GetProperty("current").GetProperty("lw").GetDouble();
         var b = result[1].GetProperty("current").GetProperty("lw").GetDouble();
-        Assert.True(Math.Abs(a - (1 + 0.3 * Math.Exp(-1))) < 1e-12, $"a {a}");
-        Assert.True(Math.Abs(b - (1 - 0.3 * Math.Exp(-1))) < 1e-12, $"b {b}");
+        Assert.True(Math.Abs(a - (1 + ramp * 0.3 * Math.Exp(-1))) < 1e-12, $"a {a}");
+        Assert.True(Math.Abs(b - (1 - ramp * 0.3 * Math.Exp(-1))) < 1e-12, $"b {b}");
     }
 
     // ------------------------------------------------------------------ 20
@@ -652,5 +655,29 @@ public sealed class BiasTests
         Assert.Equal(1, Bias.StateBias(state, "ok", "temp", lead, seg).N);
         Assert.All(state.Pending, p => Assert.True(p.Done));
         Assert.True(Math.Abs(state.Gate[LeadKey(lead)].Raw - 1) < 1e-12);
+    }
+
+    // ------------------------------------------------------------------ 22
+    [Fact]
+    public void SkillFactorsStartNearOneOneLuckySampleDoesNotTakeTheWeight()
+    {
+        var now = Utc(2026, 1, 10, 6);
+        var state = BiasCorrection.CreateState(Station);
+        foreach (var (source, mae) in new[] { ("a", 0.1), ("b", 1.5), ("c", 1.5) })
+            foreach (var lead in B.LeadHours)
+                for (var seg = 0; seg < (int)(24 / B.SegmentHours); seg++)
+                    state.Table[$"{source}|temp|{lead}|{seg}"] = new BiasCell { Num = 0, Den = 1, N = 1, Ad = mae };
+        JsonElement Mk(string source) => JsonSerializer.SerializeToElement(new
+        {
+            source, label = source, current = new { time = now, temp = 10 }, hourly = Array.Empty<object>(), daily = Array.Empty<object>()
+        }, Web);
+        var result = Bias.ApplyToSources(new[] { Mk("a"), Mk("b"), Mk("c") }, new[] { new BiasLearn(state, 1, 5) }, now, 0, 0);
+        // full step: lw(a) ≈ 1.89, lw(b) ≈ 0.56; after one sample only 1/(1+n0) of that step
+        double invA = 1 / 0.09, invB = 1 / 2.25, mean = (invA + 2 * invB) / 3, ramp = 1 / (1 + B.N0);
+        var a = result[0].GetProperty("current").GetProperty("lw").GetDouble();
+        var b = result[1].GetProperty("current").GetProperty("lw").GetDouble();
+        Assert.True(Math.Abs(a - (1 + ramp * (0.5 * invA / mean - 0.5))) < 1e-12, $"a {a}");
+        Assert.True(Math.Abs(b - (1 + ramp * (0.5 * invB / mean - 0.5))) < 1e-12, $"b {b}");
+        Assert.True(a < 1.1 && b > 0.95, $"still close to equal: a {a}, b {b}");
     }
 }
