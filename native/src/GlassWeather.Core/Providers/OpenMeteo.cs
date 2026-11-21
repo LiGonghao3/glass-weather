@@ -125,7 +125,10 @@ public sealed class OpenMeteo(IWeatherHttp http)
             var code = Column(d, "weather_code", i);
             return ToJson(new
             {
-                date, max, min = Number("temperature_2m_min"), cat = code.HasValue() ? FromWmo(code.Num(allowEmpty: true)) : null,
+                // daytime median of this model's own hours (backtest #4); Open-Meteo's daily code (the day's worst hour)
+                // only when the hours are missing
+                date, max, min = Number("temperature_2m_min"),
+                cat = DailyCategory(hourly, date, tzOffset) ?? (code.HasValue() ? FromWmo(code.Num(allowEmpty: true)) : null),
                 pop = Number("precipitation_probability_max"), sunrise = ToEpoch(Column(d, "sunrise", i).Text()),
                 sunset = ToEpoch(Column(d, "sunset", i).Text()), uv = Number("uv_index_max")
             });

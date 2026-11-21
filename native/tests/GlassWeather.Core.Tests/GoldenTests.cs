@@ -66,6 +66,7 @@ public sealed class GoldenTests
             "providers/metar.parseMetar" => Metar.Parse(a[0], Time(1)),
             "providers/metar.metarToCat" => ToJson(Metar.ToCategory(Text(0), Text(1))),
             "providers/metar.rhFrom" => ToJson(Metar.RelativeHumidity(Number(0), Number(1))),
+            "codes.dailyCat" => ToJson(WeatherCodes.DailyCategory(a[0].Rows(), Text(1), (int)(Number(2) ?? 0))),
             "providers/metar.metarWet" => ToJson(Metar.Wet(a.Length > 0 ? a[0] : default)),
             "provider.fetch" => await Fetch(a),
             _ => throw new InvalidOperationException("Unmapped operation " + op)

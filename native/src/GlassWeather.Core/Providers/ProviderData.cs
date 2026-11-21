@@ -61,7 +61,8 @@ internal static class ProviderData
             .Select(g => ToJson(new
             {
                 date = g.Key, max = g.Max(h => h.Num("temp")), min = g.Min(h => h.Num("temp")),
-                cat = g.Select(h => h.Text("cat")).OfType<string>().Where(Categories.ContainsKey)
+                // daytime median like the Open-Meteo models; the day's worst hour only when daytime hours are missing
+                cat = DailyCategory(g, g.Key, tzOffset) ?? g.Select(h => h.Text("cat")).OfType<string>().Where(Categories.ContainsKey)
                     .OrderByDescending(cat => Categories[cat].Severity).FirstOrDefault(),
                 pop = g.Max(h => h.Num("pop")), sunrise = (long?)null, sunset = (long?)null, uv = (double?)null
             })).ToArray();

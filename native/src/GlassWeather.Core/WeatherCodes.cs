@@ -80,6 +80,39 @@ public static class WeatherCodes
     private static readonly string[] WindNames = ["北", "东北", "东", "东南", "南", "西南", "西", "西北"];
     private static readonly int[] BeaufortThresholds = [1, 6, 12, 20, 29, 39, 50, 62, 75, 89, 103, 118];
 
+    // codes.js dailyCat — daily category of ONE source from its own hourly categories (docs/backtest-4.md section 5):
+    // any precipitation hour in the local day → the day's most severe precipitation (first one on ties); otherwise the
+    // median sky level of the daytime hours 08–18 local (clear 0, few 1, partly 2, overcast 3; fog, haze, dust count as
+    // overcast), the clearer middle on an even count; fewer than 9 daytime hours → null (callers fall back). A day used
+    // to be its single worst hour, so one overcast hour made it overcast (daily hit rate 37 % → 51 %).
+    private static readonly Dictionary<string, int> SkyRank = new()
+    {
+        ["clear"] = 0, ["few"] = 1, ["partly"] = 2, ["overcast"] = 3, ["fog"] = 3, ["haze"] = 3, ["dust"] = 3
+    };
+    private static readonly string[] SkyOfRank = ["clear", "few", "partly", "overcast"];
+
+    public static string? DailyCategory(IEnumerable<System.Text.Json.JsonElement> hourly, string? date, int tzOffset)
+    {
+        string? wet = null;
+        var day = new List<int>();
+        foreach (var h in hourly)
+        {
+            if (h.Epoch("t") is not { } t || h.Text("cat") is not { } cat || !Categories.TryGetValue(cat, out var info)) continue;
+            if (WeatherJson.LocalDate(t, tzOffset) != date) continue;
+            if (info.Precipitation)
+            {
+                if (wet == null || info.Severity > Categories[wet].Severity) wet = cat;
+                continue;
+            }
+            var hour = DateTimeOffset.FromUnixTimeMilliseconds(t + tzOffset * 1000L).Hour;
+            if (hour is >= 8 and <= 18 && SkyRank.TryGetValue(cat, out var rank)) day.Add(rank);
+        }
+        if (wet != null) return wet;
+        if (day.Count < 9) return null;
+        day.Sort();
+        return SkyOfRank[day[(day.Count - 1) / 2]];
+    }
+
     public static string WindDirection(double? deg) =>
         deg is { } d && double.IsFinite(d) ? WindNames[(int)Round((d % 360 + 360) % 360 / 45) % 8] + "风" : "";
 
