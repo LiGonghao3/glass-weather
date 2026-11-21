@@ -45,6 +45,14 @@
     "maxErrorC": 15,
     "safetyNote": "staleDays and maxErrorC are safety limits, not fitted: a key whose newest sample is older than staleDays fades with e-folding memoryDays (an old bias may be out of season); a forecast error above maxErrorC °C is a broken report or model run and is not learned."
   },
+  "precipCall": {
+    "source": "docs/backtest-5.md section 7",
+    "hourlyWetShare": 0.5,
+    "dailyWetShare": 0.7,
+    "dailyWetMm": 0.2,
+    "dailyMinHours": 20,
+    "note": "Rain/no-rain on the card: an hour is wet when >= hourlyWetShare of the source weight says precipitation, a day when >= dailyWetShare does; a source's day is wet when its daily total is >= dailyWetMm (needs dailyMinHours hours with an amount, else any precipitation hour). Current conditions keep 0.4 (not tested)."
+  },
   "popCal": {
     "source": "docs/backtest-3.md section 9",
     "binEdges": [0.5, 10, 20, 30, 40, 50, 60, 70, 80, 90],

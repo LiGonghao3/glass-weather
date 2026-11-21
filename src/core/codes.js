@@ -31,7 +31,9 @@ function fromWmo(code) {
   if (c === 2) return 'partly';
   if (c === 3) return 'overcast';
   if (c === 45 || c === 48) return 'fog';
-  if (c >= 51 && c <= 55) return 'drizzle';
+  // 51/53/55 are the models' "small amount" codes, not a drizzle forecast: when it really rained in those hours it was
+  // rain 87 % of the time (backtest #5 section 5), so they are shown as light rain
+  if (c >= 51 && c <= 55) return 'lightRain';
   if (c === 56 || c === 57 || c === 66 || c === 67) return 'freezing';
   if (c === 61) return 'lightRain';
   if (c === 63) return 'rain';
@@ -129,25 +131,35 @@ function aqiCategory(aqi) {
 // - otherwise the median sky level of the daytime hours 08:00–18:00 local (clear 0, few 1, partly 2, overcast 3; fog,
 //   haze and dust count as overcast); an even count takes the lower (clearer) middle;
 // - fewer than 9 daytime hours with a category → null (the caller falls back to its old rule).
+// Rain/snow (backtest #5): when >= precipCall.dailyMinHours hours of the day carry an amount (`precip`, mm), the day is
+// wet only if the total is >= precipCall.dailyWetMm (its category: the most severe precipitation hour, or fromWmo(51)
+// when no hour has a precipitation category); a dry day's daytime precipitation hours count as overcast in the median.
+// With fewer amounts (NWS, HKO) any precipitation hour still makes the day wet.
 // Before, a day was its single worst hour, so one overcast hour made the whole day overcast: on days that were actually
 // clear, half the icons said overcast (backtest #4: daily hit rate 37 % → 51 %, every continent better or equal).
 const SKY_RANK = { clear: 0, few: 1, partly: 2, overcast: 3, fog: 3, haze: 3, dust: 3 };
 const SKY_OF_RANK = ['clear', 'few', 'partly', 'overcast'];
+const PRECIP_CALL = require('./fusion/priors.json').precipCall || {};
 function dailyCat(hourly, date, tzOffset = 0) {
-  let wet = null;
+  let wet = null, amounts = 0, total = 0;
   const day = [];
   for (const h of hourly || []) {
-    if (!h || h.t == null || !Number.isFinite(h.t) || !h.cat || !CATEGORIES[h.cat]) continue;
+    if (!h || h.t == null || !Number.isFinite(h.t)) continue;
     const local = new Date(h.t + tzOffset * 1000);
     if (local.toISOString().slice(0, 10) !== date) continue;
-    if (CATEGORIES[h.cat].precip) {
-      if (!wet || CATEGORIES[h.cat].sev > CATEGORIES[wet].sev) wet = h.cat;
-      continue;
-    }
+    if (h.precip != null && Number.isFinite(h.precip)) { amounts++; total += h.precip; }
+    if (!h.cat || !CATEGORIES[h.cat]) continue;
+    const isWet = CATEGORIES[h.cat].precip;
+    if (isWet && (!wet || CATEGORIES[h.cat].sev > CATEGORIES[wet].sev)) wet = h.cat;
     const hour = local.getUTCHours();
-    if (hour >= 8 && hour <= 18 && SKY_RANK[h.cat] != null) day.push(SKY_RANK[h.cat]);
+    if (hour >= 8 && hour <= 18) {
+      const rank = isWet ? 3 : SKY_RANK[h.cat];
+      if (rank != null) day.push(rank);
+    }
   }
-  if (wet) return wet;
+  if (PRECIP_CALL.dailyWetMm != null && amounts >= (PRECIP_CALL.dailyMinHours ?? 20)) {
+    if (total >= PRECIP_CALL.dailyWetMm - 1e-9) return wet || fromWmo(51);
+  } else if (wet) return wet;
   if (day.length < 9) return null;
   day.sort((a, b) => a - b);
   return SKY_OF_RANK[day[Math.floor((day.length - 1) / 2)]];

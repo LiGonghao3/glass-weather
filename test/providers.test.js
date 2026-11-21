@@ -2,7 +2,7 @@
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
-const { CATEGORIES, dailyCat } = require('../src/core/codes');
+const { CATEGORIES, dailyCat, fromWmo } = require('../src/core/codes');
 const hko = require('../src/core/providers/hko');
 const nws = require('../src/core/providers/nws');
 const brightsky = require('../src/core/providers/brightsky');
@@ -368,6 +368,37 @@ t('dailyCat: a day is its daytime median sky, rain/snow from any hour (backtest 
   assert.equal(dailyCat(null, '2026-11-20', tz), null);
   // unknown categories and missing times are ignored
   assert.equal(dailyCat(day('clear', { 14: 'notACategory' }).concat([{ t: null, cat: 'rain' }]), '2026-11-20', tz), 'clear');
+});
+
+t('dailyCat with amounts: a source day is wet only from 0.2 mm in total (backtest #5)', () => {
+  const H = 3600e3;
+  const tz = 8 * 3600;
+  const day0 = Date.UTC(2026, 10, 20) - tz * 1000;
+  // a full local day: every hour has an amount; `over` sets {cat, precip} for some hours
+  const day = (cat, over = {}) => Array.from({ length: 24 }, (_, h) => ({ t: day0 + h * H, cat, precip: 0, ...(over[h] || {}) }));
+  const D = '2026-11-20';
+  // (5) 0.1 mm at 03:00 (drizzle), daytime few → few (it was a drizzle day)
+  assert.equal(dailyCat(day('few', { 3: { cat: 'drizzle', precip: 0.1 } }), D, tz), 'few');
+  // (6) 0.1 mm at 03:00 and at 15:00 → 0.2 mm → wet, the hours' own category
+  assert.equal(dailyCat(day('few', { 3: { cat: 'drizzle', precip: 0.1 }, 15: { cat: 'drizzle', precip: 0.1 } }), D, tz), 'drizzle');
+  // the most severe precipitation hour names the day
+  assert.equal(dailyCat(day('few', { 3: { cat: 'drizzle', precip: 0.1 }, 15: { cat: 'heavyRain', precip: 5 } }), D, tz), 'heavyRain');
+  // (7) 0.3 mm in hours whose category is not precipitation (ICON's own codes) → fromWmo(51), shown as light rain
+  assert.equal(dailyCat(day('partly', { 6: { precip: 0.1 }, 7: { precip: 0.1 }, 8: { precip: 0.1 } }), D, tz), fromWmo(51));
+  assert.equal(fromWmo(51), 'lightRain');
+  // (8) 0.1 mm at 12:00 in an otherwise clear daytime → the rain hour counts as overcast in the median → clear
+  assert.equal(dailyCat(day('clear', { 12: { cat: 'lightRain', precip: 0.1 } }), D, tz), 'clear');
+  // (9) only 18 hours with an amount → the old rule: any precipitation hour makes the day wet
+  const partial = day('clear', { 3: { cat: 'lightRain', precip: 0.1 } });
+  for (const h of [0, 1, 2, 20, 21, 22]) delete partial[h].precip;
+  assert.equal(dailyCat(partial, D, tz), 'lightRain');
+});
+
+t('fromWmo: the small-amount codes 51/53/55 are light rain, not drizzle (backtest #5 section 5)', () => {
+  for (const c of [51, 53, 55]) assert.equal(fromWmo(c), 'lightRain', `code ${c}`);
+  assert.equal(fromWmo(56), 'freezing');
+  assert.equal(fromWmo(61), 'lightRain');
+  assert.equal(fromWmo(63), 'rain');
 });
 
 t('metar: wet/dry truth (backtest-3 section 2); precipitation, RE groups and p01i are wet, VC/TS/BL/DR/IC and trends dry', () => {

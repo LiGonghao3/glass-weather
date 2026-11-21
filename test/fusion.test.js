@@ -1,6 +1,6 @@
 // node test/fusion.test.js — robustness checks for the fusion engine (no network, no Electron)
 const assert = require('node:assert');
-const { fuse, fuseNumber, staleFactor } = require('../src/core/fusion/fuse');
+const { fuse, fuseNumber, staleFactor, fuseCategory } = require('../src/core/fusion/fuse');
 const { applyNowcast } = require('../src/core/fusion/nowcast');
 const P = require('../src/core/fusion/priors.json');
 
@@ -254,6 +254,23 @@ t('per-horizon shares: a short-range model drops out of days 3–7', () => {
   assert.ok(Math.abs(k.shares.h48 - 0.5) < 1e-9, k.shares.h48);
   assert.equal(k.shares.d37, 0);
   assert.equal(r.sources.find(s => s.source === 'om_ecmwf').shares.d37, 1);
+});
+
+t('fuseCategory: rain needs 50 % of the weight for an hour and 70 % for a day (backtest #5)', () => {
+  const PC = require('../src/core/fusion/priors.json').precipCall;
+  const votes = (spec) => spec.flatMap(([cat, n]) => Array.from({ length: n }, () => ({ cat, w: 1 })));
+  // 7 equal sources: 3 drizzle + 4 overcast → hourly overcast (it was drizzle at 40 %); 4 light rain + 3 overcast → rain
+  assert.equal(fuseCategory(votes([['drizzle', 3], ['overcast', 4]]), PC.hourlyWetShare), 'overcast');
+  assert.equal(fuseCategory(votes([['drizzle', 3], ['overcast', 4]])), 'drizzle', 'default 0.4 unchanged (current conditions)');
+  assert.equal(fuseCategory(votes([['lightRain', 4], ['overcast', 3]]), PC.hourlyWetShare), 'lightRain');
+  // 6 equal sources, exactly 50 %: rain (floating-point margin), also at the default
+  assert.equal(fuseCategory(votes([['lightRain', 3], ['partly', 3]]), PC.hourlyWetShare), 'lightRain');
+  assert.equal(fuseCategory(votes([['lightRain', 3], ['partly', 3]])), 'lightRain');
+  // days, 7 equal sources: 5 light rain + 2 clear (71 %) → rain; 4 + 3 (57 %) → clear (it was rain)
+  assert.equal(fuseCategory(votes([['lightRain', 5], ['clear', 2]]), PC.dailyWetShare), 'lightRain');
+  assert.equal(fuseCategory(votes([['lightRain', 4], ['clear', 3]]), PC.dailyWetShare), 'clear');
+  // the share is by weight, not by count: one heavy source can carry it
+  assert.equal(fuseCategory([{ cat: 'rain', w: 3 }, { cat: 'clear', w: 1 }, { cat: 'clear', w: 1 }], PC.hourlyWetShare), 'rain');
 });
 
 console.log(`\n${passed} passed`);

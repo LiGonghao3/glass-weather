@@ -6,6 +6,8 @@ const {
   BASE_WEIGHTS, WEIGHTS_ARE_TEST, LAPSE, MAX_OBS_AGE_MIN, forecastWeight, modelMeanVar, obsVar, obsToModelRatio, OBS_WEIGHTING,
 } = require('./priors');
 const P_DEFAULT_VOTE = require('./priors.json').forecast.default;
+// rain/no-rain shares for hours and days (backtest #5); missing → the old 0.4
+const PRECIP_CALL = { hourlyWetShare: 0.4, dailyWetShare: 0.4, ...(require('./priors.json').precipCall || {}) };
 
 // physically plausible ranges: anything outside is a broken value, not weather
 const SANE = {
@@ -61,12 +63,15 @@ function fuseAngle(items) {
 }
 
 // items: [{cat, w}]
-function fuseCategory(items) {
+// wetShare: the weight share that must say precipitation before precipitation is shown. Backtest #5: 0.5 for hours and
+// 0.7 for days (priors precipCall); the default 0.4 stays for current conditions, which were not tested. A small margin
+// keeps "3 of 6 equal sources" at exactly 50 %.
+function fuseCategory(items, wetShare = 0.4) {
   const xs = items.filter(i => i.cat && CATEGORIES[i.cat] && i.w > 0);
   if (!xs.length) return null;
   const W = xs.reduce((a, b) => a + b.w, 0);
   const pw = xs.filter(i => CATEGORIES[i.cat].precip).reduce((a, b) => a + b.w, 0);
-  const pool = pw / W >= 0.4 ? xs.filter(i => CATEGORIES[i.cat].precip) : xs.filter(i => !CATEGORIES[i.cat].precip);
+  const pool = pw / W >= wetShare - 1e-9 ? xs.filter(i => CATEGORIES[i.cat].precip) : xs.filter(i => !CATEGORIES[i.cat].precip);
   const score = {};
   for (const i of pool) score[i.cat] = (score[i.cat] || 0) + i.w;
   return Object.keys(score).sort((a, b) => score[b] - score[a] || CATEGORIES[b].sev - CATEGORIES[a].sev)[0];
@@ -111,7 +116,7 @@ function fuse(sources, { userWeights = {}, now = Date.now(), tzOffset = 0, eleva
       max: fuseNumber(pick('max'), 'max').value,
       min: fuseNumber(pick('min'), 'min').value,
       pop: fuseNumber(pick('pop'), 'pop').value,
-      cat: fuseCategory(L.map(x => ({ cat: x.d.cat, w: wf(x.src) }))),
+      cat: fuseCategory(L.map(x => ({ cat: x.d.cat, w: wf(x.src) })), PRECIP_CALL.dailyWetShare),
       sunrise: qw?.sunrise || om.sunrise, sunset: qw?.sunset || om.sunset,
       uv: fuseNumber(pick('uv'), 'uv').value,
     };
@@ -139,7 +144,7 @@ function fuse(sources, { userWeights = {}, now = Date.now(), tzOffset = 0, eleva
       t,
       temp: fuseNumber(L.map(x => ({ v: x.h.temp, w: wf(x.src) * (x.h.lw ?? 1), s: x.src.source })), 'temp').value,
       pop: fuseNumber(L.map(x => ({ v: x.h.pop, w: wf(x.src), s: x.src.source })), 'pop').value,
-      cat: fuseCategory(L.map(x => ({ cat: x.h.cat, w: wf(x.src) }))),
+      cat: fuseCategory(L.map(x => ({ cat: x.h.cat, w: wf(x.src) })), PRECIP_CALL.hourlyWetShare),
       isDay: isDayAt(t),
     };
   });
