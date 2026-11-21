@@ -225,8 +225,11 @@ function prune(state, now) {
 // Local skill weights (backtest #2 question 6): each temperature value also gets `lw`, a factor on its fusion weight,
 //     lw = ½ + ½ · inv / mean(inv over the sources that have a score at that hour),  inv = 1 / max(MAE, 0.3)²
 // with MAE the decaying error after correction at the nearest learning station for that lead and time of day. This is
-// the "shrunk halfway to equal weights" rule; a source without a score yet gets 1. A stale score fades back towards 1
-// with the same freshness as the correction.
+// the "shrunk halfway to equal weights" rule; a source without a score yet gets 1. Backtest #2 measured this rule after
+// 45 days of scores; with only a few, one lucky hour gave a source half the weight. So the step away from 1 is also
+// shrunk by the score's own sample count, n/(n+n0) (the same start-up shrinkage as the correction), and a stale score
+// fades back towards 1 with the same freshness as the correction:
+//     lw = 1 + n/(n+n0) · freshness · (½ + ½ · inv/mean − 1)
 function applyToSources(sources, learn, { now = Date.now(), lon = 0, tzOffset = 0 } = {}) {
   const near = (learn || []).find(l => l.k > 0);
   const scoreSt = (learn || [])[0]?.state || null;
@@ -251,8 +254,9 @@ function applyToSources(sources, learn, { now = Date.now(), lon = 0, tzOffset = 
   const lw = (s, t) => {
     const v = inv(s, t), m = meanAt(t);
     if (v == null || !(m > 0)) return 1;
-    const f = stateFresh(scoreSt, s.source, 'temp', leadBin(hoursAhead(t)), segment(t, lon), now);
-    return 1 + f * (0.5 + 0.5 * v / m - 1);
+    const c = scoreSt.table[key(s.source, 'temp', leadBin(hoursAhead(t)), segment(t, lon))];
+    const w = (c.n / (c.n + B.n0)) * freshness(c, now);
+    return 1 + w * (0.5 + 0.5 * v / m - 1);
   };
   return sources.map((s) => {
     if (!eligible(s)) return s;

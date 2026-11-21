@@ -371,15 +371,17 @@ t('applyToSources: local skill factors lw / lwMax / lwMin from the MAE table', (
   const [a, b, c, obs] = bias.applyToSources([mk('a', 10), mk('b', 11), mk('c', 12), observed],
     [{ state, k: 1, distKm: 5 }], { now, lon: 0, tzOffset: 0 });
   // inv = 1/max(MAE, 0.3)²: inv(a) = 4, inv(b) = 1, mean = 2.5
-  // lw(a) = ½ + ½·4/2.5 = 1.3; lw(b) = ½ + ½·1/2.5 = 0.7
-  assert.ok(Math.abs(a.current.lw - 1.3) < 1e-12, `a current lw ${a.current.lw}`);
-  assert.ok(Math.abs(a.hourly[0].lw - 1.3) < 1e-12, `a hourly lw ${a.hourly[0].lw}`);
-  assert.ok(Math.abs(a.daily[0].lwMax - 1.3) < 1e-12, `a lwMax ${a.daily[0].lwMax}`);
-  assert.ok(Math.abs(a.daily[0].lwMin - 1.3) < 1e-12, `a lwMin ${a.daily[0].lwMin}`);
-  assert.ok(Math.abs(b.current.lw - 0.7) < 1e-12, `b current lw ${b.current.lw}`);
-  assert.ok(Math.abs(b.hourly[0].lw - 0.7) < 1e-12, `b hourly lw ${b.hourly[0].lw}`);
-  assert.ok(Math.abs(b.daily[0].lwMax - 0.7) < 1e-12, `b lwMax ${b.daily[0].lwMax}`);
-  assert.ok(Math.abs(b.daily[0].lwMin - 0.7) < 1e-12, `b lwMin ${b.daily[0].lwMin}`);
+  // full step: lw(a) = ½ + ½·4/2.5 = 1.3; lw(b) = ½ + ½·1/2.5 = 0.7; with n = 100 samples only n/(n+n0) of the step
+  const ramp = 100 / (100 + B.n0);
+  const la = 1 + ramp * 0.3, lb = 1 - ramp * 0.3;
+  assert.ok(Math.abs(a.current.lw - la) < 1e-12, `a current lw ${a.current.lw}`);
+  assert.ok(Math.abs(a.hourly[0].lw - la) < 1e-12, `a hourly lw ${a.hourly[0].lw}`);
+  assert.ok(Math.abs(a.daily[0].lwMax - la) < 1e-12, `a lwMax ${a.daily[0].lwMax}`);
+  assert.ok(Math.abs(a.daily[0].lwMin - la) < 1e-12, `a lwMin ${a.daily[0].lwMin}`);
+  assert.ok(Math.abs(b.current.lw - lb) < 1e-12, `b current lw ${b.current.lw}`);
+  assert.ok(Math.abs(b.hourly[0].lw - lb) < 1e-12, `b hourly lw ${b.hourly[0].lw}`);
+  assert.ok(Math.abs(b.daily[0].lwMax - lb) < 1e-12, `b lwMax ${b.daily[0].lwMax}`);
+  assert.ok(Math.abs(b.daily[0].lwMin - lb) < 1e-12, `b lwMin ${b.daily[0].lwMin}`);
   // a source without a score at that instant gets 1
   assert.equal(c.current.lw, 1);
   assert.equal(c.hourly[0].lw, 1);
@@ -441,9 +443,10 @@ t('freshness: a stale skill factor fades back towards 1', () => {
   }
   const mk = (source) => ({ source, label: source, current: { time: now, temp: 10 }, hourly: [], daily: [] });
   const [a, b] = bias.applyToSources([mk('a'), mk('b')], [{ state, k: 1, distKm: 5 }], { now, lon: 0, tzOffset: 0 });
-  // fresh they would be 1.3 / 0.7 (test 16); one memory past staleDays only 1/e of the step from 1 is left
-  assert.ok(Math.abs(a.current.lw - (1 + 0.3 * Math.exp(-1))) < 1e-12, `a ${a.current.lw}`);
-  assert.ok(Math.abs(b.current.lw - (1 - 0.3 * Math.exp(-1))) < 1e-12, `b ${b.current.lw}`);
+  // fresh they would be 1 ± ramp·0.3 (test 16); one memory past staleDays only 1/e of that step is left
+  const ramp = 100 / (100 + B.n0);
+  assert.ok(Math.abs(a.current.lw - (1 + ramp * 0.3 * Math.exp(-1))) < 1e-12, `a ${a.current.lw}`);
+  assert.ok(Math.abs(b.current.lw - (1 - ramp * 0.3 * Math.exp(-1))) < 1e-12, `b ${b.current.lw}`);
 });
 
 // ------------------------------------------------------------------ 20
@@ -473,6 +476,28 @@ t('bad data: a forecast error above maxErrorC is not learned', () => {
   assert.ok(state.pending.every((p) => p.done), 'both are marked scored');
   // the gate only sees the normal forecast
   assert.ok(Math.abs(state.gate[lead].raw - 1) < 1e-12, `gate raw ${state.gate[lead].raw}`);
+});
+
+// ------------------------------------------------------------------ 22
+t('skill factors start near 1: one lucky sample does not take the weight', () => {
+  const now = Date.UTC(2026, 0, 10, 6);
+  const state = bias.createState(STATION);
+  const segs = 24 / B.segmentHours;
+  // a: one sample with a tiny error; b and c: one sample each with a normal error
+  for (const [source, mae] of [['a', 0.1], ['b', 1.5], ['c', 1.5]]) {
+    for (const lead of B.leadHours) {
+      for (let seg = 0; seg < segs; seg++) state.table[`${source}|temp|${lead}|${seg}`] = { num: 0, den: 1, n: 1, ad: mae };
+    }
+  }
+  const mk = (source) => ({ source, label: source, current: { time: now, temp: 10 }, hourly: [], daily: [] });
+  const [a, b] = bias.applyToSources([mk('a'), mk('b'), mk('c')], [{ state, k: 1, distKm: 5 }], { now, lon: 0, tzOffset: 0 });
+  // full step: inv(a) = 1/0.3² ≈ 11.1, inv(b) = inv(c) = 1/1.5² ≈ 0.44, mean ≈ 4.0 → lw(a) ≈ 1.89, lw(b) ≈ 0.56;
+  // after one sample only 1/(1+n0) of that step
+  const invA = 1 / 0.09, invB = 1 / 2.25, mean = (invA + 2 * invB) / 3;
+  const ramp = 1 / (1 + B.n0);
+  assert.ok(Math.abs(a.current.lw - (1 + ramp * (0.5 * invA / mean - 0.5))) < 1e-12, `a ${a.current.lw}`);
+  assert.ok(Math.abs(b.current.lw - (1 + ramp * (0.5 * invB / mean - 0.5))) < 1e-12, `b ${b.current.lw}`);
+  assert.ok(a.current.lw < 1.1 && b.current.lw > 0.95, `still close to equal: a ${a.current.lw}, b ${b.current.lw}`);
 });
 
 console.log(`\n${passed} passed`);
