@@ -42,6 +42,8 @@ internal static unsafe class Native
     public const uint WDA_EXCLUDEFROMCAPTURE = 0x11;
     public const uint MONITOR_DEFAULTTONEAREST = 2;
     public const uint EVENT_SYSTEM_FOREGROUND = 0x3, WINEVENT_OUTOFCONTEXT = 0, WINEVENT_SKIPOWNPROCESS = 2;
+    public const uint EVENT_SYSTEM_MINIMIZESTART = 0x16, EVENT_SYSTEM_MINIMIZEEND = 0x17;
+    public const uint EVENT_OBJECT_CLOAKED = 0x8017, EVENT_OBJECT_UNCLOAKED = 0x8018, EVENT_OBJECT_REORDER = 0x8004;
     public const int GW_HWNDPREV = 3;
     public static readonly nint HWND_TOPMOST = -1, HWND_NOTOPMOST = -2, HWND_TOP = 0;
 

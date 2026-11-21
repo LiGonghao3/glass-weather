@@ -10,7 +10,14 @@ namespace GlassWeather.Widget;
 
 internal sealed class WidgetWindow : IDisposable
 {
-    private const nint PassTimer = 1, LayerTimer = 2;
+    private const nint PassTimer = 1, LayerTimer = 2, SettleTimer = 3;
+    // Show desktop (Win+D) on 25H2 is an animation: the foreground event arrives while windows are still being minimised
+    // and cloaked, so the z-order check at that moment still finds an app window above Progman and the widget stayed
+    // hidden until the 1 s fallback timer. After any foreground / minimise / cloak event the check is now repeated every
+    // SettleMs for SettleChecks rounds (bounded and event-triggered, not a standing poll; HANDOVER 4.4 / 6.2).
+    private const uint SettleMs = 30;
+    private const int SettleChecks = 25;
+    private int settleLeft;
     private const uint DispatchMessageId = WM_APP + 4, TrayMessage = WM_APP + 5;
     private const uint WmHotkey = 0x0312, WmPowerBroadcast = 0x0218, WmSessionChange = 0x02B1;
     private const int WindowLock = 7, WindowUnlock = 8;
@@ -27,7 +34,7 @@ internal sealed class WidgetWindow : IDisposable
     private readonly WndProc proc;
     private readonly WinEventProc onForeground;
     private readonly uint taskbarCreated = RegisterWindowMessage("TaskbarCreated");
-    private readonly nint hook;
+    private readonly nint hook, minimizeHook, cloakHook, reorderHook;
     private readonly ShellTray? tray;
     private readonly ConcurrentQueue<Action> actions = new();
     private IReadOnlyList<WeatherLocationState> locations = [];
@@ -88,6 +95,14 @@ internal sealed class WidgetWindow : IDisposable
         if (options.Shots == null)
         {
             hook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, 0, onForeground, 0, 0,
+                WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+            minimizeHook = SetWinEventHook(EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND, 0, onForeground, 0, 0,
+                WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+            cloakHook = SetWinEventHook(EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED, 0, onForeground, 0, 0,
+                WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+            // Progman being raised over the widget is a z-order change: react to it at once (measured: the desktop
+            // covers the widget ~37 ms after Win+D; with only the settle checks it stayed covered ~30 ms more)
+            reorderHook = SetWinEventHook(EVENT_OBJECT_REORDER, EVENT_OBJECT_REORDER, 0, onForeground, 0, 0,
                 WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
             WTSRegisterSessionNotification(Hwnd, 0);
             if (!options.Isolated)
@@ -291,7 +306,6 @@ internal sealed class WidgetWindow : IDisposable
         switch (layer)
         {
             case Layer.Top: Z(HWND_TOPMOST); break;
-            case Layer.Normal: Z(HWND_NOTOPMOST); Z(HWND_TOP); break;
             default: Z(HWND_NOTOPMOST); Z(1); CheckDesktop(); break;
         }
     }
@@ -322,8 +336,21 @@ internal sealed class WidgetWindow : IDisposable
 
     private void OnForeground(nint hook, uint ev, nint hwnd, int obj, int child, uint thread, uint time)
     {
+        // cloak events also come for child objects; only whole windows can change what covers the desktop
+        if (ev is EVENT_OBJECT_CLOAKED or EVENT_OBJECT_UNCLOAKED && (obj != 0 || child != 0)) return;
+        if (ev == EVENT_OBJECT_REORDER)
+        {
+            // frequent (any z-order change anywhere): only the cheap check, no settle rounds
+            if (layer == Layer.Desktop && !hidden) CheckDesktop();
+            return;
+        }
         CheckDesktop();
         UpdateCaptureAllowed();
+        if (layer == Layer.Desktop && !hidden)
+        {
+            settleLeft = SettleChecks;
+            SetTimer(Hwnd, SettleTimer, SettleMs, 0);
+        }
     }
 
     private void UpdateCaptureAllowed()
@@ -510,6 +537,10 @@ internal sealed class WidgetWindow : IDisposable
                 else if (!InWindow(p) || InCard(hx, hy)) { SetPassThrough(false); HoverAt(hx, hy); }
                 return 0;
             case WM_TIMER when wp == LayerTimer: CheckDesktop(); UpdateCaptureAllowed(); return 0;
+            case WM_TIMER when wp == SettleTimer:
+                CheckDesktop();
+                if (--settleLeft <= 0 || layer != Layer.Desktop || hidden) { KillTimer(Hwnd, SettleTimer); UpdateCaptureAllowed(); }
+                return 0;
             case WM_NCMOUSEMOVE:
             case WM_MOUSEMOVE:
                 if (moving) return 0;
@@ -756,7 +787,7 @@ internal sealed class WidgetWindow : IDisposable
     // main.js widgetMenuItems() + buildTray(): same labels and order
     private void ShowMenu(bool fromTray, POINT? at = null)
     {
-        var layers = new[] { (10, "桌面上"), (11, "普通"), (12, "置顶") };
+        var layers = new[] { (10, "桌面上"), (11, "置顶") };
         var pass = new MenuItem(3, "鼠标穿透", "", clickThrough && layer == Layer.Top, layer == Layer.Top,
             layer == Layer.Top ? null : "仅置顶时可用");
         var items = fromTray
@@ -803,7 +834,7 @@ internal sealed class WidgetWindow : IDisposable
                 Autostart.Set(options, on);
                 Persist?.Invoke(WeatherJson.ToJson(new { autostart = on }));
                 break;
-            case >= 10 and <= 12: SetLayer((Layer)(cmd - 10)); break;
+            case >= 10 and <= 11: SetLayer((Layer)(cmd - 10)); break;
         }
     }
 
@@ -824,6 +855,9 @@ internal sealed class WidgetWindow : IDisposable
         hintTimer?.Dispose();
         tray?.Dispose();
         if (hook != 0) UnhookWinEvent(hook);
+        if (minimizeHook != 0) UnhookWinEvent(minimizeHook);
+        if (cloakHook != 0) UnhookWinEvent(cloakHook);
+        if (reorderHook != 0) UnhookWinEvent(reorderHook);
         if (!options.Isolated) UnregisterHotKey(Hwnd, 1);
         WTSUnRegisterSessionNotification(Hwnd);
         if (!destroyed) DestroyWindow(Hwnd);

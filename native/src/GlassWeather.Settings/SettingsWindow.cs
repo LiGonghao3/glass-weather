@@ -78,7 +78,7 @@ internal sealed class SettingsWindow : Window
     private readonly ComboBox refresh = Select(("10", "10 分钟"), ("15", "15 分钟"), ("30", "30 分钟"));
     private readonly StackPanel glassCtl = new() { Margin = new(0, 6, 0, 10) };
     private readonly CheckBox fadeLocked = Check("开启鼠标穿透时，鼠标移到卡片上卡片淡出");
-    private readonly ComboBox layer = Select(("desktop", "在桌面上（推荐）：在所有窗口下面，显示桌面时可见"), ("normal", "普通窗口"), ("top", "始终置顶：在所有窗口上面"));
+    private readonly ComboBox layer = Select(("desktop", "在桌面上（推荐）：在所有窗口下面，显示桌面时可见"), ("top", "始终置顶：在所有窗口上面"));
     private readonly CheckBox positionLocked = Check("锁定位置（防止误拖动；点击、切换地点不受影响）");
     private readonly CheckBox clickThrough = Check("鼠标穿透（只在\"始终置顶\"时有效：鼠标可以点到卡片下面的东西）");
     private readonly CheckBox autostart = Check("开机自动启动");
@@ -512,7 +512,8 @@ internal sealed class SettingsWindow : Window
                 glassCtl.Children.Add(SliderRow(label, min, max, step, Cfg.Get("glass").Num(id) ?? def, v => Save(new { glass = new Dictionary<string, double> { [id] = v } }, renderAll: false)));
             fadeLocked.IsChecked = Cfg.Get("glass").Boolean("fadeLocked") != false;
             autostart.IsChecked = AutostartEnabled();
-            Select(layer, Cfg.Text("layer") ?? "desktop");
+            // "normal" was removed (2026-11-21); an old config with it behaves as desktop
+            Select(layer, Cfg.Text("layer") == "top" ? "top" : "desktop");
             positionLocked.IsChecked = Cfg.Flag("positionLocked");
             clickThrough.IsChecked = Cfg.Flag("clickThrough");
             clickThrough.IsEnabled = (Cfg.Text("layer") ?? "desktop") == "top";

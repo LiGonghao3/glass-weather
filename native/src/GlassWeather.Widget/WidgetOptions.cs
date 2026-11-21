@@ -5,7 +5,8 @@ using static GlassWeather.Widget.Native;
 
 namespace GlassWeather.Widget;
 
-internal enum Layer { Desktop, Normal, Top }
+// "normal" (an ordinary window) was removed on 2026-11-21: no use case; old configs and shortcuts fall back to Desktop.
+internal enum Layer { Desktop, Top }
 
 internal sealed record GlassStyle(float Blur, float Refraction, float Dispersion, float Tint, float Dark, bool FadeLocked)
 {
@@ -46,8 +47,8 @@ internal sealed record WidgetOptions(string Profile, bool Isolated, bool Preview
                 case "--show": show = true; break;
                 case "--hide": show = false; break;
                 case "--layer":
-                    layer = value switch { "desktop" => Widget.Layer.Desktop, "normal" => Widget.Layer.Normal, "top" => Widget.Layer.Top,
-                        _ => throw new ArgumentException("--layer expects desktop, normal or top") };
+                    layer = value switch { "desktop" or "normal" => Widget.Layer.Desktop, "top" => Widget.Layer.Top,
+                        _ => throw new ArgumentException("--layer expects desktop or top") };
                     break;
                 case "--position-locked": locked = Flag(option, value); break;
                 case "--click-through": pass = Flag(option, value); break;
@@ -78,7 +79,7 @@ internal sealed record WidgetOptions(string Profile, bool Isolated, bool Preview
 
     public static Layer ReadLayer(string? layer) => layer switch
     {
-        "normal" => Widget.Layer.Normal, "top" => Widget.Layer.Top, _ => Widget.Layer.Desktop
+        "top" => Widget.Layer.Top, _ => Widget.Layer.Desktop
     };
 
     private static string FullPath(string option, string value) => !string.IsNullOrWhiteSpace(value)
