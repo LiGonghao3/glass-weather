@@ -76,11 +76,13 @@ internal static class CardContent
     }
     public static string Icon(JsonElement conditions, bool? day = null)
     {
+        // Each category names the drawing it uses (codes.js / WeatherCodes `icon`): 小雨 → rain, 暴雨 → heavyRain,
+        // 冻雨 → sleet, 小雪/大雪/暴雪 → snow. Using the category name itself (as the Electron renderer did) sent those six to
+        // the plain-cloud "unknown" drawing: a cloud with a rain chance but no drops, and since backtest #5 maps the models'
+        // small-amount codes to 小雨, that was most rainy hours (2026-11-21).
         var cat = conditions.Text("cat");
-        if (cat is "lightRain" or "heavySnow" or "lightSnow" or "storm" or "freezing" or "blizzard")
-            return "unknown"; // The Electron renderer passes the category itself to weatherIcon().
-        return cat == null || !WeatherCodes.Categories.ContainsKey(cat) ? "unknown"
-            : cat + ((day ?? conditions.Boolean("isDay")) != false ? "" : "-night");
+        return cat == null || !WeatherCodes.Categories.TryGetValue(cat, out var info) ? "unknown"
+            : info.Icon + ((day ?? conditions.Boolean("isDay")) != false ? "" : "-night");
     }
 
     public static string ShortLabel(string? label)
