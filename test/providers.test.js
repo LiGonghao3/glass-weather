@@ -2,7 +2,7 @@
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
-const { CATEGORIES } = require('../src/core/codes');
+const { CATEGORIES, dailyCat } = require('../src/core/codes');
 const hko = require('../src/core/providers/hko');
 const nws = require('../src/core/providers/nws');
 const brightsky = require('../src/core/providers/brightsky');
@@ -146,7 +146,7 @@ t('NWS hourly: shapes, °C, km/h, %, tz offset, cat', () => {
   assert.ok(hourly[0].humidity >= 0 && hourly[0].humidity <= 100);
 });
 
-t('NWS daily: derived from hourly, only dates with >= 20 hours, worst cat wins', () => {
+t('NWS daily: derived from hourly, only dates with >= 20 hours, any precipitation hour wins (else daytime median)', () => {
   const { hourly, tzOffset } = nws.parseHourly(nwsHourly);
   const days = nws.aggregateDaily(hourly, tzOffset);
   assert.ok(days.length >= 2);
@@ -324,6 +324,50 @@ t('metar: weather groups and cloud cover map to categories; nearby (VC) weather 
   assert.equal(c(null, 'OVC'), 'overcast');
   assert.ok(Math.abs(metar.rhFrom(20, 20) - 100) < 1e-9);
   assert.ok(Math.abs(metar.rhFrom(20, 10) - 52.6) < 0.5);
+});
+
+t('dailyCat: a day is its daytime median sky, rain/snow from any hour (backtest #4 rule ea)', () => {
+  const H = 3600e3;
+  const tz = 8 * 3600;                                   // local = UTC+8
+  const day0 = Date.UTC(2026, 10, 20) - tz * 1000;        // 2026-11-20 00:00 local
+  const at = (h) => day0 + h * H;
+  // a full local day of hourly categories: cats[h] for local hour h
+  const series = (cats) => cats.map((cat, h) => ({ t: at(h), cat }));
+  const day = (fill, over = {}) => series(Array.from({ length: 24 }, (_, h) => (h in over ? over[h] : fill)));
+  // (i) 10 of the 11 daytime hours clear, one overcast → clear (the old worst-hour rule said overcast)
+  assert.equal(dailyCat(day('clear', { 13: 'overcast' }), '2026-11-20', tz), 'clear');
+  // (ii) 0.2 mm at 03:00 at night, daytime all clear → still a rain day
+  assert.equal(dailyCat(day('clear', { 3: 'lightRain' }), '2026-11-20', tz), 'lightRain');
+  // the most severe precipitation of the day wins, whatever the order
+  assert.equal(dailyCat(day('clear', { 3: 'heavyRain', 20: 'drizzle' }), '2026-11-20', tz), 'heavyRain');
+  // (iii) 5 daytime hours few, 6 partly → partly (median of 11)
+  const mix = {};
+  for (let h = 8; h <= 12; h++) mix[h] = 'few';
+  for (let h = 13; h <= 18; h++) mix[h] = 'partly';
+  assert.equal(dailyCat(day('overcast', mix), '2026-11-20', tz), 'partly', 'night hours do not count');
+  // (iv) only 8 valid daytime hours → null (caller falls back)
+  const sparse = day('clear');
+  for (const h of [8, 9, 10]) sparse[h].cat = null;
+  assert.equal(dailyCat(sparse, '2026-11-20', tz), null);
+  // exactly 9 valid daytime hours is enough
+  const nine = day('clear');
+  for (const h of [8, 9]) nine[h].cat = null;
+  assert.equal(dailyCat(nine, '2026-11-20', tz), 'clear');
+  // an even count takes the lower (clearer) middle: 5 clear, 5 overcast → clear
+  const even = day('fog');
+  even[18].cat = null;
+  for (let h = 8; h <= 12; h++) even[h].cat = 'clear';
+  for (let h = 13; h <= 17; h++) even[h].cat = 'overcast';
+  assert.equal(dailyCat(even, '2026-11-20', tz), 'clear');
+  // fog, haze and dust count as overcast
+  assert.equal(dailyCat(day('fog'), '2026-11-20', tz), 'overcast');
+  assert.equal(dailyCat(day('haze', { 8: 'clear', 9: 'clear' }), '2026-11-20', tz), 'overcast');
+  // only hours of that local date count; another date or no hours → null
+  assert.equal(dailyCat(day('clear'), '2026-11-21', tz), null);
+  assert.equal(dailyCat([], '2026-11-20', tz), null);
+  assert.equal(dailyCat(null, '2026-11-20', tz), null);
+  // unknown categories and missing times are ignored
+  assert.equal(dailyCat(day('clear', { 14: 'notACategory' }).concat([{ t: null, cat: 'rain' }]), '2026-11-20', tz), 'clear');
 });
 
 t('metar: wet/dry truth (backtest-3 section 2); precipitation, RE groups and p01i are wet, VC/TS/BL/DR/IC and trends dry', () => {

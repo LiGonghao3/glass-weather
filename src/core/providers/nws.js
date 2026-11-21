@@ -1,5 +1,5 @@
 // US National Weather Service (NWS) API: hourly forecast + nearest station observation, no key.
-const { CATEGORIES } = require('../codes');
+const { CATEGORIES, dailyCat } = require('../codes');
 const http = require('../http');
 
 const UA = 'GlassWeather/0.2 (desktop weather widget)';
@@ -112,7 +112,9 @@ function aggregateDaily(hourly, tzOffset) {
   return [...days.values()]
     .filter(d => d.n >= 20 && d.max != null)
     .sort((a, b) => a.date.localeCompare(b.date))
-    .map(d => ({ date: d.date, max: d.max, min: d.min, cat: d.cat, pop: d.pop, sunrise: null, sunset: null, uv: null }));
+    // daytime median like the Open-Meteo models (codes.js dailyCat); the day's worst hour only when daytime hours are missing
+    .map(d => ({ date: d.date, max: d.max, min: d.min, cat: dailyCat(hourly, d.date, tzOffset) ?? d.cat, pop: d.pop,
+      sunrise: null, sunset: null, uv: null }));
 }
 
 function haversineKm(a, b) {

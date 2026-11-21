@@ -124,4 +124,33 @@ function aqiCategory(aqi) {
   return '严重污染';
 }
 
-module.exports = { CATEGORIES, fromWmo, fromQWeather, fromText, windDirZh, beaufort, aqiCategory, COMPASS_ZH };
+// Daily category of ONE source from its own hourly categories (docs/backtest-4.md section 5, rule "ea"):
+// - any precipitation hour in the local day → the most severe precipitation category of the day (unchanged rain/snow call);
+// - otherwise the median sky level of the daytime hours 08:00–18:00 local (clear 0, few 1, partly 2, overcast 3; fog,
+//   haze and dust count as overcast); an even count takes the lower (clearer) middle;
+// - fewer than 9 daytime hours with a category → null (the caller falls back to its old rule).
+// Before, a day was its single worst hour, so one overcast hour made the whole day overcast: on days that were actually
+// clear, half the icons said overcast (backtest #4: daily hit rate 37 % → 51 %, every continent better or equal).
+const SKY_RANK = { clear: 0, few: 1, partly: 2, overcast: 3, fog: 3, haze: 3, dust: 3 };
+const SKY_OF_RANK = ['clear', 'few', 'partly', 'overcast'];
+function dailyCat(hourly, date, tzOffset = 0) {
+  let wet = null;
+  const day = [];
+  for (const h of hourly || []) {
+    if (!h || h.t == null || !Number.isFinite(h.t) || !h.cat || !CATEGORIES[h.cat]) continue;
+    const local = new Date(h.t + tzOffset * 1000);
+    if (local.toISOString().slice(0, 10) !== date) continue;
+    if (CATEGORIES[h.cat].precip) {
+      if (!wet || CATEGORIES[h.cat].sev > CATEGORIES[wet].sev) wet = h.cat;
+      continue;
+    }
+    const hour = local.getUTCHours();
+    if (hour >= 8 && hour <= 18 && SKY_RANK[h.cat] != null) day.push(SKY_RANK[h.cat]);
+  }
+  if (wet) return wet;
+  if (day.length < 9) return null;
+  day.sort((a, b) => a - b);
+  return SKY_OF_RANK[day[Math.floor((day.length - 1) / 2)]];
+}
+
+module.exports = { CATEGORIES, fromWmo, fromQWeather, fromText, windDirZh, beaufort, aqiCategory, COMPASS_ZH, dailyCat };

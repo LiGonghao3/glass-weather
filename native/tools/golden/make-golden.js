@@ -19,6 +19,7 @@ class FixedDate extends Date {
 
 const modules = {
   'fusion/fuse': ['fuse', 'fuseNumber', 'staleFactor'],
+  codes: ['dailyCat'],
   'fusion/nowcast': ['applyNowcast'],
   'providers/hko': ['parseRhrread', 'parseFnd', 'hkoIconToCat', 'psrToPop'],
   'providers/nws': ['parseHourly', 'aggregateDaily', 'parseStations', 'parseLatest', 'compassToDeg',

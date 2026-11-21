@@ -1,4 +1,4 @@
-const { fromWmo } = require('../codes');
+const { fromWmo, dailyCat } = require('../codes');
 const http = require('../http');
 
 // `upstream` = which model family the data really comes from. Sources of one family share one vote in the fusion
@@ -91,7 +91,9 @@ function parseModel(j, key, now) {
   (h.time || []).forEach((t, i) => { if (hv.temperature_2m[i] != null) hoursPerDate[t.slice(0, 10)] = (hoursPerDate[t.slice(0, 10)] || 0) + 1; });
   const daily = (d.time || []).map((date, i) => ({
     date, max: num(dv.temperature_2m_max[i]), min: num(dv.temperature_2m_min[i]),
-    cat: dv.weather_code[i] == null ? null : fromWmo(dv.weather_code[i]),
+    // daytime median of this model's own hours (codes.js dailyCat, backtest #4); Open-Meteo's daily code is the day's
+    // worst hour and is only the fallback when the hours are missing
+    cat: dailyCat(hourly, date, off) ?? (dv.weather_code[i] == null ? null : fromWmo(dv.weather_code[i])),
     pop: num(dv.precipitation_probability_max[i]),
     sunrise: dv.sunrise[i] ? toEpoch(dv.sunrise[i]) : null, sunset: dv.sunset[i] ? toEpoch(dv.sunset[i]) : null,
     uv: num(dv.uv_index_max[i]),
