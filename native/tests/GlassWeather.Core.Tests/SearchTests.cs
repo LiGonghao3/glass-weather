@@ -1,0 +1,349 @@
+using System.Globalization;
+using System.Net;
+using System.Text.Json;
+using GlassWeather.Core.Geo;
+using GlassWeather.Core.Providers;
+using Xunit;
+
+namespace GlassWeather.Core.Tests;
+
+public sealed class SearchTests
+{
+    private static readonly QWeatherCredentials Credentials = new("fixtures.invalid", "k");
+
+    // OpenStreetMap fixtures: Nominatim jsonv2 and Photon, as the services really answer
+    private const string NominatimOne = """
+        [{"lat":"39.99","lon":"116.30","name":"北京大学","display_name":"北京大学, 颐和园路, 海淀区, 北京市, 中国","category":"amenity","type":"university","address":{"road":"颐和园路","city_district":"海淀区","country":"中国"}}]
+        """;
+
+    private const string PhotonOne = """
+        {"features":[{"geometry":{"coordinates":[116.30,39.99]},"properties":{"name":"北京大学医学部","osm_key":"amenity","osm_value":"university","city":"北京市","country":"中国"}}]}
+        """;
+
+    private const string QWeatherTwoCities = """
+        {"code":"200","location":[{"name":"北京","lat":"39.90","lon":"116.40","adm2":"北京","adm1":"北京市","country":"中国"},{"name":"海淀","lat":"39.96","lon":"116.30","adm2":"海淀区","adm1":"北京市","country":"中国"}]}
+        """;
+
+    private const string OpenMeteoThree = """
+        {"results":[{"name":"Tokyo Tower","latitude":35.68,"longitude":139.69,"feature_code":"PPL","admin1":"Tokyo","country":"Japan"},{"name":"Kyoto","latitude":35.68,"longitude":139.69,"feature_code":"PPLA2","admin1":"Kyoto","country":"Japan"},{"name":"Tokyo","latitude":35.68,"longitude":139.69,"feature_code":"PPLC","admin1":"Tokyo","country":"Japan"}]}
+        """;
+
+    [Fact]
+    public void NormalizeFoldsCaseWidthPunctuationSpacesAndTraditionalCharacters()
+    {
+        Assert.Equal("北京大学新燕园校区", PlaceRanking.Normalize("北京大学（新燕园校区）"));
+        Assert.Equal("empirestatebuilding", PlaceRanking.Normalize(" Empire State, Building "));
+        Assert.Equal("abc1", PlaceRanking.Normalize("ＡＢＣ１"));
+        Assert.Equal("东京铁塔", PlaceRanking.Normalize("東京鐵塔"));
+        Assert.Equal("台北", PlaceRanking.Normalize("臺北"));
+        Assert.Equal("", PlaceRanking.Normalize(null));
+    }
+
+    [Fact]
+    public void ScoreFollowsNameAndAddressMatchTiers()
+    {
+        // 4: the name is the query
+        Assert.Equal(4.0, PlaceRanking.Score("北京大学", Place("北京大学", "")));
+
+        // 3.5: the name starts with the query
+        Assert.Equal(3.5, PlaceRanking.Score("北京大学", Place("北京大学（新燕园校区）", "")));
+
+        // 3.3: several words, the name is the longest word and the address holds the others
+        Assert.Equal(3.3, PlaceRanking.Score("上海 万科城市花园",
+            Place("万科城市花园", "闵行区 · 上海市 · 中国")));
+
+        // 3.1: several words, the name contains the longest word (and the address the rest)
+        Assert.Equal(3.1, PlaceRanking.Score("上海 万科城市花园",
+            Place("万科城市花园第三社区", "闵行区 · 上海市")));
+
+        // 3.2: the query is the name plus words of its address (no space in the query)
+        Assert.Equal(3.2, PlaceRanking.Score("上海万科城市花园",
+            Place("万科城市花园", "闵行区 · 上海市 · 中国")));
+
+        // 3: the name contains the query
+        Assert.Equal(3.0, PlaceRanking.Score("北京大学", Place("国立北京大学", "")));
+
+        // 2.5: the query's characters appear in the name in order (traditional name folded first)
+        Assert.Equal(2.5, PlaceRanking.Score("东京塔", Place("東京鐵塔", "")));
+
+        // 1 + len(name) / len(query): the name is only part of the query
+        Assert.Equal(1.5, PlaceRanking.Score("北京大学", Place("北京", "")));
+
+        // otherwise shared characters / query length: 2 of 8
+        Assert.Equal(2.0 / 8.0, PlaceRanking.Score("清华大学附属中学", Place("大学城", "")));
+
+        // empty name or empty query
+        Assert.Equal(0.0, PlaceRanking.Score("北京大学", Place("", "")));
+        Assert.Equal(0.0, PlaceRanking.Score("", Place("北京大学", "")));
+    }
+
+    [Fact]
+    public void RankOrdersByScoreWithoutDroppingOrReorderingTies()
+    {
+        var places = new[]
+        {
+            Place("国立北京大学", "", 0, 0),   // 3
+            Place("北京大学", "", 1, 1),       // 4
+            Place("第一北京大学", "", 2, 2),   // 3, tied with the first
+            Place("北京", "", 3, 3),           // 1.5
+            Place("上海", "", 4, 4),           // 0
+            Place("北京大学", "", 5, 5)        // 4, tied with the second
+        };
+
+        var ranked = PlaceRanking.Rank("北京大学", places);
+
+        Assert.Equal(places.Length, ranked.Count);
+        Assert.Equal(new[] { "北京大学", "北京大学", "国立北京大学", "第一北京大学", "北京", "上海" },
+            ranked.Select(p => p.Name));
+        // equal scores keep the input order and every item is the very same object
+        Assert.Same(places[1], ranked[0]);
+        Assert.Same(places[5], ranked[1]);
+        Assert.Same(places[0], ranked[2]);
+        Assert.Same(places[2], ranked[3]);
+        Assert.Same(places[3], ranked[4]);
+        Assert.Same(places[4], ranked[5]);
+    }
+
+    [Fact]
+    public void DedupeKeepsFirstOfCloseContainingNamesButKeepsDistinctPlaces()
+    {
+        // ~100 m apart, "海珠" is contained in "海珠区" → the first one stays
+        var samePlace = PlaceRanking.Dedupe(new[]
+        {
+            Place("海珠", "", 23.100, 113.300),
+            Place("海珠区", "", 23.1005, 113.301)
+        });
+        var kept = Assert.Single(samePlace);
+        Assert.Equal("海珠", kept.Name);
+
+        // a tower and its metro station are close but unrelated → both stay
+        var distinct = PlaceRanking.Dedupe(new[]
+        {
+            Place("广州塔", "", 23.100, 113.320),
+            Place("赤岗塔", "", 23.1005, 113.321)
+        });
+        Assert.Equal(new[] { "广州塔", "赤岗塔" }, distinct.Select(p => p.Name));
+
+        // the same name 0.01° apart is beyond the ~300 m window → both stay
+        var farApart = PlaceRanking.Dedupe(new[]
+        {
+            Place("海珠", "", 23.10, 113.30),
+            Place("海珠", "", 23.11, 113.30)
+        });
+        Assert.Equal(2, farApart.Count);
+    }
+
+    [Fact]
+    public void OsmKindAndGeoNamesKindLabelFeatures()
+    {
+        Assert.Equal("大学", PlaceRanking.OsmKind("amenity", "university"));
+        Assert.Equal("学校", PlaceRanking.OsmKind("amenity", "school"));
+        Assert.Equal("小区", PlaceRanking.OsmKind("landuse", "residential"));
+        Assert.Equal("住宅楼", PlaceRanking.OsmKind("building", "apartments"));
+        Assert.Equal("建筑", PlaceRanking.OsmKind("building", "yes"));
+        Assert.Equal("城市", PlaceRanking.OsmKind("place", "city"));
+        Assert.Equal("村", PlaceRanking.OsmKind("place", "village"));
+        Assert.Equal("行政区", PlaceRanking.OsmKind("boundary", "administrative"));
+        Assert.Equal("车站", PlaceRanking.OsmKind("railway", "station"));
+        Assert.Equal("机场", PlaceRanking.OsmKind("aeroway", "aerodrome"));
+        Assert.Equal("景点", PlaceRanking.OsmKind("tourism", "attraction"));
+        Assert.Equal("公园", PlaceRanking.OsmKind("leisure", "park"));
+        Assert.Equal("塔", PlaceRanking.OsmKind("man_made", "tower"));
+        Assert.Null(PlaceRanking.OsmKind("unknown_key", "value"));
+
+        Assert.Equal("城市", PlaceRanking.GeoNamesKind("PPLC"));
+        Assert.Equal("城镇", PlaceRanking.GeoNamesKind("PPL"));
+        Assert.Equal("行政区", PlaceRanking.GeoNamesKind("ADM2"));
+        Assert.Null(PlaceRanking.GeoNamesKind(null));
+    }
+
+    [Fact]
+    public async Task SearchOsmAsyncMergesNominatimThenPhotonAndToleratesOneFailure()
+    {
+        static bool IsNominatim(string url) =>
+            url.StartsWith("https://nominatim.openstreetmap.org/search?", StringComparison.Ordinal);
+        static bool IsPhoton(string url) =>
+            url.StartsWith("https://photon.komoot.io/api/?", StringComparison.Ordinal);
+
+        var http = new FixtureHttp(url => IsNominatim(url) ? Ok(NominatimOne)
+            : IsPhoton(url) ? Ok(PhotonOne)
+            : Unexpected(url));
+        var merged = await new PlaceSearch(http).SearchOsmAsync("北京大学", CancellationToken.None);
+
+        Assert.Equal(2, merged.Count);
+        Assert.Equal("北京大学", merged[0].Name);
+        Assert.Equal(39.99, merged[0].Lat);
+        Assert.Equal(116.30, merged[0].Lon);
+        Assert.Equal("OSM", merged[0].Source);
+        Assert.Equal("大学", merged[0].Kind);
+        Assert.Equal("北京大学医学部", merged[1].Name);
+        Assert.Equal("OSM", merged[1].Source);
+        Assert.Equal("大学", merged[1].Kind);
+
+        // Nominatim answers HTTP 500 → Photon's results alone
+        var nominatim500 = new FixtureHttp(url => IsNominatim(url) ? Status(HttpStatusCode.InternalServerError)
+            : IsPhoton(url) ? Ok(PhotonOne)
+            : Unexpected(url));
+        var photonOnly = await new PlaceSearch(nominatim500).SearchOsmAsync("北京大学", CancellationToken.None);
+        Assert.Single(photonOnly);
+        Assert.Equal("北京大学医学部", photonOnly[0].Name);
+        Assert.Equal("OSM", photonOnly[0].Source);
+        Assert.Equal("大学", photonOnly[0].Kind);
+
+        // Nominatim throws → Photon's results alone
+        var nominatimThrows = new FixtureHttp(url => IsNominatim(url) ? throw new HttpRequestException("fixture offline")
+            : IsPhoton(url) ? Ok(PhotonOne)
+            : Unexpected(url));
+        var photonOnlyAgain = await new PlaceSearch(nominatimThrows).SearchOsmAsync("北京大学", CancellationToken.None);
+        Assert.Single(photonOnlyAgain);
+        Assert.Equal("北京大学医学部", photonOnlyAgain[0].Name);
+
+        // both answer HTTP 500 → the search reports it cannot reach OpenStreetMap
+        var both500 = new FixtureHttp(_ => Status(HttpStatusCode.InternalServerError));
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => new PlaceSearch(both500).SearchOsmAsync("北京大学", CancellationToken.None));
+        Assert.Equal("OpenStreetMap 搜索不可用", error.Message);
+
+        // both throw → the same InvalidOperationException
+        var bothThrow = new FixtureHttp(_ => throw new HttpRequestException("fixture offline"));
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => new PlaceSearch(bothThrow).SearchOsmAsync("北京大学", CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task SearchAsyncRanksQWeatherAndOsmThenDedupesAndCapsAtTwelve()
+    {
+        // 30 rows in total: 2 QWeather cities + 8 Nominatim rows + 20 Photon features, one of them a duplicate
+        var nominatimRows = new List<(string Name, double Lat, double Lon, string Category, string Type)>
+        {
+            ("北京大学", 39.99, 116.30, "amenity", "university")
+        };
+        for (var i = 1; i <= 7; i++)
+            nominatimRows.Add(($"Zuerich{i}", 47.0 + i, 8.0 + i, "place", "village"));
+
+        var photonRows = new List<(string Name, double Lon, double Lat, string Key, string Value)>
+        {
+            // a separate campus a few km from the main one (not within Dedupe's ~300 m window)
+            ("北京大学医学部", 116.33, 40.02, "amenity", "university"),
+            // the same place Nominatim returned, 0.001° away
+            ("北京大学", 116.30, 39.991, "amenity", "university")
+        };
+        for (var i = 1; i <= 18; i++)
+            photonRows.Add(($"ZuerichP{i}", 8.0 + i, 47.0 + i, "place", "village"));
+
+        var http = new FixtureHttp(url =>
+            url.StartsWith("https://fixtures.invalid/geo/v2/city/lookup?", StringComparison.Ordinal) ? Ok(QWeatherTwoCities)
+            : url.StartsWith("https://nominatim.openstreetmap.org/search?", StringComparison.Ordinal) ? Ok(NominatimBody(nominatimRows))
+            : url.StartsWith("https://photon.komoot.io/api/?", StringComparison.Ordinal) ? Ok(PhotonBody(photonRows))
+            : Unexpected(url));
+
+        var results = await new WeatherClient(http).SearchAsync("北京大学", Credentials, CancellationToken.None);
+
+        Assert.Equal(30, nominatimRows.Count + photonRows.Count + 2); // the fixture really holds 30 rows
+        Assert.Equal(12, results.Count);
+        Assert.Equal(new[] { "北京大学", "北京大学医学部", "北京", "海淀" },
+            results.Take(4).Select(p => p.Name));
+        Assert.Equal("OSM", results[0].Source);
+        Assert.Equal("大学", results[0].Kind);
+        Assert.Equal("OSM", results[1].Source);
+        Assert.Equal("大学", results[1].Kind);
+        Assert.Equal("和风", results[2].Source);
+        Assert.Equal("行政区", results[2].Kind);
+        Assert.Equal("和风", results[3].Source);
+        Assert.Equal("行政区", results[3].Kind);
+        // the duplicate 北京大学 that Photon returned is gone
+        Assert.Single(results, p => p.Name == "北京大学");
+        // no fallback needed when both OSM services answered
+        Assert.DoesNotContain(http.Requests,
+            url => url.StartsWith("https://geocoding-api.open-meteo.com/", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task SearchAsyncFallsBackToOpenMeteoWhenOtherServicesReturnNothing()
+    {
+        var http = new FixtureHttp(url =>
+            url.StartsWith("https://fixtures.invalid/geo/v2/city/lookup?", StringComparison.Ordinal) ? Ok("""{"code":"200","location":[]}""")
+            : url.StartsWith("https://nominatim.openstreetmap.org/search?", StringComparison.Ordinal) ? Ok("[]")
+            : url.StartsWith("https://photon.komoot.io/api/?", StringComparison.Ordinal) ? Ok("""{"features":[]}""")
+            : url.StartsWith("https://geocoding-api.open-meteo.com/v1/search?", StringComparison.Ordinal) ? Ok(OpenMeteoThree)
+            : Unexpected(url));
+
+        var results = await new WeatherClient(http).SearchAsync("Tokyo", Credentials, CancellationToken.None);
+
+        // Open-Meteo's own order is Tokyo Tower, Kyoto, Tokyo; ranking puts the exact name first
+        Assert.Equal(new[] { "Tokyo", "Tokyo Tower", "Kyoto" }, results.Select(p => p.Name));
+        Assert.All(results, p => Assert.Equal("Open-Meteo", p.Source));
+        Assert.Equal("城市", results[0].Kind);
+        Assert.Equal("城镇", results[1].Kind);
+        Assert.Equal("城市", results[2].Kind);
+        Assert.Contains(http.Requests,
+            url => url.StartsWith("https://geocoding-api.open-meteo.com/v1/search?", StringComparison.Ordinal));
+    }
+
+    private static SearchPlace Place(string name, string desc, double lat = 0, double lon = 0) =>
+        new(name, lat, lon, desc);
+
+    private static JsonElement Json(string text)
+    {
+        using var document = JsonDocument.Parse(text);
+        return document.RootElement.Clone();
+    }
+
+    private static WeatherResponse Ok(string body) => new(HttpStatusCode.OK, Json(body));
+
+    private static WeatherResponse Status(HttpStatusCode status) =>
+        new(status, Json("""{"error":"fixture offline"}"""));
+
+    private static WeatherResponse Unexpected(string url) =>
+        throw new InvalidOperationException("unexpected request " + url);
+
+    private static string NominatimBody(
+        IEnumerable<(string Name, double Lat, double Lon, string Category, string Type)> rows) =>
+        JsonSerializer.Serialize(rows.Select(row => new
+        {
+            lat = row.Lat.ToString(CultureInfo.InvariantCulture),
+            lon = row.Lon.ToString(CultureInfo.InvariantCulture),
+            name = row.Name,
+            display_name = row.Name + ", 颐和园路, 海淀区, 北京市, 中国",
+            category = row.Category,
+            type = row.Type,
+            address = new { road = "颐和园路", city_district = "海淀区", country = "中国" }
+        }).ToArray());
+
+    private static string PhotonBody(
+        IEnumerable<(string Name, double Lon, double Lat, string Key, string Value)> features) =>
+        JsonSerializer.Serialize(new
+        {
+            features = features.Select(feature => new
+            {
+                geometry = new { coordinates = new[] { feature.Lon, feature.Lat } },
+                properties = new
+                {
+                    name = feature.Name,
+                    osm_key = feature.Key,
+                    osm_value = feature.Value,
+                    city = "北京市",
+                    country = "中国"
+                }
+            }).ToArray()
+        });
+
+    private sealed class FixtureHttp(Func<string, WeatherResponse> respond) : IWeatherHttp
+    {
+        private readonly List<string> requests = [];
+
+        public IReadOnlyList<string> Requests
+        {
+            get { lock (requests) return requests.ToArray(); }
+        }
+
+        public async Task<WeatherResponse> GetAsync(string url, CancellationToken cancellationToken,
+            IReadOnlyDictionary<string, string>? headers = null)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            lock (requests) requests.Add(url);
+            await Task.Yield();
+            return respond(url);
+        }
+    }
+}

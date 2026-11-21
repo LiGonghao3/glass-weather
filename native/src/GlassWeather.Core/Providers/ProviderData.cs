@@ -6,9 +6,12 @@ using static GlassWeather.Core.WeatherJson;
 namespace GlassWeather.Core.Providers;
 
 public readonly record struct Coordinates(double Lat, double Lon);
+// Kind: a short label of what the place is (大学, 小区, 车站, 行政区 …), shown next to the result; null when unknown
 public sealed record SearchPlace(string Name, double Lat, double Lon, string Desc,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    string? Source = null);
+    string? Source = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? Kind = null);
 
 public sealed record ProviderCoverage(double LatMin, double LatMax, double LonMin, double LonMax)
 {

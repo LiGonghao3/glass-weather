@@ -50,7 +50,8 @@ public sealed class PlaceSearch(IWeatherHttp http, TimeProvider? clock = null)
             return new SearchPlace(name, r.Num("lat")!.Value, r.Num("lon")!.Value,
                 Description(name, a.Text("road"), a.NonEmpty("suburb") ?? a.NonEmpty("neighbourhood") ?? a.Text("quarter"),
                     a.NonEmpty("city_district") ?? a.NonEmpty("district") ?? a.Text("county"),
-                    city ?? a.NonEmpty("town") ?? a.Text("village"), state, a.Text("country")), "OSM");
+                    city ?? a.NonEmpty("town") ?? a.Text("village"), state, a.Text("country")), "OSM",
+                PlaceRanking.OsmKind(r.Text("category"), r.Text("type")));
         }).ToArray();
     }
 
@@ -66,7 +67,8 @@ public sealed class PlaceSearch(IWeatherHttp http, TimeProvider? clock = null)
             var state = a.NonEmpty("state");
             var name = a.NonEmpty("name") ?? a.NonEmpty("street") ?? city;
             if (name == null || coords.At(0).Num() is not { } lon || coords.At(1).Num() is not { } lat) continue;
-            results.Add(new(name, lat, lon, Description(name, a.Text("street"), a.Text("district"), city, state, a.Text("country")), "OSM"));
+            results.Add(new(name, lat, lon, Description(name, a.Text("street"), a.Text("district"), city, state, a.Text("country")), "OSM",
+                PlaceRanking.OsmKind(a.Text("osm_key"), a.Text("osm_value"))));
         }
         return results;
     }
@@ -81,20 +83,16 @@ public sealed class PlaceSearch(IWeatherHttp http, TimeProvider? clock = null)
         }
     }
 
+    // Both OpenStreetMap services, merged: Nominatim matches whole names well; Photon also matches parts of names, lists
+    // places of the same name elsewhere, and is the one that answers in mainland China without a proxy (Nominatim's
+    // host name does not resolve correctly there, seen 2026-11-21). Either one alone is enough.
     public async Task<IReadOnlyList<SearchPlace>> SearchOsmAsync(string q, CancellationToken token)
     {
         var parts = await Task.WhenAll(Optional<IReadOnlyList<SearchPlace>?>(() => Nominatim(q, token)!, null, token),
             Optional<IReadOnlyList<SearchPlace>?>(() => Photon(q, token)!, null, token)).ConfigureAwait(false);
-        if (parts[0] is { Count: > 0 } primary) return primary;
-        return parts[1] ?? throw new InvalidOperationException("OpenStreetMap 搜索不可用");
+        if (parts[0] == null && parts[1] == null) throw new InvalidOperationException("OpenStreetMap 搜索不可用");
+        return [.. parts[0] ?? [], .. parts[1] ?? []];
     }
 
-    public static IReadOnlyList<SearchPlace> Dedupe(IEnumerable<SearchPlace> entries)
-    {
-        var result = new List<SearchPlace>();
-        foreach (var place in entries)
-            if (!result.Any(other => Math.Abs(other.Lat - place.Lat) < 0.003 && Math.Abs(other.Lon - place.Lon) < 0.003))
-                result.Add(place);
-        return result;
-    }
+    public static IReadOnlyList<SearchPlace> Dedupe(IEnumerable<SearchPlace> entries) => PlaceRanking.Dedupe(entries);
 }

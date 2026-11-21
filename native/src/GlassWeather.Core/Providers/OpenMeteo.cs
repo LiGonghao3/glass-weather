@@ -2,6 +2,7 @@ using System.Text.Json;
 using static GlassWeather.Core.WeatherCodes;
 using static GlassWeather.Core.WeatherJson;
 using static GlassWeather.Core.Providers.ProviderData;
+using GlassWeather.Core.Geo;
 
 namespace GlassWeather.Core.Providers;
 
@@ -177,7 +178,8 @@ public sealed class OpenMeteo(IWeatherHttp http)
             Query(("name", name), ("count", "10"), ("language", "zh"), ("format", "json")), token).ConfigureAwait(false);
         return body.Get("results").Rows().Where(r => r.Num("latitude") != null && r.Num("longitude") != null)
             .Select(r => new SearchPlace(r.Text("name") ?? "", r.Num("latitude")!.Value, r.Num("longitude")!.Value,
-                string.Join(" · ", new[] { r.NonEmpty("admin2"), r.NonEmpty("admin1"), r.NonEmpty("country") }.OfType<string>())))
+                string.Join(" · ", new[] { r.NonEmpty("admin2"), r.NonEmpty("admin1"), r.NonEmpty("country") }.OfType<string>()),
+                Kind: PlaceRanking.GeoNamesKind(r.Text("feature_code"))))
             .ToArray();
     }
 }

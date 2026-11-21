@@ -590,7 +590,9 @@ internal sealed class SettingsWindow : Window
             grid.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
             grid.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
             Put(grid, new TextBlock { Text = x.Name, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center }, 0, new(0, 0, 8, 0));
-            var small = Small($"{x.Desc} · {x.Lat.ToString("F4", CultureInfo.InvariantCulture)}, {x.Lon.ToString("F4", CultureInfo.InvariantCulture)}");
+            // what kind of place it is first (大学 / 小区 / 车站 / 行政区 …), so places of the same name are easy to tell apart
+            var small = Small(string.Join(" · ", new[] { x.Kind, x.Desc.Length > 0 ? x.Desc : null,
+                $"{x.Lat.ToString("F4", CultureInfo.InvariantCulture)}, {x.Lon.ToString("F4", CultureInfo.InvariantCulture)}" }.OfType<string>()));
             small.VerticalAlignment = VerticalAlignment.Center;
             Put(grid, small, 1, new(0, 0, 8, 0));
             if (!string.IsNullOrEmpty(x.Source)) Put(grid, Chip(x.Source), 2, new(0));

@@ -145,7 +145,7 @@ public sealed class QWeather(IWeatherHttp http)
             var adm2 = l.NonEmpty("adm2");
             var country = l.NonEmpty("country");
             return new SearchPlace(place, l.Num("lat")!.Value, l.Num("lon")!.Value,
-                string.Join(" · ", new[] { adm2 == place ? null : adm2, adm1, country }.OfType<string>()));
+                string.Join(" · ", new[] { adm2 == place ? null : adm2, adm1, country }.OfType<string>()), Kind: "行政区");
         }).ToArray();
     }
 

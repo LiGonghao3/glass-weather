@@ -143,9 +143,11 @@ public sealed class WeatherClient
             : PlaceSearch.Optional(() => qweather.SearchAsync(credentials, query, token), [], token);
         var o = PlaceSearch.Optional(() => places.SearchOsmAsync(query, token), [], token);
         var results = await Task.WhenAll(q, o).ConfigureAwait(false);
-        IEnumerable<SearchPlace> list = PlaceSearch.Dedupe(results[0].Select(p => p with { Source = "和风" }).Concat(results[1]));
-        if (!list.Any()) list = (await PlaceSearch.Optional(() => models.SearchAsync(query, token), [], token)
-            .ConfigureAwait(false)).Select(p => p with { Source = "Open-Meteo" });
+        // rank by how well each name matches the query (PlaceRanking), then drop the same place found twice
+        IEnumerable<SearchPlace> list = PlaceRanking.Dedupe(PlaceRanking.Rank(query,
+            results[0].Select(p => p with { Source = "和风" }).Concat(results[1])));
+        if (!list.Any()) list = PlaceRanking.Rank(query, (await PlaceSearch.Optional(() => models.SearchAsync(query, token), [], token)
+            .ConfigureAwait(false)).Select(p => p with { Source = "Open-Meteo" }));
         var first = list.Take(12).ToArray();
         if (first.Length == 0 && credentials == null && results[1].Count == 0)
             throw new InvalidOperationException("搜索服务暂时连不上，请检查网络，或直接输入经纬度");
