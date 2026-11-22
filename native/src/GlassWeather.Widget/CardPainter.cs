@@ -282,11 +282,8 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
             if (i != 0) Line(InnerX, row, InnerX + InnerWidth, row, BlockFill);
             Text(Weekday(day.Text("date"), i), InnerX, row, 38, 30, 13, FontWeight.Normal, White);
             Svg(Icon(day, true), InnerX + 38, row + 3, 24);
-            // the share of forecasts that give the day rain (fuse.js rainShare) — the icon is drawn wet from 70 % of the
-            // same votes, so number and icon agree; results cached before it existed still show the average probability
-            var rain = day.Num("rainShare") ?? day.Num("pop");
-            if (rain >= 20)
-                Text(Value(rain) + "%", InnerX + 64, row, 34, 30, 10, FontWeight.Normal, Blue);
+            if (day.Num("pop") >= 20)
+                Text(Value(day.Num("pop")) + "%", InnerX + 64, row, 34, 30, 10, FontWeight.Normal, Blue);
             Text(Value(min) + "°", InnerX + 98, row, 22, 30, 13, FontWeight.Normal, Fg2, TextAlignment.Trailing);
             Text(Value(max) + "°", trackX + trackWidth, row, 30, 30, 13, FontWeight.SemiBold, White, TextAlignment.Trailing);
             var ty = row + 12.5f;
