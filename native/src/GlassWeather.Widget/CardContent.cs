@@ -85,6 +85,22 @@ internal static class CardContent
             : info.Icon + ((day ?? conditions.Boolean("isDay")) != false ? "" : "-night");
     }
 
+    // A rain chance is shown from this %; the same threshold turns a dry forecast icon into light rain (below)
+    public const double ChanceShownFrom = 20;
+
+    // User's choice (2026-11-22): whenever a forecast hour or day shows a rain chance, its icon shows rain. A dry
+    // category with a chance ≥ ChanceShownFrom draws the light-rain icon; precipitation categories keep their own (heavy
+    // rain, snow …). Display only: the fused category, the rain/no-rain rule (backtest #5) and "现在" are unchanged.
+    // This shows rain icons more often than it rains (backtest #5 measured that); the user preferred the consistency.
+    public static string ForecastIcon(JsonElement item, bool? day = null)
+    {
+        var cat = item.Text("cat");
+        var wet = cat != null && WeatherCodes.Categories.TryGetValue(cat, out var info) && info.Precipitation;
+        if (!wet && item.Num("pop") >= ChanceShownFrom)
+            return WeatherCodes.Categories["lightRain"].Icon + ((day ?? item.Boolean("isDay")) != false ? "" : "-night");
+        return Icon(item, day);
+    }
+
     public static string ShortLabel(string? label)
     {
         var text = label ?? "";
