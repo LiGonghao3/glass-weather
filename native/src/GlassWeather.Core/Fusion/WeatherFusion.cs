@@ -94,6 +94,14 @@ public sealed class WeatherFusion(FusionPriors priors)
         return x == 0 && y == 0 ? null : (Math.Atan2(x, y) * 180 / Math.PI + 360) % 360;
     }
 
+    // fuse.js rainShare: share (0–1) of the weight whose category is precipitation, over the votes FuseCategory counts
+    public static double? RainShare(IEnumerable<(string? Cat, double W)> items)
+    {
+        var valid = items.Where(v => v.Cat != null && Categories.ContainsKey(v.Cat) && v.W > 0).ToArray();
+        return valid.Length == 0 ? null
+            : valid.Where(v => Categories[v.Cat!].Precipitation).Sum(v => v.W) / valid.Sum(v => v.W);
+    }
+
     // fuse.js fuseCategory: wetShare = the weight share that must say precipitation before it is shown (backtest #5:
     // 0.5 for hours, 0.7 for days; current conditions keep the untested 0.4). The margin keeps 3 of 6 at exactly 50 %.
     public static string? FuseCategory(IEnumerable<(string? Cat, double W)> items, double wetShare = 0.4)
@@ -152,11 +160,14 @@ public sealed class WeatherFusion(FusionPriors priors)
                 var om = group.FirstOrDefault(v => v.Source.Id == "om_best").Data;
                 if (!om.HasValue()) om = group.First().Data;
                 var qw = group.FirstOrDefault(v => v.Source.Id == "qw").Data;
+                var votes = group.Select(v => (v.Data.Text("cat"), BaseWeight(v.Source, false))).ToArray();
+                var share = RainShare(votes);
                 var day = ToJson(new
                 {
                     date = group.Key, max = Pick("max"), min = Pick("min"), pop = Pick("pop"),
-                    cat = FuseCategory(group.Select(v => (v.Data.Text("cat"), BaseWeight(v.Source, false))),
-                        priors.PrecipCall.DailyWetShare),
+                    cat = FuseCategory(votes, priors.PrecipCall.DailyWetShare),
+                    // % of forecast weight giving rain: shown beside the day's icon, which is wet from 70 % (fuse.js)
+                    rainShare = share is { } r ? Round(r * 100) : (double?)null,
                     uv = Pick("uv")
                 });
                 foreach (var field in new[] { "sunrise", "sunset" })
