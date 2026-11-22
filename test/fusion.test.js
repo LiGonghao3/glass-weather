@@ -273,24 +273,4 @@ t('fuseCategory: rain needs 50 % of the weight for an hour and 70 % for a day (b
   assert.equal(fuseCategory([{ cat: 'rain', w: 3 }, { cat: 'clear', w: 1 }, { cat: 'clear', w: 1 }], PC.hourlyWetShare), 'rain');
 });
 
-t('daily rainShare: the % of forecast weight giving rain, matching the icon rule', () => {
-  const now = Date.UTC(2026, 10, 22, 4);
-  const D = '2026-11-23';
-  const src = (source, cat) => ({ source, label: source, hourly: [],
-    daily: [{ date: D, max: 20, min: 15, pop: 30, cat }] });
-  const day = (cats) => fuse(cats.map((c, i) => src('s' + i, c)), { now, tzOffset: 8 * 3600 }).daily.find(d => d.date === D);
-  // 6 of 8 equal sources give rain → 75 %, rain icon (>= 70 %); 5 of 8 → 63 %, no rain icon
-  const six = day(['lightRain', 'lightRain', 'lightRain', 'lightRain', 'lightRain', 'lightRain', 'overcast', 'overcast']);
-  assert.equal(six.rainShare, 75);
-  assert.equal(six.cat, 'lightRain');
-  const five = day(['lightRain', 'lightRain', 'lightRain', 'lightRain', 'lightRain', 'overcast', 'overcast', 'partly']);
-  assert.equal(five.rainShare, 63);
-  assert.equal(five.cat, 'overcast');
-  // no rain anywhere → 0; no category at all → null
-  assert.equal(day(['clear', 'few']).rainShare, 0);
-  assert.equal(day([null, null]).rainShare, null);
-  // weights count, not heads: om_best has weight 0 and does not vote
-  assert.equal(fuse([src('om_best', 'rain'), src('a', 'clear')], { now, tzOffset: 8 * 3600 }).daily.find(d => d.date === D).rainShare, 0);
-});
-
 console.log(`\n${passed} passed`);

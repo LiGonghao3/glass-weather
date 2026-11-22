@@ -63,14 +63,6 @@ function fuseAngle(items) {
 }
 
 // items: [{cat, w}]
-// Share (0–1) of the weight whose category is precipitation, over the votes fuseCategory counts; null without votes.
-function rainShare(items) {
-  const xs = items.filter(i => i.cat && CATEGORIES[i.cat] && i.w > 0);
-  if (!xs.length) return null;
-  const W = xs.reduce((a, b) => a + b.w, 0);
-  return xs.filter(i => CATEGORIES[i.cat].precip).reduce((a, b) => a + b.w, 0) / W;
-}
-
 // wetShare: the weight share that must say precipitation before precipitation is shown. Backtest #5: 0.5 for hours and
 // 0.7 for days (priors precipCall); the default 0.4 stays for current conditions, which were not tested. A small margin
 // keeps "3 of 6 equal sources" at exactly 50 %.
@@ -119,18 +111,12 @@ function fuse(sources, { userWeights = {}, now = Date.now(), tzOffset = 0, eleva
     const pick = f => L.map(x => ({ v: x.d[f], w: wf(x.src) * lwOf(x, f), s: x.src.source }));
     const om = L.find(x => x.src.source === 'om_best')?.d || L[0].d;
     const qw = L.find(x => x.src.source === 'qw')?.d;
-    const votes = L.map(x => ({ cat: x.d.cat, w: wf(x.src) }));
-    const share = rainShare(votes);
     return {
       date,
       max: fuseNumber(pick('max'), 'max').value,
       min: fuseNumber(pick('min'), 'min').value,
       pop: fuseNumber(pick('pop'), 'pop').value,
-      cat: fuseCategory(votes, PRECIP_CALL.dailyWetShare),
-      // % of the forecasts (by weight) that give this day rain/snow: the number the card shows beside the day's icon.
-      // The icon is drawn wet from precipCall.dailyWetShare (70 %), so the two can never contradict each other; the
-      // average rain probability (`pop`) is a different measure and did (2026-11-22: rain icon at 32 %, cloud at 34 %).
-      rainShare: share == null ? null : Math.round(share * 100),
+      cat: fuseCategory(L.map(x => ({ cat: x.d.cat, w: wf(x.src) })), PRECIP_CALL.dailyWetShare),
       sunrise: qw?.sunrise || om.sunrise, sunset: qw?.sunset || om.sunset,
       uv: fuseNumber(pick('uv'), 'uv').value,
     };
@@ -251,4 +237,4 @@ function fuse(sources, { userWeights = {}, now = Date.now(), tzOffset = 0, eleva
   return { current, hourly, daily, tzOffset, sources: report, testWeights: WEIGHTS_ARE_TEST };
 }
 
-module.exports = { fuse, BASE_WEIGHTS, fuseNumber, fuseCategory, rainShare, staleFactor, SANE };
+module.exports = { fuse, BASE_WEIGHTS, fuseNumber, fuseCategory, staleFactor, SANE };
