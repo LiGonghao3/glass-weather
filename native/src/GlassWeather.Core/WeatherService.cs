@@ -61,7 +61,7 @@ public sealed class WeatherService : IDisposable
         log = new NativeLog(profile, this.time);
         priors ??= FusionPriors.LoadDefault();
         fusion = new(priors);
-        bias = priors.Bias == null ? null : new BiasCorrection(priors.Bias);
+        bias = priors.Bias == null ? null : new BiasCorrection(priors);
         pop = bias == null || priors.PopCal == null ? null : new PopCalibration(priors.PopCal, bias);
         cachePath = Path.Combine(profile, "weather-cache.json");
         rawPath = Path.Combine(profile, "sources-cache.json");
@@ -195,19 +195,23 @@ public sealed class WeatherService : IDisposable
             throw new InvalidOperationException(string.Join("; ", batch.Sources.Where(s => s.Flag("error"))
                 .Select(s => $"{s.Text("label")}: {s.Text("error")}")));
         var errors = batch.Errors.ToList();
-        var corrected = await CorrectAsync(loc, used, batch, credentials, config, now, errors, token).ConfigureAwait(false);
-        var fused = fusion.Fuse(corrected, new(now, batch.TzOffset, config.Weights, batch.Elevation));
+        // Nobody is asked for the height: it comes with every Open-Meteo answer (90 m elevation model) and never changes, so
+        // the last one known for these coordinates stands in when a request fails. Unknown stays null, never 0 m.
+        var samePlace = previous.Num("lat") == loc.Lat && previous.Num("lon") == loc.Lon;
+        var elevation = batch.Elevation ?? (samePlace ? previous.Num("elevation") : null);
+        var corrected = await CorrectAsync(loc, used, batch, elevation, credentials, config, now, errors, token).ConfigureAwait(false);
+        var fused = fusion.Fuse(corrected, new(now, batch.TzOffset, config.Weights, elevation));
         fused = fused with { Current = Nowcast.Apply(fused.Current, minutely, now) };
         return WeatherJson.ToJson(fused).With(("air", batch.Air), ("minutely", minutely), ("errors", errors),
-            ("updatedAt", Now), ("lat", loc.Lat), ("lon", loc.Lon), ("failed", false));
+            ("elevation", elevation), ("updatedAt", Now), ("lat", loc.Lat), ("lon", loc.Lon), ("failed", false));
     }
 
     // ---- local bias correction (service.js fetchOne, docs/plan-b-local.md section 3): learn at the nearest airport,
     // then subtract at this location. Nothing here may make a refresh fail; on any error it is reported and the
     // uncorrected sources are fused.
     private async Task<IReadOnlyList<JsonElement>> CorrectAsync(WeatherLocation loc, IReadOnlyList<JsonElement> used,
-        WeatherBatch batch, QWeatherCredentials? credentials, WeatherPreferences config, long now, List<string> errors,
-        CancellationToken token)
+        WeatherBatch batch, double? elevation, QWeatherCredentials? credentials, WeatherPreferences config, long now,
+        List<string> errors, CancellationToken token)
     {
         if (bias == null) return used;
         var p = bias.Parameters;
@@ -228,6 +232,7 @@ public sealed class WeatherService : IDisposable
             long Latest(AirportStation st) => states[st.Id].Obs.Keys
                 .Select(k => long.TryParse(k, System.Globalization.CultureInfo.InvariantCulture, out var h) ? h : 0)
                 .DefaultIfEmpty(0).Max();
+            var changed = new HashSet<string>();   // stations whose store must be written again
             var need = stations.Where(st => Latest(st) < now - 3 * Hour).ToArray();
             if (need.Length > 0)
             {
@@ -240,6 +245,7 @@ public sealed class WeatherService : IDisposable
                     bias.AddObs(state, row.T, row.Temp);
                     pop?.AddReports(state, [(row.T, row.Wet)]);   // wet/dry truth for the precipitation calibration
                 }
+                changed.UnionWith(need.Select(st => st.Id));
             }
 
             // forecasts at each station's position, at most once every 3 hours per station
@@ -252,6 +258,9 @@ public sealed class WeatherService : IDisposable
                 bias.Record(state, got, now);
                 pop?.Record(state, got, now);
                 state.LastFcAt = now;
+                // an airport without a published height: the elevation model's height at its position
+                state.Station.Elev ??= got.Where(Usable).Select(s => s.Num("elevation")).FirstOrDefault(e => e != null);
+                changed.Add(st.Id);
             }
 
             // score what can be scored, keep the stores small, save
@@ -259,17 +268,17 @@ public sealed class WeatherService : IDisposable
             foreach (var st in stations)
             {
                 var state = states[st.Id];
-                bias.Update(state);
-                pop?.Update(state);
+                var scored = bias.Update(state);
+                scored |= pop?.Update(state) ?? false;
                 bias.Prune(state, now);
                 pop?.Prune(state, now);
-                await SaveBiasAsync(state).ConfigureAwait(false);
+                if (scored || changed.Contains(st.Id)) await SaveBiasAsync(state).ConfigureAwait(false);
             }
             TrimBiasDir(keep);
 
             // distance/height-shrunk correction at this location
             var learn = stations.Select(st => new BiasLearn(states[st.Id],
-                bias.Shrink(st.Km, (st.Elev ?? 0) - (batch.Elevation ?? 0)), st.Km)).ToArray();
+                bias.Shrink(st.Km, (st.Elev ?? states[st.Id].Station.Elev) - elevation), st.Km)).ToArray();
             var corrected = bias.ApplyToSources(used, learn, now, loc.Lon, batch.TzOffset);
             if (pop == null) return corrected;
             // hourly precipitation probability: calibrated with its own transfer factor (no distance/height decay)

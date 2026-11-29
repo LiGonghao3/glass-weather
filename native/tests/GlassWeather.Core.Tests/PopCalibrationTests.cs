@@ -190,19 +190,26 @@ public sealed class PopCalibrationTests
 
     // ------------------------------------------------------------------ 5
     [Fact]
-    public void RecordOneEntryPerLeadSkipsNoPopErrorNaDedupsAndClamps()
+    public void RecordEveryHourOfEveryLeadBinSkipsNoPopErrorNaDedupsAndClamps()
     {
         var now = Utc(2026, 1, 1, 5);
         var state = BiasCorrection.CreateState(Station);
         Pop.Record(state, new[] { Series(now, 42) }, now);
-        Assert.Equal(B.LeadHours.Count, state.PopPending.Count);   // one entry per lead
+        const int Hours = 6 * 24;                                  // the series reaches 6 days ahead
+        Assert.Equal(Hours, state.PopPending.Count);               // one entry per hour ahead
         Assert.Equal(B.LeadHours.OrderBy(x => x).ToArray(),
             state.PopPending.Select(q => q.Lead).Distinct().OrderBy(x => x).ToArray());
         Assert.True(state.PopPending.All(q => q.P == 42 && q.S == Src));
 
         // four refreshes inside the same hour add nothing new
         for (var i = 1; i < 4; i++) Pop.Record(state, new[] { Series(now, 42) }, now + i * 10 * 60_000L);
-        Assert.Equal(B.LeadHours.Count, state.PopPending.Count);   // dedup in the same hour
+        Assert.Equal(Hours, state.PopPending.Count);               // dedup in the same hour
+        // a later fetch inside the same bin replaces the value (28 h ahead → 25 h ahead, bin 24)
+        var late = BiasCorrection.CreateState(Station);
+        Pop.Record(late, [Model([new { t = now + 28 * H, pop = 20 }])], now);
+        Pop.Record(late, [Model([new { t = now + 28 * H, pop = 60 }])], now + 3 * H);
+        var entry = Assert.Single(late.PopPending);
+        Assert.Equal((24, 60.0), (entry.Lead, entry.P));
 
         // a source without pop, a failed source and an `na` source add nothing
         var empty = BiasCorrection.CreateState(Station);
@@ -219,11 +226,11 @@ public sealed class PopCalibrationTests
         // values outside 0–100 are clamped when stored
         var hi = BiasCorrection.CreateState(Station);
         Pop.Record(hi, new[] { Series(now, 150, "over") }, now);
-        Assert.Equal(B.LeadHours.Count, hi.PopPending.Count);
+        Assert.Equal(Hours, hi.PopPending.Count);
         Assert.True(hi.PopPending.All(q => q.P == 100));           // 150 -> 100
         var lo = BiasCorrection.CreateState(Station);
         Pop.Record(lo, new[] { Series(now, -20, "under") }, now);
-        Assert.Equal(B.LeadHours.Count, lo.PopPending.Count);
+        Assert.Equal(Hours, lo.PopPending.Count);
         Assert.True(lo.PopPending.All(q => q.P == 0));             // -20 -> 0
     }
 
@@ -548,6 +555,7 @@ public sealed class PopCalibrationTests
             new() { T = now - 2 * Day - 1 },
             new() { T = now - 2 * Day },
             new() { T = now - Day },
+            new() { T = now - H, Done = true },
             new() { T = now + H },
         };
         state.PopTable = new Dictionary<string, PopCell> { [Key(Src, 1, 8)] = new() { Num = 1, Den = 1, T = now } };
@@ -569,6 +577,21 @@ public sealed class PopCalibrationTests
         Assert.Equal(60, gate.N);
         Assert.Equal(1.0, gate.Raw);
         Assert.Equal(0.0, gate.Bc);
+    }
+
+    // ------------------------------------------------------------------ 16 (popcal.test.js numbering)
+    [Fact]
+    public void GateOnlyCountsSourcesWithAWeight()
+    {
+        var state = BiasCorrection.CreateState(Station);
+        var now = Utc(2026, 1, 1, 5);
+        var lead = B.LeadHours[0];
+        var valid = now + lead * H;
+        Pop.Record(state, [Model([new { t = valid, pop = 50 }]), Model([new { t = valid, pop = 100 }], "om_best")], now);
+        Pop.AddReports(state, [(valid, false)]);
+        Assert.True(Pop.Update(state));
+        Assert.Equal(0.25, state.PopGate[LeadKey(lead)].Raw, 12);
+        Assert.True(state.PopTable.ContainsKey(Key("om_best", lead, 10)));   // still learned
     }
 
     // ------------------------------------------------------------------ 15

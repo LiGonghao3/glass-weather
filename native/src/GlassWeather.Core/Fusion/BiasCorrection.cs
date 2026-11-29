@@ -84,7 +84,7 @@ public sealed class PopPending
 
 public sealed class BiasState
 {
-    public int V { get; set; } = 1;
+    public int V { get; set; } = 1;   // 2: CreateState and FromJson (bias.js migrate)
     public BiasStation Station { get; set; } = new();
     public long? Created { get; set; }
     public List<BiasPending> Pending { get; set; } = [];
@@ -107,6 +107,14 @@ public sealed class BiasState
             state.PopPending ??= [];
             state.PopTable ??= [];
             state.PopGate ??= [];
+            // Stores before v2 (2026-11-29): the gate scores were taken over sources that have no weight in the fusion and
+            // over few hours of the day, so they start over (about two days). The bias table is kept.
+            if (state.V < 2)
+            {
+                state.Gate = [];
+                state.PopGate = [];
+                state.V = 2;
+            }
             return state;
         }
         catch (JsonException) { return null; }
@@ -128,19 +136,22 @@ public sealed class BiasCorrection
     private readonly BiasParameters b;
     private readonly double alpha;
     private readonly double gateAlpha;
+    private readonly Func<string, double> forecastWeight;
 
-    public BiasCorrection(BiasParameters parameters)
+    public BiasCorrection(FusionPriors priors) : this(
+        priors.Bias ?? throw new InvalidDataException("priors.json has no bias section"), priors.ForecastWeight) { }
+
+    public BiasCorrection(BiasParameters parameters, Func<string, double> forecastWeight)
     {
         b = parameters;
-        alpha = 1 / (b.MemoryDays * (24 / b.SegmentHours));
+        this.forecastWeight = forecastWeight;
+        alpha = 1 / (b.MemoryDays * b.SegmentHours);   // a segment has segmentHours hourly samples a day (backtest #2, #6)
         gateAlpha = 1 / (b.GateMemoryDays * 24);
     }
 
-    public BiasCorrection(FusionPriors priors) : this(priors.Bias ?? throw new InvalidDataException("priors.json has no bias section")) { }
-
     public BiasParameters Parameters => b;
 
-    public static BiasState CreateState(BiasStation station) => new() { Station = station };
+    public static BiasState CreateState(BiasStation station) => new() { V = 2, Station = station };
 
     private static long HourOf(double t) => (long)Round(t / Hour) * Hour;
 
@@ -160,6 +171,25 @@ public sealed class BiasCorrection
         var bin = b.LeadHours[0];
         foreach (var lead in b.LeadHours) if (lead <= hoursAhead + 1e-9) bin = lead;
         return bin;
+    }
+
+    // a source that has a weight in the fusion (priors forecast.perSource): only these count in the gate and the skill mean
+    public bool Used(string source) => forecastWeight(source) > 0;
+
+    // The hours ahead that are recorded, 1 … end−1, each with its lead bin: every hour of every bin, so that a PC that is
+    // only on for part of the day still learns all hours of the day (backtest #6).
+    internal IEnumerable<(int Ahead, int Lead)> RecordHours(double end)
+    {
+        for (var h = b.LeadHours[0]; h < end; h++) yield return (h, LeadBin(h));
+    }
+
+    // the first row of each hour
+    internal static Dictionary<long, JsonElement> ByHour(JsonElement hourly)
+    {
+        var at = new Dictionary<long, JsonElement>();
+        foreach (var row in hourly.Rows())
+            if (row.Num("t") is { } t) at.TryAdd(HourOf(t), row);
+        return at;
     }
 
     // 1 while a key's newest sample is at most staleDays old, then exp(−(age − staleDays)/memoryDays). Keys without T
@@ -191,10 +221,11 @@ public sealed class BiasCorrection
     public bool GateOpen(BiasState state, int lead) =>
         state.Gate.TryGetValue(Js(lead), out var g) && g.N >= b.GateMinSamples && g.Bc < g.Raw;
 
-    // distance/height shrink factor for applying station-learned bias at a spot: k0 · exp(−d/L − |Δz|/H)
-    public double Shrink(double distKm, double dz)
+    // distance/height shrink factor for applying station-learned bias at a spot: k0 · exp(−d/L − |Δz|/H) (backtest #7).
+    // Unknown height difference (null): 0, no correction.
+    public double Shrink(double distKm, double? heightDifference)
     {
-        if (!(distKm <= b.MaxStationKm)) return 0;
+        if (!(distKm <= b.MaxStationKm) || heightDifference is not { } dz || !double.IsFinite(dz)) return 0;
         var l = b.DistanceKm ?? double.PositiveInfinity;
         var hm = b.HeightM ?? double.PositiveInfinity;
         return b.K0 * Math.Exp(-distKm / l - Math.Abs(dz) / hm);
@@ -229,27 +260,26 @@ public sealed class BiasCorrection
 
     private static bool Eligible(JsonElement s) => s.Truthy() && !s.Flag("error") && !s.Flag("na");
 
-    // Store the station-position forecasts of this refresh: one entry per source × lead × valid hour (the first one
-    // seen wins, so refreshing every 15 min does not multiply samples). `c` = the correction known at issue time, kept
-    // so the gate can later compare corrected vs raw.
+    // Store the station-position forecasts of this refresh: one entry per source × lead bin × valid hour, for every hour
+    // of the bin. The latest forecast fetched while the hour is inside the bin wins: it is the one closest to the bin's
+    // nominal lead, and fetching more often does not multiply samples. `c` = the correction known at issue time, kept so
+    // the gate can later compare corrected vs raw.
     public void Record(BiasState state, IEnumerable<JsonElement>? sources, long now)
     {
         state.Created ??= now;
-        var seen = state.Pending.Select(p => $"{p.S}|{p.Lead}|{p.T}").ToHashSet();
+        var index = new Dictionary<string, BiasPending>();
+        foreach (var p in state.Pending) index[$"{p.S}|{p.Lead}|{p.T}"] = p;
         var start = (long)Math.Floor(now / (double)Hour) * Hour;
         var lon = state.Station.Lon;
         foreach (var s in sources ?? [])
         {
             if (!Eligible(s) || !s.Get("hourly").HasValue()) continue;
             var id = s.Text("source") ?? "";
-            var hourly = s.Get("hourly").Rows().ToArray();
-            foreach (var lead in b.LeadHours)
+            var at = ByHour(s.Get("hourly"));
+            foreach (var (ahead, lead) in RecordHours(b.MaxLeadHours))
             {
-                var t = start + lead * Hour;
-                var h = hourly.FirstOrDefault(x => x.Num("t") is { } xt && HourOf(xt) == t);
-                if (!h.HasValue()) continue;
-                var pendingId = $"{id}|{lead}|{t}";
-                if (seen.Contains(pendingId)) continue;
+                var t = start + ahead * Hour;
+                if (!at.TryGetValue(t, out var h)) continue;
                 var v = new Dictionary<string, double>();
                 var c = new Dictionary<string, double>();
                 foreach (var f in b.Fields)
@@ -259,11 +289,16 @@ public sealed class BiasCorrection
                     v[f] = field.GetDouble();
                     // the correction as known at issue time, whether or not the gate lets it through: the gate compares
                     // exactly this against raw, so it must be scored even while closed (else it could never open)
-                    c[f] = StateBias(state, id, f, lead, Segment(t, lon), now).Bias;
+                    c[f] = Round(StateBias(state, id, f, lead, Segment(t, lon), now).Bias * 1e4) / 1e4;
                 }
                 if (v.Count == 0) continue;
-                state.Pending.Add(new() { S = id, Lead = lead, T = t, V = v, C = c });
-                seen.Add(pendingId);
+                var pendingId = $"{id}|{lead}|{t}";
+                if (index.TryGetValue(pendingId, out var old))
+                {
+                    if (!old.Done) (old.V, old.C) = (v, c);
+                    continue;
+                }
+                state.Pending.Add(index[pendingId] = new() { S = id, Lead = lead, T = t, V = v, C = c });
             }
         }
     }
@@ -290,17 +325,19 @@ public sealed class BiasCorrection
     public void AddObs(BiasState state, long t, double? temp) =>
         AddObs(state, t, new Dictionary<string, double?> { ["temp"] = temp });
 
-    // Learn from every recorded forecast whose valid hour has a measurement. Call after AddObs/Record; idempotent.
-    public void Update(BiasState state)
+    // Learn from every recorded forecast whose valid hour has a measurement, oldest hour first. Call after AddObs/Record;
+    // idempotent. Returns whether anything was scored.
+    public bool Update(BiasState state)
     {
         var lon = state.Station.Lon;
         var groups = new List<(int Lead, double Y, List<double> Raw, List<double> Bc)>();
         var groupIndex = new Dictionary<string, int>();
-        foreach (var p in state.Pending)
+        // an hour known only as wet/dry has no temperature yet
+        var due = state.Pending.Where(p => !p.Done && state.Obs.TryGetValue(Js(p.T), out var hour) && b.Fields.Any(hour.ContainsKey))
+            .OrderBy(p => p.T).ToArray();
+        foreach (var p in due)
         {
-            if (p.Done) continue;
-            // an hour known only as wet/dry has no temperature yet
-            if (!state.Obs.TryGetValue(Js(p.T), out var o) || !b.Fields.Any(o.ContainsKey)) continue;
+            var o = state.Obs[Js(p.T)];
             p.Done = true;
             var seg = Segment(p.T, lon);
             foreach (var f in b.Fields)
@@ -316,7 +353,7 @@ public sealed class BiasCorrection
                 c.Den = (1 - alpha) * c.Den + alpha;
                 c.N += 1;
                 c.T = Math.Max(c.T ?? 0, p.T);   // newest sample, for freshness
-                if (f == b.Fields[0])
+                if (f == b.Fields[0] && Used(p.S))
                 {
                     var gk = $"{p.Lead}|{p.T}";
                     if (!groupIndex.TryGetValue(gk, out var gi))
@@ -329,7 +366,8 @@ public sealed class BiasCorrection
                 }
             }
         }
-        // gate: decaying MAE of the equal-weight mean, raw vs corrected-as-issued, per lead (first field only)
+        // gate: decaying MAE of the equal-weight mean of the sources that have a weight, raw vs corrected-as-issued, per
+        // lead (first field only)
         foreach (var g in groups)
         {
             var key = Js(g.Lead);
@@ -341,14 +379,15 @@ public sealed class BiasCorrection
             st.Raw = st.RawN / st.Den;
             st.Bc = st.BcN / st.Den;
         }
+        return due.Length > 0;
     }
 
-    // Keep the store small: a recorded forecast is kept until its valid hour has been scored (2 days of grace for late
-    // reports); measurements are kept keepDays; the bias table itself is kept.
+    // Keep the store small: a recorded forecast is dropped once its valid hour has been scored, or 2 days after that hour
+    // (a report can come a little late); measurements are kept keepDays; the bias table itself is kept.
     public BiasState Prune(BiasState state, long now)
     {
         var cut = now - b.KeepDays * Day;
-        state.Pending = state.Pending.Where(p => p.T >= now - 2 * Day).ToList();
+        state.Pending = state.Pending.Where(p => !p.Done && p.T >= now - 2 * Day).ToList();
         foreach (var h in state.Obs.Keys.ToArray())
             if (double.TryParse(h, System.Globalization.CultureInfo.InvariantCulture, out var hour) && hour < cut) state.Obs.Remove(h);
         return state;
@@ -361,7 +400,7 @@ public sealed class BiasCorrection
     // next-hour temperature.
     //
     // Local skill weights (backtest #2 question 6): each temperature value also gets `lw`, a factor on its fusion weight,
-    //     lw = ½ + ½ · inv / mean(inv over the sources that have a score at that hour),  inv = 1 / max(MAE, 0.3)²
+    //     lw = ½ + ½ · inv / mean(inv over the weighted sources that have a score then),  inv = 1 / max(MAE, 0.3)²
     // with MAE the decaying error after correction at the nearest learning station. A source without a score gets 1; a
     // stale score fades back towards 1 with the same freshness as the correction. Backtest #2 measured this rule after
     // 45 days of scores; with only a few, one lucky hour gave a source half the weight, so the step away from 1 is also
@@ -391,7 +430,7 @@ public sealed class BiasCorrection
         {
             if (!meanInv.TryGetValue(t, out var mean))
             {
-                var xs = eligible.Select(s => Inv(s, t)).OfType<double>().ToArray();
+                var xs = eligible.Where(s => Used(s.Text("source") ?? "")).Select(s => Inv(s, t)).OfType<double>().ToArray();
                 meanInv[t] = mean = xs.Length > 0 ? xs.Average() : null;
             }
             return mean;
@@ -422,6 +461,8 @@ public sealed class BiasCorrection
                 return [(field, value.GetDouble() - Corr(at).Value)];
             }
             var head = Corr((long)Math.Floor(now / (double)Hour) * Hour + Hour);
+            // stations are there but none can be used: the height difference is unknown
+            var status = head.Status == "none" && learn.Count > 0 ? "height" : head.Status;
             var result = s;
             var current = s.Get("current");
             if (current.Truthy())
@@ -439,10 +480,10 @@ public sealed class BiasCorrection
                 return d.With([.. Fix(d, "max", tMax), .. Fix(d, "min", tMin), ("lwMax", Lw(s, tMax)), ("lwMin", Lw(s, tMin))]);
             }).ToArray();
             var bias = near == null
-                ? WeatherJson.ToJson(new { status = head.Status, value = Round(head.Value * 100) / 100, n = head.N })
+                ? WeatherJson.ToJson(new { status, value = Round(head.Value * 100) / 100, n = head.N })
                 : WeatherJson.ToJson(new
                 {
-                    status = head.Status, value = Round(head.Value * 100) / 100, n = head.N,
+                    status, value = Round(head.Value * 100) / 100, n = head.N,
                     station = near.State.Station.Id, distKm = Round(near.DistKm * 10) / 10
                 });
             return result.With(("hourly", hourly), ("daily", daily), ("bias", bias));

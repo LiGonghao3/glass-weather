@@ -259,12 +259,34 @@ public sealed class WeatherFusion(FusionPriors priors)
         });
 
         var keptWeight = currentSources.Where(s => kept.Contains(s.Id)).Sum(s => Weight(s));
-        var farDates = daily.Skip(2).Select(d => d.Text("date")).ToHashSet();
-        bool CoversHours(Source s) => s.Hours.Any(h => h.Epoch("t") is { } t && t >= startHour &&
-            t < startHour + 48 * Hour && h.Get("temp").HasValue());
-        bool CoversDays(Source s) => s.Days.Any(d => farDates.Contains(d.Text("date")) && d.Get("max").HasValue());
-        var hoursTotal = usable.Where(CoversHours).Sum(s => BaseWeight(s, false));
-        var daysTotal = usable.Where(CoversDays).Sum(s => BaseWeight(s, false));
+        // shares per forecast horizon (fuse.js meanShares): the mean share each source really has in the fused temperatures,
+        // with its local skill factor and after outlier rejection: over the next 48 hours, and over the max and min of
+        // days 3–7. A source that stops early (regional models after 2–3 days) has 0 in the hours and days it does not reach.
+        static Func<Source, double> MeanShares(IEnumerable<(string Field, NumberVote[] Items)> groups)
+        {
+            var sum = new Dictionary<string, double>();
+            var n = 0;
+            foreach (var (field, items) in groups)
+            {
+                var accepted = FuseNumber(items, field).Kept;
+                var votes = items.Where(i => i.V is { } v && double.IsFinite(v) && i.W > 0 && accepted.Contains(i.S)).ToArray();
+                var total = votes.Sum(i => i.W);
+                if (!(total > 0)) continue;
+                n++;
+                foreach (var i in votes) sum[i.S ?? ""] = sum.GetValueOrDefault(i.S ?? "") + i.W / total;
+            }
+            return s => n > 0 ? sum.GetValueOrDefault(s.Id) / n : 0;
+        }
+        var shareHours = MeanShares(usable.SelectMany(s => s.Hours.Where(h => h.Epoch("t") != null)
+                .Select(h => (Source: s, Data: h, Time: (long)Round(h.Epoch("t")!.Value / (double)Hour) * Hour)))
+            .Where(v => v.Time >= startHour && v.Time < startHour + 48 * Hour)
+            .GroupBy(v => v.Time).OrderBy(g => g.Key)
+            .Select(g => ("temp", g.Select(v => new NumberVote(v.Data.Num("temp"),
+                BaseWeight(v.Source, false) * (v.Data.Num("lw") ?? 1), v.Source.Id)).ToArray())));
+        var shareDays = MeanShares(daily.Skip(2).Select(d => d.Text("date")).SelectMany(date =>
+            new[] { ("max", "lwMax"), ("min", "lwMin") }.Select(f => (f.Item1, usable
+                .SelectMany(s => s.Days.Where(d => d.Text("date") == date).Select(d => new NumberVote(d.Num(f.Item1),
+                    BaseWeight(s, false) * (d.Num(f.Item2) ?? 1), s.Id))).ToArray()))));
 
         var reports = all.Select(s =>
         {
@@ -280,8 +302,7 @@ public sealed class WeatherFusion(FusionPriors priors)
                 s.Error ?? (s.Na ? s.Reason ?? "此地点不适用" : null) ?? s.StaleError,
                 hasCurrent ? ValueAt(s, "temp") : null, s.Usable && double.IsFinite(weight) ? Round(weight * 100) / 100 : null, obs,
                 s.Usable && keptWeight > 0 && kept.Contains(s.Id) ? weight / keptWeight : 0,
-                new(s.Usable && hoursTotal > 0 && CoversHours(s) ? BaseWeight(s, false) / hoursTotal : 0,
-                    s.Usable && daysTotal > 0 && CoversDays(s) ? BaseWeight(s, false) / daysTotal : 0),
+                new(s.Usable ? shareHours(s) : 0, s.Usable ? shareDays(s) : 0),
                 Round((s.Age ?? 0) / Minute), s.Bias);
         }).OrderByDescending(s => s.Share).ThenByDescending(s => s.Weight ?? -1).ToArray();
 

@@ -20,7 +20,8 @@ namespace GlassWeather.Core.Fusion;
 //     α = 1/(memoryDays·24);  n = den(now)/α  (the decayed number of samples)
 // Applied: p' = clamp(p − k·100·(num/den)·n/(n+n0)·freshness, 0, 100), k = popCal.k0 within maxStationKm (no distance
 // or height decay: the bias is the model's, not the airport's). Gate per lead, like bias.js: the decaying Brier score
-// of the equal-weight mean, raw vs corrected-as-issued; the correction is used only while it is better.
+// of the equal-weight mean of the sources that have a weight, raw vs corrected-as-issued; the correction is used only
+// while it is better.
 
 /// <summary>A shift to subtract from a probability (%): status 'active' | 'learning' | 'none' | 'off'.</summary>
 public sealed record PopValue(double Value, double N, string Status);
@@ -44,8 +45,6 @@ public sealed class PopCalibration
         priors.PopCal ?? throw new InvalidDataException("priors.json has no popCal section"), new BiasCorrection(priors)) { }
 
     public PopCalParameters Parameters { get; }
-
-    private static long HourOf(double t) => (long)Round(t / Hour) * Hour;
 
     private static double Clamp(double v) => Math.Max(0, Math.Min(100, v));
 
@@ -124,33 +123,32 @@ public sealed class PopCalibration
         return new(prob - Clamp(prob - total), n, "active");
     }
 
-    // Store the station-position pop forecasts of this refresh (same leads as bias.js; the first one seen wins). C = the
-    // shift known at issue time (at the station itself), kept for the gate.
+    // Store the station-position pop forecasts of this refresh (like BiasCorrection.Record: every hour of every lead bin,
+    // the latest one fetched inside the bin wins). C = the shift known at issue time (at the station itself), for the gate.
     public void Record(BiasState state, IEnumerable<JsonElement>? sources, long now)
     {
         Ensure(state);
-        var seen = state.PopPending.Select(q => $"{q.S}|{q.Lead}|{q.T}").ToHashSet();
+        var index = new Dictionary<string, PopPending>();
+        foreach (var q in state.PopPending) index[$"{q.S}|{q.Lead}|{q.T}"] = q;
         var start = (long)Math.Floor(now / (double)Hour) * Hour;
         foreach (var s in sources ?? [])
         {
             if (!Eligible(s) || !s.Get("hourly").Truthy()) continue;
             var id = s.Text("source") ?? "";
-            var hourly = s.Get("hourly").Rows().ToArray();
-            foreach (var lead in bias.Parameters.LeadHours)
+            var at = BiasCorrection.ByHour(s.Get("hourly"));
+            foreach (var (ahead, lead) in bias.RecordHours(Parameters.MaxLeadHours))
             {
-                var t = start + lead * Hour;
-                var h = hourly.FirstOrDefault(x => x.Num("t") is { } xt && HourOf(xt) == t);
-                if (!h.HasValue()) continue;
-                if (FiniteNumber(h.Get("pop")) is not { } pop) continue;
-                var pendingId = $"{id}|{lead}|{t}";
-                if (seen.Contains(pendingId)) continue;
+                var t = start + ahead * Hour;
+                if (!at.TryGetValue(t, out var h) || FiniteNumber(h.Get("pop")) is not { } pop) continue;
                 var p = Clamp(pop);
-                state.PopPending.Add(new()
+                var c = Round(StateShift(state, id, lead, PopBin(p), now).Shift * 1e3) / 1e3;
+                var pendingId = $"{id}|{lead}|{t}";
+                if (index.TryGetValue(pendingId, out var old))
                 {
-                    S = id, Lead = lead, T = t, P = p,
-                    C = StateShift(state, id, lead, PopBin(p), now).Shift
-                });
-                seen.Add(pendingId);
+                    if (!old.Done) (old.P, old.C) = (p, c);
+                    continue;
+                }
+                state.PopPending.Add(index[pendingId] = new() { S = id, Lead = lead, T = t, P = p, C = c });
             }
         }
     }
@@ -169,16 +167,18 @@ public sealed class PopCalibration
         }
     }
 
-    // Learn from every recorded pop whose valid hour has a wet/dry truth. Idempotent.
-    public void Update(BiasState state)
+    // Learn from every recorded pop whose valid hour has a wet/dry truth, oldest first. Idempotent. Returns whether
+    // anything was scored.
+    public bool Update(BiasState state)
     {
         Ensure(state);
         var groups = new List<(int Lead, double Y, List<double> Raw, List<double> Bc)>();
         var groupIndex = new Dictionary<string, int>();
-        foreach (var q in state.PopPending)
+        var due = state.PopPending.Where(q => !q.Done && state.Obs.TryGetValue(BiasCorrection.Js(q.T), out var hour) &&
+            hour.ContainsKey("wet")).OrderBy(q => q.T).ToArray();
+        foreach (var q in due)
         {
-            if (q.Done) continue;
-            if (!state.Obs.TryGetValue(BiasCorrection.Js(q.T), out var o) || !o.TryGetValue("wet", out var wet)) continue;
+            var wet = state.Obs[BiasCorrection.Js(q.T)]["wet"];
             q.Done = true;
             var key = Key(q.S, q.Lead, PopBin(q.P));
             if (!state.PopTable.TryGetValue(key, out var c)) state.PopTable[key] = c = new() { T = q.T };
@@ -194,6 +194,7 @@ public sealed class PopCalibration
                 var w = alpha * Math.Pow(1 - alpha, (c.T - q.T) / (double)Hour);
                 c.Num += w * e; c.Den += w;
             }
+            if (!bias.Used(q.S)) continue;
             var gk = $"{q.Lead}|{q.T}";
             if (!groupIndex.TryGetValue(gk, out var gi))
             {
@@ -215,13 +216,14 @@ public sealed class PopCalibration
             st.Raw = st.RawN / st.Den;
             st.Bc = st.BcN / st.Den;
         }
+        return due.Length > 0;
     }
 
-    // a recorded pop is only needed until its hour is scored (2 days of grace); the table is kept
+    // a recorded pop is dropped once scored, or 2 days after its hour; the table is kept
     public BiasState Prune(BiasState state, long now)
     {
         Ensure(state);
-        state.PopPending = state.PopPending.Where(q => q.T >= now - 2 * 86_400_000L).ToList();
+        state.PopPending = state.PopPending.Where(q => !q.Done && q.T >= now - 2 * 86_400_000L).ToList();
         return state;
     }
 

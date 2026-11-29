@@ -63,13 +63,51 @@ public sealed class ServiceBiasTests : IDisposable
         Assert.Contains(http.Urls, u => u.Contains("/metar?ids=ZTST&format=json&hours=5", StringComparison.Ordinal));
         var table = ReadJson("bias/ZTST.json").Get("table");
         var cell = table.EnumerateObject().First(p => p.Name.StartsWith("om_gfs|temp|1|", StringComparison.Ordinal)).Value;
-        Assert.Equal(1, cell.Num("n"));
+        Assert.Equal(2, cell.Num("n"));   // the whole bin is recorded: +1 h and +2 h
         Assert.True(Math.Abs(cell.Num("num")!.Value / cell.Num("den")!.Value - 2) < 1e-9);
         // still learning: the gate opens only after priors bias.gate.minSamples scored hours
         Assert.Equal("learning", Sources(service).First(s => s.Text("source") == "om_gfs").Get("bias").Text("status"));
 
         // a measurement is never corrected
         Assert.All(Sources(service).Where(s => s.Text("status") == "na"), s => Assert.Equal(JsonValueKind.Null, s.Get("bias").ValueKind));
+    }
+
+    [Fact]
+    public async Task ElevationIsAutomaticRememberedAndNeverTakenAsZero()
+    {
+        var clock = new Clock();
+        var http = new Http(clock) { Station = true };
+        var locations = new[] { Home };
+        var config = new WeatherPreferences(locations, Providers: Providers);
+        using var service = new WeatherService(profile, () => config, () => null, new(http, clock), time: clock);
+        JsonElement Result() => Assert.Single(service.State()).Result;
+        await service.RefreshAsync(Home.Id, force: true);
+        Assert.Equal(100, Result().Num("elevation"));
+        Assert.DoesNotContain(http.Urls, u => u.Contains("latitude=37.0000", StringComparison.Ordinal) && u.Contains("&elevation=", StringComparison.Ordinal));
+
+        // Open-Meteo answers without a height: the one known for these coordinates is kept
+        http.Elevation = null;
+        await service.RefreshAsync(Home.Id, force: true);
+        Assert.Equal(100, Result().Num("elevation"));
+        Assert.Equal("learning", Sources(service).First(s => s.Text("source") == "om_gfs").Get("bias").Text("status"));
+
+        // a moved location does not inherit it: unknown, and the report says so instead of correcting as if at 0 m
+        config = config with { Locations = [Home with { Lat = 37.05 }] };
+        await service.RefreshAsync(Home.Id, force: true);
+        Assert.Null(Result().Num("elevation"));
+        Assert.Equal("height", Sources(service).First(s => s.Text("source") == "om_gfs").Get("bias").Text("status"));
+    }
+
+    [Fact]
+    public async Task AnAirportWithoutAPublishedHeightUsesTheElevationModel()
+    {
+        var clock = new Clock();
+        var http = new Http(clock) { Station = true, StationHeight = null };
+        var config = new WeatherPreferences([Home], Providers: Providers);
+        using var service = new WeatherService(profile, () => config, () => null, new(http, clock), time: clock);
+        await service.RefreshAsync(Home.Id, force: true);
+        Assert.Equal(100, ReadJson("bias/ZTST.json").Get("station").Num("elev"));
+        Assert.Equal("learning", Sources(service).First(s => s.Text("source") == "om_gfs").Get("bias").Text("status"));
     }
 
     [Fact]
@@ -228,6 +266,8 @@ public sealed class ServiceBiasTests : IDisposable
         public bool Station { get; init; }
         public bool StationFails { get; init; }
         public bool MinutelyFails { get; set; }
+        public double? Elevation { get; set; } = 100;        // what Open-Meteo says
+        public double? StationHeight { get; init; } = 100;   // what the airport list says
         public int MinutelyRequests => Volatile.Read(ref minutely);
         public IReadOnlyList<string> Urls { get { lock (urls) return urls.ToArray(); } }
 
@@ -245,7 +285,7 @@ public sealed class ServiceBiasTests : IDisposable
                 var station = url.Contains("latitude=37.1000", StringComparison.Ordinal);
                 return Ok(new
                 {
-                    utc_offset_seconds = 0, elevation = 100,
+                    utc_offset_seconds = 0, elevation = Elevation,
                     hourly = new Dictionary<string, object>
                     {
                         ["time"] = hours.Select(t => t.ToString("yyyy-MM-dd'T'HH:mm", CultureInfo.InvariantCulture)).ToArray(),
@@ -259,7 +299,7 @@ public sealed class ServiceBiasTests : IDisposable
             {
                 if (StationFails) return Task.FromResult(new WeatherResponse(HttpStatusCode.InternalServerError, ToJson(new { })));
                 return Ok(Station
-                    ? new object[] { new { icaoId = "ZTST", site = "Test field", lat = 37.1, lon = 120, elev = 100, siteType = new[] { "METAR" } } }
+                    ? new object[] { new { icaoId = "ZTST", site = "Test field", lat = 37.1, lon = 120, elev = StationHeight, siteType = new[] { "METAR" } } }
                     : []);
             }
             if (url.StartsWith("https://aviationweather.gov/api/data/metar?", StringComparison.Ordinal))

@@ -153,10 +153,12 @@ public sealed class BiasTests
         // the height term always decays, with or without a distance term
         for (var i = 1; i < 4; i++)
             Assert.True(Bias.Shrink(1, i * hm / 4) < Bias.Shrink(1, (i - 1) * hm / 4), $"dz {i}");
+        Assert.Equal(0.0, Bias.Shrink(10, null));                 // an unknown height difference is not 0 m
+        Assert.Equal(0.0, Bias.Shrink(10, double.NaN));
         Assert.Equal(0.0, Bias.Shrink(B.MaxStationKm * 2, 0));
         Assert.Equal(0.0, Bias.Shrink(B.MaxStationKm + 0.001, 0));
         // optional distance term: use a separately configured correction instead of mutating the loaded priors
-        var withDistance = new BiasCorrection(B with { DistanceKm = 100 });
+        var withDistance = new BiasCorrection(B with { DistanceKm = 100 }, _ => 1);
         Assert.Equal(B.K0, withDistance.Shrink(0, 0));
         Assert.True(Math.Abs(withDistance.Shrink(100, 0) - B.K0 * Math.Exp(-1)) < 1e-12);
         for (var i = 1; i < 4; i++)
@@ -328,15 +330,136 @@ public sealed class BiasTests
 
     // ------------------------------------------------------------------ 12
     [Fact]
-    public void DedupRefreshesInOneHour()
+    public void RecordEveryHourOfEveryLeadBinOnce()
     {
         var state = BiasCorrection.CreateState(Station);
         var now = Utc(2026, 1, 1, 5);
         var sources = new[] { Series(now, 2), Series(now, -1, "om_other") };
         for (var i = 0; i < 4; i++) Bias.Record(state, sources, now + i * 15 * 60_000L);
-        Assert.Equal(sources.Length * B.LeadHours.Count, state.Pending.Count);
+        Assert.Equal(sources.Length * (MaxLead + 1), state.Pending.Count);   // the series reaches MaxLead + 1 hours ahead
+        Assert.All(state.Pending, p => Assert.Equal(Bias.LeadBin((p.T - now) / (double)H), p.Lead));
         var ids = state.Pending.Select(p => $"{p.S}|{p.Lead}|{p.T}").ToHashSet();
         Assert.Equal(state.Pending.Count, ids.Count);
+    }
+
+    // ------------------------------------------------------------------ 23 (bias.test.js numbering)
+    [Fact]
+    public void RecordTheLatestForecastInsideABinWins()
+    {
+        var state = BiasCorrection.CreateState(Station);
+        var now = Utc(2026, 1, 1, 5);
+        var at = now + 30 * H;                                     // bin 24 (24–47 h ahead) at now and 3 h later
+        JsonElement[] One(double temp) => [Model([new { t = at, temp }])];
+        (int, double)[] Stored() => state.Pending.Select(p => (p.Lead, p.V!["temp"])).ToArray();
+        Bias.Record(state, One(11), now);
+        Bias.Record(state, One(12), now + 3 * H);
+        Assert.Equal([(24, 12.0)], Stored());
+        Bias.Record(state, One(13), now + 7 * H);                  // 23 h ahead: the next bin, a new entry
+        Assert.Equal([(24, 12.0), (12, 13.0)], Stored());
+        state.Pending[1].Done = true;
+        Bias.Record(state, One(14), now + 8 * H);
+        Assert.Equal(13.0, state.Pending[1].V!["temp"]);           // a scored entry is not replaced
+        var far = BiasCorrection.CreateState(Station);
+        var last = now + (long)(B.MaxLeadHours - 1) * H;
+        Bias.Record(far, [Model([new { t = last, temp = 1 }, new { t = last + H, temp = 1 }])], now);
+        Assert.Equal([last], far.Pending.Select(p => p.T));
+    }
+
+    // ------------------------------------------------------------------ 24
+    [Fact]
+    public void APcOnForPartOfTheDayLearnsEveryTimeOfDay()
+    {
+        var state = BiasCorrection.CreateState(Station);
+        var start = Utc(2026, 1, 1);
+        for (var i = 0; i < 20 * 24; i++)
+        {
+            var now = start + i * H;
+            Bias.AddObs(state, now, Truth);
+            if (DateTimeOffset.FromUnixTimeMilliseconds(now).Hour is 15 or 18 or 21 or 0 or 3) Bias.Record(state, [Series(now, 2)], now);
+            Bias.Update(state);
+            Bias.Prune(state, now);
+        }
+        foreach (var lead in B.LeadHours.Where(l => l >= 24 && l < MaxLead))
+            for (var seg = 0; seg < 4; seg++)
+                Assert.True(Bias.StateBias(state, Src, "temp", lead, seg).N >= 80, $"lead {lead} seg {seg}");
+        Assert.True(Bias.GateOpen(state, 24));
+    }
+
+    // ------------------------------------------------------------------ 25
+    [Fact]
+    public void MemoryCountsSegmentHoursSamplesADay()
+    {
+        var state = BiasCorrection.CreateState(Station);
+        var lead = B.LeadHours[0];
+        var at = Utc(2026, 1, 1, 6);
+        Bias.Record(state, [Model([new { t = at, temp = Truth + 1 }])], at - lead * H);
+        Bias.AddObs(state, at, Truth);
+        Assert.True(Bias.Update(state));
+        Assert.False(Bias.Update(state));
+        Assert.Equal(1 / (B.MemoryDays * B.SegmentHours), state.Table[$"{Src}|temp|{lead}|{Bias.Segment(at, 0)}"].Den, 15);
+    }
+
+    // ------------------------------------------------------------------ 26
+    [Fact]
+    public void GateAndSkillMeanOnlyCountSourcesWithAWeight()
+    {
+        Assert.False(Bias.Used("om_cma"));
+        Assert.False(Bias.Used("om_best"));
+        var state = BiasCorrection.CreateState(Station);
+        var lead = B.LeadHours[0];
+        var now = Utc(2026, 1, 1, 5);
+        var at = now + lead * H;
+        Bias.Record(state, [Model([new { t = at, temp = Truth + 1 }]), Model([new { t = at, temp = Truth - 9 }], "om_cma")], now);
+        Bias.AddObs(state, at, Truth);
+        Bias.Update(state);
+        Assert.Equal(1, state.Gate[LeadKey(lead)].Raw, 12);
+        Assert.Equal(1, Bias.StateBias(state, "om_cma", "temp", lead, Bias.Segment(at, 0)).N);   // still learned
+        var none = BiasCorrection.CreateState(Station);
+        Bias.Record(none, [Model([new { t = at, temp = Truth }], "om_best")], now);
+        Bias.AddObs(none, at, Truth);
+        Bias.Update(none);
+        Assert.Empty(none.Gate);
+
+        var s = BiasCorrection.CreateState(Station);
+        foreach (var (source, mae) in new[] { ("a", 0.5), ("b", 1.0), ("om_best", 0.3) })
+            foreach (var l in B.LeadHours)
+                for (var seg = 0; seg < 4; seg++) s.Table[$"{source}|temp|{l}|{seg}"] = new() { Den = 1, N = 100, Ad = mae };
+        JsonElement Mk(string source) => JsonSerializer.SerializeToElement(new
+        {
+            source, current = new { time = now, temp = 10 }, hourly = Array.Empty<object>(), daily = Array.Empty<object>(),
+        }, Web);
+        var a = Bias.ApplyToSources([Mk("a"), Mk("b"), Mk("om_best")], [new(s, 1, 5)], now)[0];
+        Assert.Equal(1 + 100 / (100 + B.N0) * 0.3, a.GetProperty("current").GetProperty("lw").GetDouble(), 12);   // as without om_best
+    }
+
+    [Fact]
+    public void AStationThatCannotBeUsedReportsStatusHeight()
+    {
+        var now = Utc(2026, 1, 10, 6);
+        var source = Model([new { t = now, temp = 10 }]);
+        var result = Bias.ApplyToSources([source], [new(LearnedState(1.5), 0, 12.3)], now)[0];
+        Assert.Equal("height", result.GetProperty("bias").GetProperty("status").GetString());
+        Assert.Equal(10, result.GetProperty("hourly")[0].GetProperty("temp").GetDouble());
+        Assert.Equal("none", Bias.ApplyToSources([source], [], now)[0].GetProperty("bias").GetProperty("status").GetString());
+    }
+
+    // ------------------------------------------------------------------ 27
+    [Fact]
+    public void AnOldStoreKeepsItsTableAndItsGatesStartOver()
+    {
+        var state = LearnedState(2);
+        state.V = 1;
+        state.PopGate["1"] = new() { N = 99 };
+        Bias.AddObs(state, Utc(2026, 1, 1), 1);
+        var loaded = BiasState.FromJson(state.ToJson())!;
+        Assert.Equal(2, loaded.V);
+        Assert.Empty(loaded.Gate);
+        Assert.Empty(loaded.PopGate);
+        Assert.Equal(state.Table.Count, loaded.Table.Count);
+        Assert.Single(loaded.Obs);
+        loaded.Gate["1"] = new() { N = 5 };
+        Assert.Equal(5, BiasState.FromJson(loaded.ToJson())!.Gate["1"].N);   // a v2 store is left alone
+        Assert.Equal(2, BiasCorrection.CreateState(Station).V);
     }
 
     // ------------------------------------------------------------------ 13
@@ -371,6 +494,7 @@ public sealed class BiasTests
             new() { T = now - 2 * Day - 1 },
             new() { T = now - 2 * Day },
             new() { T = now - Day },
+            new() { T = now - H, Done = true },
             new() { T = now + H },
         };
         state.Obs = new Dictionary<string, Dictionary<string, double>>
