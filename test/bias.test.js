@@ -109,6 +109,8 @@ t('shrink: k0 factor, no distance term when distanceKm is null, 0 beyond maxStat
       assert.ok(Math.abs(bias.shrink(d, dz) - expected) < 1e-12, `shrink(${d}, ${dz})`);
     }
   }
+  // an unknown height difference is not 0 m: no correction (backtest #7)
+  for (const dz of [null, undefined, NaN]) assert.equal(bias.shrink(10, dz), 0, `unknown dz ${dz}`);
   // the height term always decays, with or without a distance term
   for (let i = 1; i < 4; i++) assert.ok(bias.shrink(1, i * hm / 4) < bias.shrink(1, (i - 1) * hm / 4), `dz ${i}`);
   assert.equal(bias.shrink(B.maxStationKm * 2, 0), 0);
@@ -262,12 +264,13 @@ t('gate opens when correcting helps (+2 case)', () => {
 });
 
 // ------------------------------------------------------------------ 12
-t('dedup: 4 refreshes in one hour add each source × lead × valid hour once', () => {
+t('record: every hour of every lead bin once; 4 refreshes in one hour add nothing more', () => {
   const state = bias.createState(STATION);
   const now = Date.UTC(2026, 0, 1, 5);
   const sources = [series(now, 2), series(now, -1, 'om_other')];
   for (let i = 0; i < 4; i++) bias.record(state, sources, now + i * 15 * 60e3);
-  assert.equal(state.pending.length, sources.length * B.leadHours.length);
+  assert.equal(state.pending.length, sources.length * (MAX_LEAD + 1));   // the series reaches MAX_LEAD + 1 hours ahead
+  for (const p of state.pending) assert.equal(p.lead, bias.leadBin((p.t - now) / H), `${(p.t - now) / H} h ahead`);
   const ids = new Set(state.pending.map((p) => `${p.s}|${p.lead}|${p.t}`));
   assert.equal(ids.size, state.pending.length);
 });
@@ -293,7 +296,7 @@ t('addObs: 25 min past the hour is ignored; :02 beats :55 in either order', () =
 t('prune: old pending and old observations go, the bias table stays', () => {
   const now = Date.UTC(2026, 2, 1);
   const state = bias.createState(STATION);
-  state.pending = [{ t: now - 2 * DAY - 1 }, { t: now - 2 * DAY }, { t: now - DAY }, { t: now + H }];
+  state.pending = [{ t: now - 2 * DAY - 1 }, { t: now - 2 * DAY }, { t: now - DAY }, { t: now - H, done: true }, { t: now + H }];
   state.obs = {
     [now - (B.keepDays + 1) * DAY]: { temp: 1 },
     [now - (B.keepDays - 1) * DAY]: { temp: 2 },
@@ -338,6 +341,11 @@ t('applyToSources: observations untouched, models corrected, [] -> none, errors 
   assert.deepEqual(plain.hourly, source.hourly.map((h) => ({ ...h, lw: 1 })));
   assert.deepEqual(plain.daily, source.daily.map((d) => ({ ...d, lwMax: 1, lwMin: 1 })));
   assert.deepEqual(plain.bias, { status: 'none', value: 0, n: 0 });
+
+  // a station that cannot be used (unknown height difference, k = 0): nothing is corrected, and the report says why
+  const noHeight = bias.applyToSources([source], [{ state, k: 0, distKm: 12.34 }], { now, lon: 0, tzOffset: 0 })[0];
+  assert.equal(noHeight.current.temp, 10);
+  assert.equal(noHeight.bias.status, 'height');
 
   const observed = { source: 'metar', observed: true, obs: { station: 'X' }, current: { temp: 5 }, hourly: [{ t: now, temp: 5 }], daily: [] };
   assert.equal(bias.applyToSources([observed], learn, { now, lon: 0, tzOffset: 0 })[0], observed);
@@ -498,6 +506,92 @@ t('skill factors start near 1: one lucky sample does not take the weight', () =>
   assert.ok(Math.abs(a.current.lw - (1 + ramp * (0.5 * invA / mean - 0.5))) < 1e-12, `a ${a.current.lw}`);
   assert.ok(Math.abs(b.current.lw - (1 + ramp * (0.5 * invB / mean - 0.5))) < 1e-12, `b ${b.current.lw}`);
   assert.ok(a.current.lw < 1.1 && b.current.lw > 0.95, `still close to equal: a ${a.current.lw}, b ${b.current.lw}`);
+});
+
+// ------------------------------------------------------------------ 23
+t('record: the latest forecast inside a bin wins, scored entries stay, hours stop at maxLeadHours', () => {
+  const state = bias.createState(STATION);
+  const now = Date.UTC(2026, 0, 1, 5);
+  const at = now + 30 * H;                                     // bin 24 (24–47 h ahead) at now and 3 h later
+  const one = (temp) => [model([{ t: at, temp }])];
+  bias.record(state, one(11), now);
+  bias.record(state, one(12), now + 3 * H);
+  assert.deepEqual(state.pending.map((p) => [p.lead, p.v.temp]), [[24, 12]]);
+  bias.record(state, one(13), now + 7 * H);                    // 23 h ahead: the next bin, a new entry
+  assert.deepEqual(state.pending.map((p) => [p.lead, p.v.temp]), [[24, 12], [12, 13]]);
+  state.pending[1].done = true;
+  bias.record(state, one(14), now + 8 * H);
+  assert.equal(state.pending[1].v.temp, 13, 'a scored entry is not replaced');
+  const far = bias.createState(STATION);
+  bias.record(far, [model([{ t: now + (B.maxLeadHours - 1) * H, temp: 1 }, { t: now + B.maxLeadHours * H, temp: 1 }])], now);
+  assert.deepEqual(far.pending.map((p) => p.t), [now + (B.maxLeadHours - 1) * H]);
+});
+
+// ------------------------------------------------------------------ 24
+t('sampling: a PC that is on 15:00–03:00 only still learns every time of day at a lead of a day or more', () => {
+  const state = bias.createState(STATION);
+  const start = Date.UTC(2026, 0, 1);
+  for (let i = 0; i < 20 * 24; i++) {
+    const now = start + i * H;
+    bias.addObs(state, { t: now, temp: TRUTH });
+    if ([15, 18, 21, 0, 3].includes(new Date(now).getUTCHours())) bias.record(state, [series(now, 2)], now);
+    bias.update(state);
+    bias.prune(state, now);
+  }
+  for (const lead of B.leadHours.filter((L) => L >= 24 && L < MAX_LEAD))
+    for (let seg = 0; seg < 4; seg++) assert.ok(bias.stateBias(state, SRC, 'temp', lead, seg).n >= 80, `lead ${lead} seg ${seg}`);
+  assert.equal(bias.gateOpen(state, 24), true);
+});
+
+// ------------------------------------------------------------------ 25
+t('memory: a segment gets segmentHours samples a day, so memoryDays·segmentHours samples are one e-folding', () => {
+  const state = bias.createState(STATION);
+  const lead = B.leadHours[0], at = Date.UTC(2026, 0, 1, 6);
+  bias.record(state, [model([{ t: at, temp: TRUTH + 1 }])], at - lead * H);
+  bias.addObs(state, { t: at, temp: TRUTH });
+  bias.update(state);
+  const alpha = 1 / (B.memoryDays * B.segmentHours);
+  assert.ok(Math.abs(state.table[`${SRC}|temp|${lead}|${bias.segment(at, 0)}`].den - alpha) < 1e-15);
+});
+
+// ------------------------------------------------------------------ 26
+t('gate and skill mean only count sources that have a weight in the fusion', () => {
+  assert.equal(bias.used('om_cma'), false);
+  assert.equal(bias.used('om_best'), false);
+  const state = bias.createState(STATION);
+  const lead = B.leadHours[0], now = Date.UTC(2026, 0, 1, 5), at = now + lead * H;
+  bias.record(state, [model([{ t: at, temp: TRUTH + 1 }]), model([{ t: at, temp: TRUTH - 9 }], { source: 'om_cma' })], now);
+  bias.addObs(state, { t: at, temp: TRUTH });
+  bias.update(state);
+  assert.ok(Math.abs(state.gate[lead].raw - 1) < 1e-12, `gate raw ${state.gate[lead].raw}`);
+  assert.equal(bias.stateBias(state, 'om_cma', 'temp', lead, bias.segment(at, 0)).n, 1, 'still learned (user can read it)');
+  // only a source without a weight: no gate score at all
+  const none = bias.createState(STATION);
+  bias.record(none, [model([{ t: at, temp: TRUTH }], { source: 'om_best' })], now);
+  bias.addObs(none, { t: at, temp: TRUTH });
+  bias.update(none);
+  assert.deepEqual(none.gate, {});
+
+  const s = bias.createState(STATION);
+  for (const [source, mae] of [['a', 0.5], ['b', 1.0], ['om_best', 0.3]])
+    for (const L of B.leadHours) for (let seg = 0; seg < 4; seg++) s.table[`${source}|temp|${L}|${seg}`] = { num: 0, den: 1, n: 100, ad: mae };
+  const mk = (source) => ({ source, label: source, current: { time: now, temp: 10 }, hourly: [], daily: [] });
+  const [a] = bias.applyToSources([mk('a'), mk('b'), mk('om_best')], [{ state: s, k: 1, distKm: 5 }], { now, lon: 0, tzOffset: 0 });
+  assert.ok(Math.abs(a.current.lw - (1 + (100 / (100 + B.n0)) * 0.3)) < 1e-12, `a ${a.current.lw} (as without om_best)`);
+});
+
+// ------------------------------------------------------------------ 27
+t('migrate: an old store keeps its table and measurements, its gate scores start over once', () => {
+  const state = learnedState(2, 1000);
+  state.v = 1; state.popGate = { 1: { n: 99 } }; state.obs = { 0: { temp: 1 } };
+  const table = JSON.stringify(state.table);
+  bias.migrate(state);
+  assert.deepEqual([state.v, state.gate, state.popGate], [2, {}, {}]);
+  assert.equal(JSON.stringify(state.table), table);
+  state.gate = { 1: { n: 5 } };
+  bias.migrate(state);
+  assert.deepEqual(state.gate, { 1: { n: 5 } }, 'a v2 store is left alone');
+  assert.equal(bias.createState(STATION).v, 2);
 });
 
 console.log(`\n${passed} passed`);

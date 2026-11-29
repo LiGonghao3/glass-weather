@@ -141,17 +141,23 @@ t('addReports keeps temperature and addObs keeps wet (either order)', () => {
 });
 
 // ------------------------------------------------------------------ 5
-t('record: one entry per lead, skips no-pop/error/na, dedups within the hour, clamps pop', () => {
+t('record: every hour of every lead bin, skips no-pop/error/na, dedups within the hour, clamps pop', () => {
   const now = Date.UTC(2026, 0, 1, 5);
   const state = bias.createState(STATION);
   popcal.record(state, [series(now, 42)], now);
-  assert.equal(state.popPending.length, LEADS.length, 'one entry per lead');
+  const HOURS = 6 * 24;   // the series reaches 6 days ahead
+  assert.equal(state.popPending.length, HOURS, 'one entry per hour ahead');
   assert.deepEqual([...new Set(state.popPending.map((q) => q.lead))].sort((x, y) => x - y), [...LEADS].sort((x, y) => x - y));
   assert.ok(state.popPending.every((q) => q.p === 42 && q.s === SRC));
 
   // four refreshes inside the same hour add nothing new
   for (let i = 1; i < 4; i++) popcal.record(state, [series(now, 42)], now + i * 10 * 60e3);
-  assert.equal(state.popPending.length, LEADS.length, 'dedup in the same hour');
+  assert.equal(state.popPending.length, HOURS, 'dedup in the same hour');
+  // a later fetch inside the same bin replaces the value (28 h ahead → 25 h ahead, bin 24)
+  const late = bias.createState(STATION);
+  popcal.record(late, [model([{ t: now + 28 * H, pop: 20 }])], now);
+  popcal.record(late, [model([{ t: now + 28 * H, pop: 60 }])], now + 3 * H);
+  assert.deepEqual(late.popPending.map((q) => [q.lead, q.p]), [[24, 60]]);
 
   // a source without pop, a failed source and an `na` source add nothing
   const empty = bias.createState(STATION);
@@ -164,11 +170,11 @@ t('record: one entry per lead, skips no-pop/error/na, dedups within the hour, cl
   // values outside 0–100 are clamped when stored
   const hi = bias.createState(STATION);
   popcal.record(hi, [series(now, 150, 'over')], now);
-  assert.equal(hi.popPending.length, LEADS.length);
+  assert.equal(hi.popPending.length, HOURS);
   assert.ok(hi.popPending.every((q) => q.p === 100), '150 -> 100');
   const lo = bias.createState(STATION);
   popcal.record(lo, [series(now, -20, 'under')], now);
-  assert.equal(lo.popPending.length, LEADS.length);
+  assert.equal(lo.popPending.length, HOURS);
   assert.ok(lo.popPending.every((q) => q.p === 0), '-20 -> 0');
 });
 
@@ -427,7 +433,7 @@ t('applyToSources: calibrated future and past pops, bias.pop summary, untouched 
 t('prune: pending older than 2 days goes, the table and gate stay', () => {
   const now = Date.UTC(2026, 2, 1);
   const state = bias.createState(STATION);
-  state.popPending = [{ t: now - 2 * DAY - 1 }, { t: now - 2 * DAY }, { t: now - DAY }, { t: now + H }];
+  state.popPending = [{ t: now - 2 * DAY - 1 }, { t: now - 2 * DAY }, { t: now - DAY }, { t: now - H, done: true }, { t: now + H }];
   state.popTable = { [key(SRC, 1, 8)]: { num: 1, den: 1, t: now } };
   state.popGate = { 1: { rawN: 1, bcN: 0, den: 1, n: 60, raw: 1, bc: 0 } };
   const out = popcal.prune(state, now);
@@ -447,6 +453,17 @@ t('JSON round trip: the parsed store gives the same correctionFor for every lead
       assert.deepEqual(b, a, `lead ${lead}, p ${p}`);
     }
   }
+});
+
+// ------------------------------------------------------------------ 16
+t('gate: sources without a weight in the fusion do not count', () => {
+  const state = bias.createState(STATION);
+  const now = Date.UTC(2026, 0, 1, 5), lead = LEADS[0], valid = now + lead * H;
+  popcal.record(state, [model([{ t: valid, pop: 50 }]), model([{ t: valid, pop: 100 }], { source: 'om_best' })], now);
+  popcal.addReports(state, [{ t: valid, wet: false }]);
+  popcal.update(state);
+  assert.ok(Math.abs(state.popGate[lead].raw - 0.25) < 1e-12, `gate raw ${state.popGate[lead].raw}`);
+  assert.ok(state.popTable[key('om_best', lead, 10)], 'still learned');
 });
 
 console.log(`\n${passed} passed`);

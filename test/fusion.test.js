@@ -256,6 +256,32 @@ t('per-horizon shares: a short-range model drops out of days 3–7', () => {
   assert.equal(r.sources.find(s => s.source === 'om_ecmwf').shares.d37, 1);
 });
 
+t('per-horizon shares: the real temperature weights, with skill factors, rejection and missing days', () => {
+  const now = Date.UTC(2026, 10, 19, 0);
+  const mk = (source, lw, days, temp = 10) => ({
+    source, label: source, upstream: source, current: { temp },
+    hourly: Array.from({ length: 60 }, (_, i) => ({ t: now + i * 3600e3, temp, lw: i < 24 ? lw : 1 })),
+    daily: Array.from({ length: days }, (_, i) => ({
+      date: new Date(now + i * 864e5).toISOString().slice(0, 10), max: temp, min: temp - 5, lwMax: lw, lwMin: 1,
+    })),
+  });
+  const share = (sources, id) => fuse(sources, { now, tzOffset: 0 }).sources.find(s => s.source === id).shares;
+  // half the hours 1.5 : 0.5, the other half 1 : 1 → 62.5 %; max 75 %, min 50 % on days 3–7 → 62.5 %
+  const two = [mk('om_gfs', 1.5, 7), mk('om_icon', 0.5, 7)];
+  assert.ok(Math.abs(share(two, 'om_gfs').h48 - 0.625) < 1e-9, share(two, 'om_gfs').h48);
+  assert.ok(Math.abs(share(two, 'om_gfs').d37 - 0.625) < 1e-9, share(two, 'om_gfs').d37);
+  // a model that ends after day 4 has half of days 3–4 and nothing on days 5–7
+  const short = [mk('om_gfs', 1, 7), mk('om_mf', 1, 4)];
+  assert.ok(Math.abs(share(short, 'om_mf').d37 - 0.5 * 2 / 5) < 1e-9, share(short, 'om_mf').d37);
+  // a rejected outlier and a source without a weight have no share; the shares sum to 1
+  const four = [mk('om_gfs', 1, 7), mk('om_icon', 1, 7), mk('om_jma', 1, 7), mk('om_gem', 1, 7, 40), mk('om_cma', 1, 7)];
+  for (const k of ['h48', 'd37']) {
+    assert.equal(share(four, 'om_gem')[k], 0);
+    assert.equal(share(four, 'om_cma')[k], 0);
+    assert.ok(Math.abs(four.reduce((a, s) => a + share(four, s.source)[k], 0) - 1) < 1e-9);
+  }
+});
+
 t('fuseCategory: rain needs 50 % of the weight for an hour and 70 % for a day (backtest #5)', () => {
   const PC = require('../src/core/fusion/priors.json').precipCall;
   const votes = (spec) => spec.flatMap(([cat, n]) => Array.from({ length: n }, () => ({ cat, w: 1 })));

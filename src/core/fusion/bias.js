@@ -21,20 +21,34 @@
 //   maxErrorC is not learned (a broken report or a broken model run, not a bias).
 const P = require('./priors.json');
 const { SANE } = require('./fuse');
+const { forecastWeight } = require('./priors');
 
 const B = P.bias;
 const H = 3600e3;
 const DAY = 24 * H;
 const LEADS = B.leadHours;                     // e.g. [1, 3, 6, 12, 24, 48, 72, 120, 168]
 const FIELDS = B.fields;                       // e.g. ['temp']
-const ALPHA = 1 / (B.memoryDays * (24 / B.segmentHours));
+const ALPHA = 1 / (B.memoryDays * B.segmentHours);   // a segment has segmentHours hourly samples a day (backtest #2, #6)
 const GATE_ALPHA = 1 / (B.gate.memoryDays * 24);
 const LAPSE = P.current.lapseCPerM;
 
 function createState(station) {
   // station: {id, lat, lon, elev}
-  return { v: 1, station, created: null, pending: [], obs: {}, table: {}, gate: {} };
+  return { v: 2, station, created: null, pending: [], obs: {}, table: {}, gate: {} };
 }
+
+// Stores before v2 (2026-11-29): the gate scores were taken over sources that have no weight in the fusion and over few
+// hours of the day, so they start over (about two days). The bias table is kept: its samples are right, only fewer.
+function migrate(state) {
+  if (state.v >= 2) return state;
+  state.gate = {};
+  state.popGate = {};
+  state.v = 2;
+  return state;
+}
+
+// a source that has a weight in the fusion (priors forecast.perSource): only these count in the gate and the skill mean
+const used = source => forecastWeight(source) > 0;
 
 const hourOf = t => Math.round(t / H) * H;
 
@@ -49,6 +63,14 @@ function leadBin(hoursAhead) {
   let b = LEADS[0];
   for (const L of LEADS) if (L <= hoursAhead + 1e-9) b = L;
   return b;
+}
+
+// The hours ahead that are recorded, 1 … end−1, each with its lead bin: every hour of every bin, so that a PC that is
+// only on for part of the day still learns all hours of the day (backtest #6).
+function recordHours(end) {
+  const out = [];
+  for (let h = LEADS[0]; h < end; h++) out.push({ h, lead: leadBin(h) });
+  return out;
 }
 
 const key = (src, field, lead, seg) => `${src}|${field}|${lead}|${seg}`;
@@ -84,14 +106,14 @@ function gateOpen(state, lead) {
   return !!g && g.n >= B.gate.minSamples && g.bc < g.raw;
 }
 
-// distance/height shrink factor for applying station-learned bias at a spot: k0 · exp(−d/L − |Δz|/H). Backtest #2:
-// k0 ≈ 0.5 (half of an airport's bias is the airport's own), no measurable decay with distance within 200 km
-// (distanceKm null), but a steep one with height difference (H ≈ 25 m).
+// distance/height shrink factor for applying station-learned bias at a spot: k0 · exp(−d/L − |Δz|/H). No measurable decay
+// with distance within 200 km (backtest #2, distanceKm null) and a slow one with height (backtest #7, H = 400 m; the
+// steep 25 m of backtest #2 was fragile). Unknown height difference (null): 0, no correction (backtest #7).
 function shrink(distKm, dz) {
-  if (!(distKm <= B.maxStationKm)) return 0;
+  if (!(distKm <= B.maxStationKm) || dz == null || !Number.isFinite(dz)) return 0;
   const L = B.distanceKm == null ? Infinity : B.distanceKm;
   const Hm = B.heightM == null ? Infinity : B.heightM;
-  return B.k0 * Math.exp(-distKm / L - Math.abs(dz || 0) / Hm);
+  return B.k0 * Math.exp(-distKm / L - Math.abs(dz) / Hm);
 }
 
 // Correction to SUBTRACT from `src`'s forecast of `field` valid at `t`, issued `hoursAhead` before, at a spot whose
@@ -117,33 +139,41 @@ function correctionFor(learn, src, field, t, hoursAhead, lon, now = t - hoursAhe
 }
 
 // Store the station-position forecasts of this refresh. `sources`: fused-source objects ({source, hourly:[{t, temp,
-// ...}]}) fetched for the station's coordinates. One entry per source × lead × valid hour (the first one seen wins, so
-// refreshing every 15 min does not multiply samples). `c` = the correction known at issue time, kept so the gate can
-// later compare corrected vs raw.
+// ...}]}) fetched for the station's coordinates. One entry per source × lead bin × valid hour, for every hour of the bin.
+// The latest forecast fetched while the hour is inside the bin wins: it is the one closest to the bin's nominal lead, and
+// fetching more often does not multiply samples. `c` = the correction known at issue time, kept so the gate can later
+// compare corrected vs raw.
 function record(state, sources, now) {
   if (state.created == null) state.created = now;
-  const seen = new Set(state.pending.map(p => `${p.s}|${p.lead}|${p.t}`));
+  const index = new Map(state.pending.map(p => [`${p.s}|${p.lead}|${p.t}`, p]));
   const base = Math.floor(now / H) * H;
   const lon = state.station.lon;
   for (const s of sources || []) {
     if (!s || s.error || s.na || !s.hourly) continue;
-    for (const L of LEADS) {
-      const t = base + L * H;
-      const h = s.hourly.find(x => hourOf(x.t) === t);
+    const at = new Map();
+    for (const x of s.hourly) if (!at.has(hourOf(x.t))) at.set(hourOf(x.t), x);
+    for (const { h: ahead, lead: L } of recordHours(B.maxLeadHours)) {
+      const t = base + ahead * H;
+      const h = at.get(t);
       if (!h) continue;
-      const id = `${s.source}|${L}|${t}`;
-      if (seen.has(id)) continue;
       const v = {}, c = {};
       for (const f of FIELDS) {
         if (h[f] == null || !Number.isFinite(h[f])) continue;
         v[f] = h[f];
         // the correction as known at issue time, whether or not the gate lets it through: the gate compares
         // exactly this against raw, so it must be scored even while closed (else it could never open)
-        c[f] = stateBias(state, s.source, f, L, segment(t, lon), now).bias;
+        c[f] = Math.round(stateBias(state, s.source, f, L, segment(t, lon), now).bias * 1e4) / 1e4;
       }
       if (!Object.keys(v).length) continue;
-      state.pending.push({ s: s.source, lead: L, t, v, c });
-      seen.add(id);
+      const id = `${s.source}|${L}|${t}`;
+      const old = index.get(id);
+      if (old) {
+        if (!old.done) { old.v = v; old.c = c; }
+        continue;
+      }
+      const p = { s: s.source, lead: L, t, v, c };
+      state.pending.push(p);
+      index.set(id, p);
     }
   }
 }
@@ -166,14 +196,16 @@ function addObs(state, o) {
   state.obs[h] = rec;
 }
 
-// Learn from every recorded forecast whose valid hour has a measurement. Call after addObs/record; idempotent.
+// Learn from every recorded forecast whose valid hour has a measurement, oldest hour first. Call after addObs/record;
+// idempotent. Returns whether anything was scored.
 function update(state) {
   const lon = state.station.lon;
   const groups = new Map();   // lead|t -> [{v, c}] per field, for the gate
-  for (const p of state.pending) {
-    if (p.done) continue;
+  // an hour known only as wet/dry has no temperature yet
+  const due = state.pending.filter(p => !p.done && state.obs[p.t] && FIELDS.some(f => state.obs[p.t][f] != null))
+    .sort((a, b) => a.t - b.t);
+  for (const p of due) {
     const o = state.obs[p.t];
-    if (!o || !FIELDS.some(f => o[f] != null)) continue;   // an hour known only as wet/dry has no temperature yet
     p.done = true;
     const seg = segment(p.t, lon);
     for (const f of FIELDS) {
@@ -188,14 +220,15 @@ function update(state) {
       c.den = (1 - ALPHA) * c.den + ALPHA;
       c.n += 1;
       c.t = Math.max(c.t || 0, p.t);   // newest sample, for freshness
-      if (f === FIELDS[0]) {
+      if (f === FIELDS[0] && used(p.s)) {
         const gk = `${p.lead}|${p.t}`;
         if (!groups.has(gk)) groups.set(gk, { lead: p.lead, y: o[f], raw: [], bc: [] });
         groups.get(gk).raw.push(p.v[f]); groups.get(gk).bc.push(p.v[f] - (p.c?.[f] || 0));
       }
     }
   }
-  // gate: decaying MAE of the equal-weight mean, raw vs corrected-as-issued, per lead (first field only)
+  // gate: decaying MAE of the equal-weight mean of the sources that have a weight, raw vs corrected-as-issued, per lead
+  // (first field only)
   const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
   for (const g of groups.values()) {
     const st = state.gate[g.lead] || (state.gate[g.lead] = { rawN: 0, bcN: 0, den: 0, n: 0, raw: 0, bc: 0 });
@@ -205,13 +238,14 @@ function update(state) {
     st.n += 1;
     st.raw = st.rawN / st.den; st.bc = st.bcN / st.den;
   }
+  return due.length > 0;
 }
 
-// Keep the store small: a recorded forecast is only needed until its valid hour has been scored (a report can come a
-// little late, so 2 days of grace); measurements are kept keepDays; the bias table itself is kept.
+// Keep the store small: a recorded forecast is dropped once its valid hour has been scored, or 2 days after that hour
+// (a report can come a little late); measurements are kept keepDays; the bias table itself is kept.
 function prune(state, now) {
   const cut = now - B.keepDays * 86400e3;
-  state.pending = state.pending.filter(p => p.t >= now - 2 * 86400e3);
+  state.pending = state.pending.filter(p => !p.done && p.t >= now - 2 * 86400e3);
   for (const h of Object.keys(state.obs)) if (Number(h) < cut) delete state.obs[h];
   return state;
 }
@@ -220,10 +254,11 @@ function prune(state, now) {
 // distKm}] for the spot's learning stations (nearest first). Measurements (observed with a station position) are never
 // corrected. Corrects hourly temperatures, daily max/min (at local 14:00 / 05:00 of that day) and a model's "now"
 // (first lead bin). Each source gets `bias: {status, value, n, station, distKm}` for the 数据源 panel; value is the
-// correction subtracted from its next-hour temperature (status: active | learning | none).
+// correction subtracted from its next-hour temperature (status: active | learning | off | none | height, the last one
+// when the height of the spot or of the airport is unknown).
 //
 // Local skill weights (backtest #2 question 6): each temperature value also gets `lw`, a factor on its fusion weight,
-//     lw = ½ + ½ · inv / mean(inv over the sources that have a score at that hour),  inv = 1 / max(MAE, 0.3)²
+//     lw = ½ + ½ · inv / mean(inv over the weighted sources that have a score then),  inv = 1 / max(MAE, 0.3)²
 // with MAE the decaying error after correction at the nearest learning station for that lead and time of day. This is
 // the "shrunk halfway to equal weights" rule; a source without a score yet gets 1. Backtest #2 measured this rule after
 // 45 days of scores; with only a few, one lucky hour gave a source half the weight. So the step away from 1 is also
@@ -242,11 +277,11 @@ function applyToSources(sources, learn, { now = Date.now(), lon = 0, tzOffset = 
     const m = stateMae(scoreSt, s.source, 'temp', leadBin(hoursAhead(t)), segment(t, lon));
     return m == null ? null : 1 / Math.max(m, 0.3) ** 2;
   };
-  // mean inv per instant over all eligible sources that have a score then
+  // mean inv per instant over the eligible sources that have a weight in the fusion and a score then
   const meanInv = new Map();
   const meanAt = (t) => {
     if (!meanInv.has(t)) {
-      const xs = sources.filter(eligible).map(s => inv(s, t)).filter(v => v != null);
+      const xs = sources.filter(s => eligible(s) && used(s.source)).map(s => inv(s, t)).filter(v => v != null);
       meanInv.set(t, xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
     }
     return meanInv.get(t);
@@ -262,6 +297,8 @@ function applyToSources(sources, learn, { now = Date.now(), lon = 0, tzOffset = 
     if (!eligible(s)) return s;
     const corr = t => correctionFor(learn, s.source, 'temp', t, hoursAhead(t), lon, now);
     const head = corr(Math.floor(now / H) * H + H);
+    // stations are there but none can be used: the height difference is unknown
+    const status = head.status === 'none' && (learn || []).length ? 'height' : head.status;
     const fix = (v, t) => (v == null || !Number.isFinite(v) ? v : v - corr(t).value);
     return {
       ...s,
@@ -271,12 +308,12 @@ function applyToSources(sources, learn, { now = Date.now(), lon = 0, tzOffset = 
         const tMax = localT(d.date, 14), tMin = localT(d.date, 5);
         return { ...d, max: fix(d.max, tMax), min: fix(d.min, tMin), lwMax: lw(s, tMax), lwMin: lw(s, tMin) };
       }),
-      bias: { status: head.status, value: Math.round(head.value * 100) / 100, n: head.n, ...where },
+      bias: { status, value: Math.round(head.value * 100) / 100, n: head.n, ...where },
     };
   });
 }
 
 module.exports = {
-  applyToSources, createState, record, addObs, update, prune, correctionFor, shrink, segment, leadBin, stateBias, stateMae,
+  applyToSources, createState, migrate, used, recordHours, record, addObs, update, prune, correctionFor, shrink, segment, leadBin, stateBias, stateMae,
   stateFresh, freshness, gateOpen, LAPSE,
 };

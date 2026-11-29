@@ -14,9 +14,10 @@
 //     α = 1/(memoryDays·24);  n = den(now)/α  (the decayed number of samples)
 // Applied: p' = clamp(p − k·100·(num/den)·n/(n+n0)·freshness, 0, 100), k = popCal.k0 within maxStationKm (no distance
 // or height decay: the bias is the model's, not the airport's). Gate per lead, like bias.js: the decaying Brier score
-// of the equal-weight mean, raw vs corrected-as-issued; the correction is used only while it is better.
+// of the equal-weight mean of the sources that have a weight, raw vs corrected-as-issued; the correction is used only
+// while it is better.
 const P = require('./priors.json');
-const { freshness, leadBin } = require('./bias');
+const { freshness, leadBin, recordHours, used } = require('./bias');
 
 const C = P.popCal;
 const H = 3600e3;
@@ -90,23 +91,31 @@ function correctionFor(learn, src, p, hoursAhead, now) {
   return { value: p - clamp(p - shift), n, status: 'active' };
 }
 
-// Store the station-position pop forecasts of this refresh (same leads as bias.js; the first one seen wins). `c` = the
-// shift known at issue time (at the station itself), kept for the gate.
+// Store the station-position pop forecasts of this refresh (like bias.js: every hour of every lead bin, the latest one
+// fetched inside the bin wins). `c` = the shift known at issue time (at the station itself), kept for the gate.
 function record(state, sources, now) {
   ensure(state);
-  const seen = new Set(state.popPending.map(q => `${q.s}|${q.lead}|${q.t}`));
+  const index = new Map(state.popPending.map(q => [`${q.s}|${q.lead}|${q.t}`, q]));
   const base = Math.floor(now / H) * H;
   for (const s of sources || []) {
     if (!s || s.error || s.na || !s.hourly) continue;
-    for (const L of P.bias.leadHours) {
-      const t = base + L * H;
-      const h = s.hourly.find(x => hourOf(x.t) === t);
+    const at = new Map();
+    for (const x of s.hourly) if (!at.has(hourOf(x.t))) at.set(hourOf(x.t), x);
+    for (const { h: ahead, lead: L } of recordHours(C.maxLeadHours)) {
+      const t = base + ahead * H;
+      const h = at.get(t);
       if (!h || h.pop == null || !Number.isFinite(h.pop)) continue;
-      const id = `${s.source}|${L}|${t}`;
-      if (seen.has(id)) continue;
       const p = clamp(h.pop);
-      state.popPending.push({ s: s.source, lead: L, t, p, c: stateShift(state, s.source, L, popBin(p), now).shift });
-      seen.add(id);
+      const c = Math.round(stateShift(state, s.source, L, popBin(p), now).shift * 1e3) / 1e3;
+      const id = `${s.source}|${L}|${t}`;
+      const old = index.get(id);
+      if (old) {
+        if (!old.done) { old.p = p; old.c = c; }
+        continue;
+      }
+      const q = { s: s.source, lead: L, t, p, c };
+      state.popPending.push(q);
+      index.set(id, q);
     }
   }
 }
@@ -122,14 +131,15 @@ function addReports(state, reports) {
   }
 }
 
-// Learn from every recorded pop whose valid hour has a wet/dry truth. Idempotent.
+// Learn from every recorded pop whose valid hour has a wet/dry truth, oldest first. Idempotent. Returns whether anything
+// was scored.
 function update(state) {
   ensure(state);
   const groups = new Map();   // lead|t -> {lead, y, raw: [], bc: []}
-  for (const q of state.popPending) {
-    if (q.done) continue;
+  const due = state.popPending.filter(q => !q.done && state.obs[q.t] && state.obs[q.t].wet != null)
+    .sort((a, b) => a.t - b.t);
+  for (const q of due) {
     const o = state.obs[q.t];
-    if (!o || o.wet == null) continue;
     q.done = true;
     const k = key(q.s, q.lead, popBin(q.p));
     const c = state.popTable[k] || (state.popTable[k] = { num: 0, den: 0, t: q.t });
@@ -142,6 +152,7 @@ function update(state) {
       const w = ALPHA * (1 - ALPHA) ** ((c.t - q.t) / H);
       c.num += w * e; c.den += w;
     }
+    if (!used(q.s)) continue;
     const gk = `${q.lead}|${q.t}`;
     if (!groups.has(gk)) groups.set(gk, { lead: q.lead, y: o.wet, raw: [], bc: [] });
     groups.get(gk).raw.push(q.p / 100); groups.get(gk).bc.push(clamp(q.p - (q.c || 0)) / 100);
@@ -155,12 +166,13 @@ function update(state) {
     st.n += 1;
     st.raw = st.rawN / st.den; st.bc = st.bcN / st.den;
   }
+  return due.length > 0;
 }
 
-// a recorded pop is only needed until its hour is scored (2 days of grace); the table is kept
+// a recorded pop is dropped once scored, or 2 days after its hour; the table is kept
 function prune(state, now) {
   ensure(state);
-  state.popPending = state.popPending.filter(q => q.t >= now - 2 * 86400e3);
+  state.popPending = state.popPending.filter(q => !q.done && q.t >= now - 2 * 86400e3);
   return state;
 }
 

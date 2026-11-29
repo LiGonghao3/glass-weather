@@ -20,6 +20,9 @@ const STALE_KEEP = 6 * 60 * MIN;   // a source's last good result may stand in f
 const MINUTELY_NA_KEEP = 30 * 24 * 60 * MIN;   // a location without minutely data is not asked again for 30 days
 const MINUTELY_ERR_KEEP = 24 * 60 * MIN;       // after an error, wait a day (an outage must not lock it out for a month)
 
+// height difference of an airport and a spot, null when either is unknown
+const heightDiff = (a, b) => (Number.isFinite(a) && Number.isFinite(b) ? a - b : null);
+
 class WeatherService extends EventEmitter {
   constructor({ getConfig, getQWeather, cachePath }) {
     super();
@@ -83,6 +86,7 @@ class WeatherService extends EventEmitter {
       || !state.obs || !Array.isArray(state.pending) || !state.gate) {
       state = bias.createState({ id: station.id, lat: station.lat, lon: station.lon, elev: station.elev });
     }
+    bias.migrate(state);
     this.biasStates.set(station.id, state);
     return state;
   }
@@ -159,8 +163,12 @@ class WeatherService extends EventEmitter {
     const omResults = await om.fetchModels(modelKeys, loc, now)
       .catch(e => modelKeys.map(k => ({ source: k, label: om.MODELS[k].label, error: String(e.message || e) })));
     const tzOffset = omResults.find(r => !r.error)?.tzOffset ?? this.results[loc.id]?.tzOffset ?? 8 * 3600;
-    // the location's elevation is needed both by fuse() and by the bias shrink factor
-    const elevation = omResults.find(r => !r.error && r.elevation != null)?.elevation ?? null;
+    // The location's elevation is needed both by fuse() and by the bias shrink factor. Nobody is asked for it: it comes with
+    // every Open-Meteo answer (90 m elevation model) and never changes, so the last one known for these coordinates stands
+    // in when a request fails. Unknown stays unknown (null), it is never taken as 0 m.
+    const prev = this.results[loc.id];
+    const samePlace = prev && prev.lat === loc.lat && prev.lon === loc.lon;
+    const elevation = omResults.find(r => !r.error && r.elevation != null)?.elevation ?? (samePlace ? prev.elevation : null) ?? null;
 
     const sources = [...omResults, ...na];
     let air = null, minutely = null;
@@ -211,6 +219,7 @@ class WeatherService extends EventEmitter {
         for (const st of stations) states.set(st.id, this.loadBias(st));
 
         // b. observations: one history call for the stations without a report in the last 3 hours
+        const changed = new Set();   // stations whose store must be written again
         const need = stations.filter((st) => {
           const obs = states.get(st.id).obs || {};
           const latest = Object.keys(obs).reduce((m, k) => Math.max(m, Number(k) || 0), 0);
@@ -223,6 +232,7 @@ class WeatherService extends EventEmitter {
           const oldest = Math.min(...need.map(latestOf));
           const hours = oldest ? Math.min(72, Math.ceil((now - oldest) / H) + 1) : 72;
           const rows = await metar.history(ids, hours);
+          for (const id of ids) changed.add(id);
           for (const row of rows) {
             const state = states.get(row.station);
             if (!state) continue;
@@ -248,23 +258,25 @@ class WeatherService extends EventEmitter {
           bias.record(state, got, now);
           popcal.record(state, got, now);
           state.lastFcAt = now;
+          // an airport without a published height: the elevation model's height at its position
+          state.station.elev ??= got.find(s => s && !s.error && s.elevation != null)?.elevation ?? null;
+          changed.add(st.id);
         }
 
         // d. score what can be scored, keep the stores small, save
         const keepIds = stations.map((st) => st.id);
         for (const st of stations) {
           const state = states.get(st.id);
-          bias.update(state);
-          popcal.update(state);
+          const scored = [bias.update(state), popcal.update(state)].some(Boolean);
           bias.prune(state, now);
           popcal.prune(state, now);
-          this.saveBias(state, keepIds);
+          if (scored || changed.has(st.id)) this.saveBias(state, keepIds);
         }
 
         // e/f. distance/height-shrunk correction at this location
         const learn = stations.map((st) => ({
           state: states.get(st.id),
-          k: bias.shrink(st.km, (st.elev ?? 0) - (elevation ?? 0)),
+          k: bias.shrink(st.km, heightDiff(st.elev ?? states.get(st.id).station.elev, elevation)),
           distKm: st.km,
         }));
         corrected = bias.applyToSources(used, learn, { now, lon: loc.lon, tzOffset });
@@ -279,7 +291,7 @@ class WeatherService extends EventEmitter {
 
     const fused = fuse(corrected, { userWeights: this.getConfig().weights, tzOffset, now, loc, elevation });
     fused.current = applyNowcast(fused.current, minutely, now);
-    return { ...fused, air, minutely, errors, updatedAt: Date.now() };
+    return { ...fused, air, minutely, errors, elevation, updatedAt: Date.now() };
   }
 
   async refresh(id, force = false) {

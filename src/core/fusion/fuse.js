@@ -206,15 +206,34 @@ function fuse(sources, { userWeights = {}, now = Date.now(), tzOffset = 0, eleva
 
   // ---- per-source report (for the card footer and the settings "数据源" panel)
   const keptW = C.filter(s => temp.kept.includes(s.source)).reduce((a, s) => a + wc(s), 0);
-  // shares per forecast horizon: who contributes to the next 48 h and to days 3–7 (regional models stop after 2–3 days)
-  const H48 = startHour + 48 * H;
-  const farDates = new Set(daily.slice(2, 7).map(d => d.date));
-  const covers = {
-    h48: s => (s.hourly || []).some(h => h.t >= startHour && h.t < H48 && h.temp != null),
-    d37: s => (s.daily || []).some(d => farDates.has(d.date) && d.max != null),
+  // shares per forecast horizon: the mean share each source really has in the fused temperatures, with its local skill
+  // factor and after outlier rejection: over the next 48 hours, and over the max and min of days 3–7. A source that
+  // stops early (regional models after 2–3 days) has 0 in the hours and days it does not reach.
+  const meanShares = (groups) => {
+    const sum = new Map();
+    let n = 0;
+    for (const { items, field } of groups) {
+      const { kept } = fuseNumber(items, field);
+      const votes = items.filter(i => i.v != null && Number.isFinite(i.v) && i.w > 0 && kept.includes(i.s));
+      const total = votes.reduce((a, i) => a + i.w, 0);
+      if (!(total > 0)) continue;
+      n++;
+      for (const i of votes) sum.set(i.s, (sum.get(i.s) || 0) + i.w / total);
+    }
+    return s => (n ? (sum.get(s.source) || 0) / n : 0);
   };
-  const horizonTotal = Object.fromEntries(Object.entries(covers).map(([k, f]) => [k, ok.filter(f).reduce((a, s) => a + wf(s), 0)]));
-  const horizonShare = (s, k) => (ok.includes(s) && covers[k](s) && horizonTotal[k] > 0 ? wf(s) / horizonTotal[k] : 0);
+  const hours48 = new Map();
+  for (const s of ok) for (const h of s.hourly || []) {
+    const k = Math.round(h.t / H) * H;
+    if (!(k >= startHour && k < startHour + 48 * H)) continue;
+    if (!hours48.has(k)) hours48.set(k, { field: 'temp', items: [] });
+    hours48.get(k).items.push({ v: h.temp, w: wf(s) * (h.lw ?? 1), s: s.source });
+  }
+  const far = daily.slice(2, 7).flatMap(({ date }) => [['max', 'lwMax'], ['min', 'lwMin']].map(([field, lw]) => ({
+    field, items: dayMap.get(date).map(x => ({ v: x.d[field], w: wf(x.src) * (x.d[lw] ?? 1), s: x.src.source })),
+  })));
+  const shareH48 = meanShares([...hours48.keys()].sort((a, b) => a - b).map(k => hours48.get(k)));
+  const shareD37 = meanShares(far);
   const report = sources.filter(Boolean).map((s) => {
     const usable = ok.includes(s);
     const status = s.na ? 'na' : !usable ? 'failed' : tempRejected.has(s.source) ? 'rejected' : s.staleAgeMs ? 'stale' : 'ok';
@@ -228,7 +247,7 @@ function fuse(sources, { userWeights = {}, now = Date.now(), tzOffset = 0, eleva
         station, distKm: Math.round(distKm * 10) / 10, dz: Math.round(dz), ageMin: Math.round(ageMin),
       }))(obsMeta.get(s)) : null,
       share: usable && keptW > 0 && temp.kept.includes(s.source) ? w / keptW : 0,
-      shares: { h48: horizonShare(s, 'h48'), d37: horizonShare(s, 'd37') },
+      shares: { h48: usable ? shareH48(s) : 0, d37: usable ? shareD37(s) : 0 },
       ageMin: s.staleAgeMs ? Math.round(s.staleAgeMs / 60e3) : 0,
       bias: s.bias || null,   // local bias correction applied before fusion (bias.js applyToSources)
     };
