@@ -58,6 +58,18 @@ public sealed class MapOffsetTests
         Assert.Equal(lon, real.Lon, 8);
     }
 
+    // git turns the line ends of the grid file into CRLF on a Windows checkout
+    [Theory]
+    [InlineData("\n3-5,7-9\n\n1-1\n")]
+    [InlineData("\r\n3-5,7-9\r\n\r\n1-1\r\n")]
+    public void ReadsTheGridWithAnyLineEnds(string text)
+    {
+        var rows = MapOffset.ParseRows(text);
+        Assert.Equal([0, 2, 0, 1], rows.Select(r => r.Length).ToArray());
+        Assert.Equal([(3, 5), (7, 9)], rows[1]);
+        Assert.Equal([(1, 1)], rows[3]);
+    }
+
     // a published reference pair: Tiananmen as GPS and as GCJ-02
     [Fact]
     public void MatchesThePublishedFormula()

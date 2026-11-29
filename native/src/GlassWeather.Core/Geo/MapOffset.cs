@@ -17,12 +17,16 @@ public static class MapOffset
     {
         using var stream = typeof(MapOffset).Assembly.GetManifestResourceStream("mainland.txt")!;
         using var reader = new StreamReader(stream);
-        return reader.ReadToEnd().TrimEnd('\n').Split('\n').Select(line => line.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(run =>
+        return ParseRows(reader.ReadToEnd());
+    });
+
+    // the file may have LF or CRLF line ends (git converts it on checkout); a row without land is an empty line
+    internal static (int First, int Last)[][] ParseRows(string text) =>
+        text.ReplaceLineEndings("\n").TrimEnd('\n').Split('\n').Select(line => line.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(run =>
         {
             var ends = run.Split('-');
             return (int.Parse(ends[0]), int.Parse(ends[1]));
         }).ToArray()).ToArray();
-    });
 
     // Hong Kong and Macao use real positions: their borders, as (lat, lon)
     private static readonly (double Lat, double Lon)[] HongKong =
