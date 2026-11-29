@@ -152,7 +152,7 @@ internal sealed class SettingsWindow : Window
         coordPane.Children.Add(Grid2(Field("或分别填写纬度", cLat), Field("经度", cLon)));
         coordPane.Children.Add(cPreview);
         coordPane.Children.Add(Row(Btn("添加", AddCoord, "PrimaryButton")));
-        coordPane.Children.Add(Hint("支持的格式：十进制（23.1291）、度分（23°7.75′）、度分秒（23°7′45″），可以用 N/S/E/W 或北纬/南纬/东经/西经，也可以用负数表示南纬和西经，全角符号也行。高德和百度地图给出的坐标经过国家规定的加密偏移（GCJ-02/BD-09），和真实位置差几百米，对 1 公里级的天气数据影响不大。"));
+        coordPane.Children.Add(Hint("支持的格式：十进制（23.1291）、度分（23°7.75′）、度分秒（23°7′45″），可以用 N/S/E/W 或北纬/南纬/东经/西经，也可以用负数表示南纬和西经，全角符号也行。中国大陆的地图（高德、腾讯、微信、谷歌等）显示的坐标都有几百米的规定偏移，这里会自动换算回真实位置；其他地方的坐标按原样使用。"));
         foreach (var box in new[] { cPair, cLat, cLon }) box.TextChanged += (_, _) => Preview();
         s.Children.Add(coordPane);
 
@@ -162,9 +162,9 @@ internal sealed class SettingsWindow : Window
         srcLoc.SelectionChanged += (_, _) => { if (!rendering && srcLoc.SelectedItem is ComboBoxItem { Tag: string id }) { srcLocId = id; RenderSources(); } };
         s.Children.Add(srcTabs);
         s.Children.Add(sources);
-        s.Children.Add(Hint(Run("卡片上的每个数字都是多源融合的结果。下表是各数据源所占的权重，从高到低排列，可以切换查看\"现在\"\"48 小时内\"\"3–7 天\"：区域高分辨率模型通常只算 2–3 天，所以远期的权重分配会不一样。目前用的是"),
+        s.Children.Add(Hint(Run("卡片上的每个数字都是多源融合的结果。下表是各数据源所占的权重，从高到低排列，可以切换查看\"现在\"\"48 小时内\"\"3–7 天\"：区域高分辨率模型通常只算 2–3 天，所以远期的权重分配会不一样。未来两栏是这段时间里气温权重的平均值，已经算上本地成绩加权。目前用的是"),
             Bold("测试权重"), Run("：预报各家等权（中国气象局 GRAPES 不参与）；\"现在\"里带测站位置的实测（机场、天文台等）和预报一样各算一票，测站的高差会先换算掉。"),
-            Bold("本地订正"), Run("：每个预报源的气温会减去它在最近机场（200 km 内）最近几周的平均偏差，按距离和高差打折，6 天以后不订正；在那里表现好的源，气温权重也会略高一些。刚开始需要学习几天到两周；超过一周没有新数据时，旧的订正会逐渐减弱。"),
+            Bold("本地订正"), Run("：每个预报源的气温会减去它在最近机场（200 km 内）最近几周的平均偏差，按高差打折，6 天以后不订正；在那里表现好的源，气温权重也会略高一些。刚开始需要学习两天左右，越远的时段越久，最长约一周；超过一周没有新数据时，旧的订正会逐渐减弱。"),
             Bold("降水概率"), Run("：各家的逐小时降水概率普遍偏高，会按最近机场实际报告降水的频率逐家校准（7 天以内）。校准后的意思是\"附近机场在这一小时报告降水的可能性\"，美国和加拿大的微量降水也算。每天的降水概率和晴雨图标不变。")));
         s.Children.Add(Row(Btn("清除学习数据", ClearLearning, "GhostButton")));
         s.Children.Add(biasStatus);
@@ -440,7 +440,9 @@ internal sealed class SettingsWindow : Window
             var tempCell = Cell(temp, cls == "bad" ? "Err" : null);
             var stCell = Cell(statusText, cls switch { "bad" => "Err", "warn" => "Warn", _ => "Fg2" }, 11.5);
             if (detail.Length > 0) stCell.ToolTip = detail;
-            var row = SourceRow(name, tempCell, ShareBar(share, share > 0 ? $"{Math.Round(share * 100)}%" : (!now && s.Flag("ok") ? "无此时段" : "—")), stCell);
+            // one decimal: over 48 hours the shares of 8 sources differ by about one point
+            var noShare = now || !s.Flag("ok") ? "—" : s.Num("weight") == 0 && s.Get("obs").ValueKind != JsonValueKind.Object ? "不参与" : "无此时段";
+            var row = SourceRow(name, tempCell, ShareBar(share, share > 0 ? (share * 100).ToString("F1", CultureInfo.InvariantCulture) + "%" : noShare), stCell);
             if (cls == "muted") row.Opacity = .7;
             sources.Children.Add(row);
         }
@@ -464,7 +466,8 @@ internal sealed class SettingsWindow : Window
         // value is subtracted from the forecast: +0.8 means it ran 0.8° warm there, so it is lowered by 0.8°
         var temp = status switch
         {
-            "active" => $"气温 {Signed(-(b.Num("value") ?? 0))}°", "learning" => "气温学习中", "off" => "气温不订正", _ => null,
+            "active" => $"气温 {Signed(-(b.Num("value") ?? 0))}°", "learning" => "气温学习中", "off" => "气温不订正",
+            "height" => "气温不订正（海拔暂时未知）", _ => null,
         };
         var p = b.Get("pop");
         var pop = p.Text("status") switch
@@ -490,7 +493,7 @@ internal sealed class SettingsWindow : Window
     // the files are removed here too, so it also works while the widget is not running
     private async Task ClearLearning()
     {
-        if (!offscreen && MessageBox.Show(this, "清除后，各地点的本地订正要重新学习，需要几天到两周。确定清除吗？", "清除学习数据",
+        if (!offscreen && MessageBox.Show(this, "清除后，各地点的本地订正要重新学习，需要两天到一周。确定清除吗？", "清除学习数据",
                 MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
         var dir = Path.Combine(config.Profile, "bias");
         try { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
@@ -632,8 +635,10 @@ internal sealed class SettingsWindow : Window
         var r = ReadCoords(out var error);
         if (r == null) { Status(cPreview, error ?? "", error == null ? "Fg" : "Err"); return null; }
         var (lat, lon) = r.Value;
+        var real = MapOffset.ToReal(lat, lon);
+        (lat, lon) = (real.Lat, real.Lon);
         Status(cPreview, $"→ {lat.ToString("F6", CultureInfo.InvariantCulture)}, {lon.ToString("F6", CultureInfo.InvariantCulture)}（{CoordinateParser.ToDms(lat, CoordinateAxis.Latitude)} {CoordinateParser.ToDms(lon, CoordinateAxis.Longitude)}）", "Ok");
-        return r;
+        return (lat, lon);
     }
 
     private async Task AddCoord()
