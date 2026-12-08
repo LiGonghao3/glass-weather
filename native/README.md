@@ -4,7 +4,7 @@
 
 | 项目 | 用途 |
 |---|---|
-| `src/GlassWeather.Core` | 数据源、融合、分钟降水订正、地点搜索、刷新调度、缓存、配置和日志 |
+| `src/GlassWeather.Core` | 数据源、融合、本地偏差订正和降水概率校准、分钟降水订正、地点搜索和坐标偏移换算、刷新调度、缓存、配置和日志 |
 | `src/GlassWeather.Core.Cli` | 打印某个坐标的各源读数和融合结果（`--json`；环境变量 `QWEATHER_HOST`/`QWEATHER_KEY` 启用和风） |
 | `src/GlassWeather.Widget` | 液态玻璃卡片、托盘、桌面层级、系统拖动；着色器在 `Shaders/Glass.hlsl` |
 | `src/GlassWeather.Settings` | 设置窗口（`SettingsTheme.xaml` 是它的全部样式） |
@@ -28,7 +28,7 @@ powershell -ExecutionPolicy Bypass -File native/tools/install.ps1
 
 ## 与 Node 参考引擎对照
 
-`src/core` 是融合引擎的 Node 版本，权重训练在用它，C# 引擎以它为准。`priors.json` 由 C# 在运行时直接读取。
+`src/core` 是融合引擎的 Node 版本，回测和规则都先在它上面改，C# 引擎以它为准。`priors.json` 由 C# 在运行时直接读取。
 Node 引擎或权重改动并提交后，重新生成对照数据再跑测试：
 
 ```powershell
@@ -53,13 +53,13 @@ $widget = (Resolve-Path 'native/src/GlassWeather.Widget/bin/Release/net10.0-wind
 & $widget --preview --layer=top "--profile=$env:TEMP\glass-weather-preview"
 ```
 
-运行中再次启动并传 `--show`、`--hide`、`--expanded=on|off`、`--layer=desktop|normal|top`、`--position-locked=on|off`、
+运行中再次启动并传 `--show`、`--hide`、`--expanded=on|off`、`--layer=desktop|top`、`--position-locked=on|off`、
 `--click-through=on|off`、`--reset-position`、`--snapshot`（把当前画面存成配置目录下的 `widget.bmp`）会转给已在运行的实例。
-`--menu=card|tray` 打开对应的右键菜单（调试用，不因失去焦点而关闭）；`--exit-after=30` 30 秒后退出；`--preview --shot=<目录>` 离屏输出紧凑、展开和展开到底三张 BMP。
+`--menu=card|tray` 打开对应的右键菜单（调试用，不因失去焦点而关闭）；`--exit-after=30` 30 秒后退出；`--preview --shot=<目录>` 用演示数据离屏输出紧凑、展开和展开到底的 BMP；不加 `--preview`，就用 `--profile` 目录里的配置和天气缓存（检查真实数据的显示时用）。
 调试时设环境变量 `GW_DEBUG_NO_EXCLUDE=1`，窗口就不会从截图里排除（此时玻璃会采到自己，只用于截屏检查）。
 
 ## 数据
 
-`%APPDATA%\glass-weather`：`config.json`（原子写入，留 `.bak`，损坏时改名保留并从备份恢复）、`weather-cache.json`、
-`sources-cache.json`、`native.log`。窗口位置存在 `nativePosition`（物理像素和 DPI）。
+`%APPDATA%\glass-weather`：`config.json`（原子写入，留 `.bak`，损坏时改名保留并从备份恢复）、`weather-cache.json`（融合结果，含每个地点的海拔）、
+`sources-cache.json`（各源最近一次的原始结果）、`minutely-na.json`（没有分钟降水的地点）、`bias\<机场>.json`（本地学习，状态版本 2）、`native.log`（上限 1 MB）。窗口位置存在 `nativePosition`（物理像素和 DPI）。
 和风 Key 用 DPAPI（当前用户）加密，格式 `dpapi-u:`；旧版留下的 `dpapi:` 格式会在启动时自动转存一次。

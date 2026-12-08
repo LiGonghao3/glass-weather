@@ -1,5 +1,7 @@
 # 多源融合系统：现状、问题与规划
 
+> **历史文档**（2026-11-19）：这份规划里的区域划分、固定权重表和"P5 权重训练"都没有再执行，现在用的是等权 + 本地订正（[plan-b-local.md](plan-b-local.md)）。第 1 节列出的问题都已解决。现状见 [docs/README.md](README.md)。
+
 > 状态（2026-11-19）：P0、P0'、P1、P2、P3、P4（第一批）已完成；P5（权重训练与本地自适应）见 [weight-training-plan.md](weight-training-plan.md)；P6 待做。
 > 测试：`node test/fusion.test.js`、`node test/config.test.js`、`node test/providers.test.js`；命令行：`node tools/fuse-cli.js <纬度> <经度>`。
 > 本文件会随实现更新，公开仓库后作为融合系统的设计说明。

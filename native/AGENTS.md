@@ -10,7 +10,7 @@ Electron 版已经删除，原生版是唯一的版本。
 
 ## 硬性规则
 
-- 只改 `native/`。`src/core/`、`test/`、`tools/`、`docs/` 和根目录的 `.gitignore` 属于权重训练，**不能改**。`src/core/fusion/priors.json` 只读。
+- 引擎改动的顺序：先改 `src/core/`（Node 参考引擎）和 `test/` 并提交，再把 `native/tools/golden/BASELINE` 改成那个提交、重新生成对照数据，最后移植到 C#。`src/core/fusion/priors.json` 里的参数只按回测结果改（见 `docs/README.md`）。
 - 工作区里有别人未提交的改动：不要 stash、reset、checkout 或切换分支；提交时只提交自己在 `native/` 下改的文件。
 - 测试运行一律加 `--profile=<临时目录>`，不碰 `%APPDATA%\glass-weather` 里的真实数据、开机自启、快捷方式和热键。
 - 会动鼠标、按 Win+D 或弹窗的测试：先告诉用户，用户在全屏程序或游戏里时不跑；每次按下鼠标前，先确认光标下面是被测窗口。

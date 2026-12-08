@@ -1,5 +1,7 @@
 # Glass Weather 原生重写：交接文档与验收要求
 
+> **2026-12-09**：第 5 节的里程碑 M1–M6 和第 9 节的 B 方案移植都已完成，正文是当时的交接说明，保留作对照；现在的结构和用法看 [README.md](README.md)，文档索引看 [docs/README.md](../docs/README.md)。**末尾的变更记录一直在更新。**
+>
 > **现状（2026-11-20）**：原生版已经是唯一的版本。Electron 版（`src/main.js`、`src/renderer/`、`src/settings/`、`src/config.js` 等）、
 > 原型 `native/spikes/` 和各阶段报告 `native/progress/` 都已删除；本文提到它们的地方，要看原文请到提交 `c30fc17` 之前的历史里找
 > （例如 `git show c30fc17:src/renderer/app.js`）。仍然保留的是 `src/core/`（Node 参考引擎）和 `test/`。
@@ -363,11 +365,11 @@ Node 参考引擎已按 [plan-b-local.md](../docs/plan-b-local.md) 和 [backtest
 |---|---|---|---|
 | 2026-11-19 | Claude | 初版 | — |
 | 2026-11-19 | Claude | 写明引擎基线 `3707553` 和工作分支 `feat/weights-metar-native` | 权重训练的改动已提交 |
-| 2026-11-20 | Codex | 移植天气引擎和配置层，保留已提交基线，标准答案额外核对工作区里的和风区域规则 | 当前 `src/core/` 最后提交仍是 `3707553`，可重复核对现用规则和权重。实测与差异见 [M1](progress/M1.md) 和 [M2](progress/M2.md) |
+| 2026-11-20 | Codex | 移植天气引擎和配置层，保留已提交基线，标准答案额外核对工作区里的和风区域规则 | 当前 `src/core/` 最后提交仍是 `3707553`，可重复核对现用规则和权重。实测与差异见 M1 报告（已删除，见 `git show a8ac6f3^:native/progress/M1.md`） 和 M2 报告（已删除，见 `git show a8ac6f3^:native/progress/M2.md`） |
 | 2026-11-20 | Codex | 测试项目使用 xUnit、VSTest 适配器及 Microsoft.NET.Test.Sdk。运行时使用系统 DPAPI | 用 `dotnet test` 执行一致性及配置验收，配置密钥沿用 Windows 当前用户保护 |
-| 2026-11-20 | Codex | 接入 Win32 小组件、原版天气卡片布局和独立 WPF 设置程序，新增隔离预览和离屏截图 | 用户确认开始移植前端。构建、画面对照与未验证项见 [M3](progress/M3.md)、[M4](progress/M4.md)、[M5](progress/M5.md) |
+| 2026-11-20 | Codex | 接入 Win32 小组件、原版天气卡片布局和独立 WPF 设置程序，新增隔离预览和离屏截图 | 用户确认开始移植前端。构建、画面对照与未验证项见 M3 报告（已删除，见 `git show a8ac6f3^:native/progress/M3.md`）、M4 报告（已删除，见 `git show a8ac6f3^:native/progress/M4.md`）、M5 报告（已删除，见 `git show a8ac6f3^:native/progress/M5.md`） |
 | 2026-11-20 | Codex | 原生设置通过配置文件变更通知生效，两个原生进程用写入锁合并配置修改 | 可与 Electron 文件兼容，避免原生窗口位置与设置同时保存覆盖不同字段。命令转发使用当前用户的命名管道。 |
-| 2026-11-20 | Codex | 用户确认切换。把桌面、开始菜单和当前用户开机自启切到已部署的 Win32 小组件，并更新仓库启动入口 | 关闭 Electron 日常进程并避免重复自启。迁移、隔离验证及备份见 [M6](progress/M6.md) |
+| 2026-11-20 | Codex | 用户确认切换。把桌面、开始菜单和当前用户开机自启切到已部署的 Win32 小组件，并更新仓库启动入口 | 关闭 Electron 日常进程并避免重复自启。迁移、隔离验证及备份见 M6 报告（已删除，见 `git show a8ac6f3^:native/progress/M6.md`） |
 | 2026-11-20 | Claude | 设置窗口按原版 `src/settings/*` 重写：`SettingsTheme.xaml/.cs`（CSS 变量、控件样式、Mica 背景）+ `SettingsWindow.cs`（文案逐字照抄，结构和交互对应 settings.html/js）；窗口 560×760；补回开机自启、开始菜单和桌面快捷方式开关 | 用户要求恢复原来那版。对照工具：`tools/settings-reference.cjs`（原版整页截图）、`tools/settings-shot`（WPF 整页截图） |
 | 2026-11-20 | Claude | 小组件和 install.ps1 不再在打包应用（Claude 桌面版）环境里运行，而是通过 explorer.exe 重新启动 | 在 Claude 里启动的小组件把设置写进了 MSIX 私有副本，同时清理时删掉了真实目录里的 `Local State`；开机后真实配置只剩 2 个地点、和风 Key 解不开。已从私有副本恢复，见对话记录 |
 | 2026-11-20 | Claude | 删除 Electron 版、原型、Electron 对照工具和阶段报告；着色器和图标移进 `src/GlassWeather.Widget`；`switch-to-native.ps1` 换成 `tools/install.ps1`；旧格式和风 Key 启动时自动转存为 `dpapi-u:`，不再依赖 Chromium 的 `Local State` | 用户要求只保留原生版、保持代码简洁 |

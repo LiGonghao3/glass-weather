@@ -1,5 +1,7 @@
 # 测试权重的依据（2026-11-19）
 
+> **部分现行**：第 1 节（预报等权）和第 2 节的实测仍是依据；"现在"里的观测已改为"算一票"，预报还加了本地订正和成绩加权（见开头的更新）。现状见 [docs/README.md](README.md)。
+
 > **2026-11-20 更新（[回测 #2](backtest-2.md)）**：实况里观测改为"算一票"（下面第 2 节的反方差公式保留为可选模式，并加了相关系数 ρ = 0.51）；GRAPES 不再计票；预报先做本地偏差订正和本地成绩加权（[plan-b-local.md](plan-b-local.md)）。和风实况在所有地区都按普通一票处理（第 3 节的"大陆按观测"已删除）。
 
 > 参数：[`src/core/fusion/priors.json`](../src/core/fusion/priors.json)（Node 和原生版共用，训练会重新生成这个文件）；公式：[`src/core/fusion/priors.js`](../src/core/fusion/priors.js)；校准脚本：[`tools/calibrate/current_obs.py`](../tools/calibrate/current_obs.py)（`python tools/calibrate/current_obs.py --days 60`，结果写到 `debug/current_obs.json`）。

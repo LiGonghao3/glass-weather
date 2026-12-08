@@ -1,5 +1,7 @@
 # 权重训练规格：选站、真值处理、每一步的 loss
 
+> **历史文档**：已不再执行。第 2 节的真值质控思路在回测脚本里沿用了。现状见 [docs/README.md](README.md)。
+
 > **2026-11-20：第 1 节（选站）已被 [global-plan.md](global-plan.md) 第 4 节取代。** 第 2 节（真值质控）和第 3 节（每一步的 loss）仍然有效。
 >
 > 状态：设计稿（2026-11-19）。总体方案见 [weight-training-plan.md](weight-training-plan.md)，数据源见 [data-sources.md](data-sources.md)。

@@ -1,5 +1,7 @@
 # 回测 #2：B 方案（本地订正）上线前的检验
 
+> **记录**：订正和成绩加权、不用 GRAPES 仍然有效；搬运系数（k0 = 0.49、H = 25 m）已被[回测 #7](backtest-7.md) 替换，记忆的换算由[回测 #6](backtest-6.md) 改正。现状见 [docs/README.md](README.md)。
+
 > 运行时间：2026-11-20。脚本：[`tools/backtest2/fetch.py`](../tools/backtest2/fetch.py)（选站和下载）、[`tools/backtest2/analyze.py`](../tools/backtest2/analyze.py)（六个问题）。
 > 复现：`python tools/backtest2/fetch.py && python tools/backtest2/analyze.py`。原始数据缓存在 `debug/bt2-cache/`，结果写到 `debug/backtest2.json`。
 > 对应 [plan-b-local.md](plan-b-local.md) 第 4 节。参数已写进 [`priors.json`](../src/core/fusion/priors.json)。

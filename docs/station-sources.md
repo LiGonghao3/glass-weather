@@ -1,5 +1,7 @@
 # 非机场测站能不能让本地学习更密、更准（研究，未改引擎）
 
+> **调研记录**：结论是"建议加 GHCNh 非机场站"，**尚未实施**；其中引擎的数字（k0 = 0.49、H = 25 m）已被[回测 #7](backtest-7.md) 替换。现状见 [docs/README.md](README.md)。
+
 > 运行时间：2026-11-20。脚本：[`tools/stations/`](../tools/stations/)。缓存和中间结果在 `tools/stations/.cache/`（被 `.gitignore` 的 `.cache/` 规则忽略）。
 > 只做研究，没有改 `src/core/`、`native/`、`test/`。规则沿用 [backtest-2.md](backtest-2.md)：按规则选点、前一半选参数、后一半检验、按日整块重抽样 2000 次的 95% 区间、分大洲报告。对应 [plan-b-local.md](plan-b-local.md) 第 3.1 节"学习用哪个测站"。
 

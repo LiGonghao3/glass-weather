@@ -1,5 +1,7 @@
 # 回测 #3：本地学习能不能改进降水预报
 
+> **记录**：降水概率校准仍然有效；采样方式由[回测 #6](backtest-6.md) 改为逐小时。现状见 [docs/README.md](README.md)。
+
 > 运行时间：2026-11-20。脚本：[`tools/backtest3/fetch.py`](../tools/backtest3/fetch.py)（真值和预报下载）、[`tools/backtest3/analyze.py`](../tools/backtest3/analyze.py)（所有问题）。
 > 复现：先跑过 `python tools/backtest2/fetch.py`（选站），再 `python tools/backtest3/fetch.py && PYTHONIOENCODING=utf-8 python tools/backtest3/analyze.py`。原始数据缓存在 `debug/bt3-cache/`，结果写到 `debug/backtest3.json`。
 > 只做研究，没有改引擎。站点、时段、"前一半选参数、后一半检验"、按日整块重抽样的置信区间，都和 [backtest-2.md](backtest-2.md) 相同。

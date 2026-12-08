@@ -1,5 +1,7 @@
 # 数据源清单：哪些权威平台能用、怎么用
 
+> **调研记录**（2026-11-19）：各平台的条款和接口可能已变化，接入前要重新核对。现状见 [docs/README.md](README.md)。
+
 > 调研日期：2026-11-19。"已实测"表示这次从本机或实验室服务器实际请求成功过；其余条目来自官方页面或第三方文档，接入前要再核对官方文档和条款。
 > 配套文档：[weight-training-plan.md](weight-training-plan.md)（执行计划）、[training-spec.md](training-spec.md)（训练规格）、[fusion-design.md](fusion-design.md) 3.2 节（早期的平台列表）。
 

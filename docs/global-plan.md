@@ -1,5 +1,7 @@
 # 全球天气融合方案：区域划分、数据收集与权重训练（v3）
 
+> **历史文档**：长期参考，暂不执行。现状见 [docs/README.md](README.md)。
+
 > **2026-11-20：lab-195 上的存档器已停止，服务器上的数据已删除，`tools/archive/` 也已从仓库移除（最后一版见提交 `ec53d6f`）。** 现在执行的是 [plan-b-local.md](plan-b-local.md)，回测改用公开存档（`tools/backtest2`）。
 >
 > 状态：长期参考，暂不执行（2026-11-20）。本文取代 [weight-training-plan.md](weight-training-plan.md) 和 [training-spec.md](training-spec.md) 里**区域划分、选站和数据收集**的部分；那两份文档里的 loss、防过拟合等技术细节仍然有效，本文引用时注明章节。

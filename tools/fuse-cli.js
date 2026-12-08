@@ -1,18 +1,16 @@
 #!/usr/bin/env node
 // Headless fusion CLI: fetch Open-Meteo (and optional QWeather) for a coordinate and fuse it.
-// Plain Node, no Electron. Usage: node tools/fuse-cli.js <lat> <lon> [--region CN|OTHER] [--json]
+// Plain Node, no Electron. Usage: node tools/fuse-cli.js <lat> <lon> [--json]
 const { fuse, openmeteo, qweather } = require('../src/core');
 const registry = require('../src/core/providers/registry');
 
-const USAGE = `Usage: node tools/fuse-cli.js <lat> <lon> [--region CN|OTHER] [--json]
+const USAGE = `Usage: node tools/fuse-cli.js <lat> <lon> [--json]
 
-Fetch all Open-Meteo models applicable to the region, plus QWeather when
+Fetch all Open-Meteo models that cover the point, plus QWeather when
 QWEATHER_HOST and QWEATHER_KEY are both set in the environment, plus the local
 official providers (HKO / NWS / DWD) inside their coverage, and fuse them.
 
   <lat> <lon>   WGS-84 coordinates (decimal degrees)
-  --region      CN or OTHER. Default: CN when 18 <= lat <= 54 and 73 <= lon <= 135,
-                otherwise OTHER (a rough default, not a precise border).
   --json        Print the full fused result as JSON instead of a table.
 
 Environment (optional, both required for QWeather):
@@ -27,15 +25,10 @@ function usageError(message) {
 
 function parseArgs(argv) {
   const positional = [];
-  let region = null;
   let json = false;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--json') json = true;
-    else if (arg === '--region') {
-      if (i + 1 >= argv.length) usageError('--region needs a value');
-      region = argv[++i];
-    } else if (arg.startsWith('--region=')) region = arg.slice('--region='.length);
     else if (arg === '-h' || arg === '--help') { console.log(USAGE); process.exit(0); }
     else if (arg.startsWith('--')) usageError(`Unknown option: ${arg}`);
     else positional.push(arg);
@@ -50,15 +43,11 @@ function parseArgs(argv) {
     usageError('Latitude/longitude must be valid numbers (lat -90..90, lon -180..180)');
   }
 
-  if (region == null) region = lat >= 18 && lat <= 54 && lon >= 73 && lon <= 135 ? 'CN' : 'OTHER';
-  else region = region.toUpperCase();
-  if (region !== 'CN' && region !== 'OTHER') usageError('--region must be CN or OTHER');
-
-  return { lat, lon, region, json };
+  return { lat, lon, json };
 }
 
-async function fetchSources(loc, region, now) {
-  const { keys, na } = openmeteo.modelsFor(loc, region);
+async function fetchSources(loc, now) {
+  const { keys, na } = openmeteo.modelsFor(loc);
   const sources = [...await openmeteo.fetchModels(keys, loc, now), ...na];
   const tzOffset = sources.find((s) => !s.error && !s.na)?.tzOffset ?? 8 * 3600;
 
@@ -145,11 +134,11 @@ function printTable(fused) {
 }
 
 async function main() {
-  const { lat, lon, region, json } = parseArgs(process.argv.slice(2));
+  const { lat, lon, json } = parseArgs(process.argv.slice(2));
   const loc = { lat, lon };
-  const { sources, tzOffset } = await fetchSources(loc, region, Date.now());
+  const { sources, tzOffset } = await fetchSources(loc, Date.now());
   const elevation = sources.find((s) => s && !s.error && !s.na && s.elevation != null)?.elevation ?? null;
-  const fused = fuse(sources, { region, tzOffset, now: Date.now(), elevation });
+  const fused = fuse(sources, { tzOffset, now: Date.now(), elevation });
   if (json) console.log(JSON.stringify(fused, null, 2));
   else printTable(fused);
 }
