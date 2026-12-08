@@ -92,14 +92,29 @@ internal static class CardContent
     // category with a chance ≥ ChanceShownFrom draws the light-rain icon; precipitation categories keep their own (heavy
     // rain, snow …). Display only: the fused category, the rain/no-rain rule (backtest #5) and "现在" are unchanged.
     // This shows rain icons more often than it rains (backtest #5 measured that); the user preferred the consistency.
+    // The kind follows the temperature (ChanceKind): at -10 °C a 20 % chance is snow, not rain (2026-12-09).
     public static string ForecastIcon(JsonElement item, bool? day = null)
     {
         var cat = item.Text("cat");
         var wet = cat != null && WeatherCodes.Categories.TryGetValue(cat, out var info) && info.Precipitation;
         if (!wet && item.Num("pop") >= ChanceShownFrom)
-            return WeatherCodes.Categories["lightRain"].Icon + ((day ?? item.Boolean("isDay")) != false ? "" : "-night");
+            return WeatherCodes.Categories[ChanceKind(item)].Icon + ((day ?? item.Boolean("isDay")) != false ? "" : "-night");
         return Icon(item, day);
     }
+
+    // What a chance of precipitation would most likely fall as, from the temperature: an hour's `temp`, or a day's mean of
+    // `max` and `min`. Snow at or below 0 °C, sleet below 2 °C, rain above; rain when there is no temperature. A display
+    // rule, not a forecast: the fused category, when it says precipitation, keeps its own kind.
+    public static string ChanceKind(JsonElement item)
+    {
+        var temp = item.Num("temp") ?? (item.Num("max") is { } max && item.Num("min") is { } min ? (max + min) / 2 : null);
+        return temp switch { <= 0 => "lightSnow", < 2 => "sleet", _ => "lightRain" };
+    }
+
+    private static string ChanceWord(JsonElement item) => ChanceKind(item) switch
+    {
+        "lightSnow" => "雪", "sleet" => "雨夹雪", _ => "雨"
+    };
 
     public static string ShortLabel(string? label)
     {
@@ -132,7 +147,11 @@ internal static class CardContent
         var rain = result.Get("hourly").Rows().Skip(1).Take(12).FirstOrDefault(h => h.Num("pop") >= 50);
         if (!rain.HasValue()) return ("未来 12 小时降水概率较低", false);
         var time = rain.Epoch("t") ?? page.Now;
-        return ($"{LocalTime(time, page.Offset).Hour} 点前后可能有雨（{Value(rain.Num("pop"))}%）", true);
+        // the hour's own category when it says what falls (小雪, 雷阵雨 …), else the kind its temperature suggests
+        var cat = rain.Text("cat");
+        var what = cat != null && WeatherCodes.Categories.TryGetValue(cat, out var info) && info.Precipitation
+            ? (info.Icon is "snow" ? "雪" : info.Icon is "sleet" ? "雨夹雪" : "雨") : ChanceWord(rain);
+        return ($"{LocalTime(time, page.Offset).Hour} 点前后可能有{what}（{Value(rain.Num("pop"))}%）", true);
     }
     public static string Updated(JsonElement result, long now)
     {
