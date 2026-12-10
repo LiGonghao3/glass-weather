@@ -219,7 +219,10 @@ internal sealed class SourcesPage(SettingsContext ctx) : Page(ctx)
     // so it also works while the widget is not running
     private async Task ClearLearning()
     {
-        if (!Ctx.Offscreen && MessageBox.Show(Owner, Tr.T("src.clear.confirm"), Tr.T("src.clear"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+        // two steps: what it costs, then a last warning whose default is No (Enter does not clear)
+        if (!Ctx.Offscreen && (
+            MessageBox.Show(Owner, Tr.T("src.clear.confirm"), Tr.T("src.clear"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes ||
+            MessageBox.Show(Owner, Tr.T("src.clear.confirm2"), Tr.T("src.clear"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes))
             return;
         try { if (Directory.Exists(LearningDir)) Directory.Delete(LearningDir, recursive: true); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }

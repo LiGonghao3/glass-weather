@@ -345,6 +345,7 @@
   "src.bias.temp": "Temperatur {v}°",
   "src.clear": "Gelernte Daten löschen",
   "src.clear.confirm": "Nach dem Löschen dauert das Neulernen einige Tage. Fortfahren?",
+  "src.clear.confirm2": "Die gelernten Daten aller Orte werden gelöscht und lassen sich nicht wiederherstellen. Löschen?",
   "src.cleared": "Gelöscht",
   "src.col.source": "Datenquelle",
   "src.col.status": "Status",

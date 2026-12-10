@@ -345,6 +345,7 @@
   "src.bias.temp": "気温 {v}°",
   "src.clear": "学習データを消去",
   "src.clear.confirm": "消去すると再学習に数日かかります。続行しますか？",
+  "src.clear.confirm2": "すべての地点の学習データが削除され、元に戻せません。消去しますか？",
   "src.cleared": "消去しました",
   "src.col.source": "データソース",
   "src.col.status": "状態",

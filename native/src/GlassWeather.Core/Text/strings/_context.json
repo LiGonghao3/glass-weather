@@ -1932,6 +1932,11 @@
     "zh": "清除后需要重新学习几天。继续吗？",
     "en": "Local corrections will take a few days to relearn. Continue?"
   },
+  "src.clear.confirm2": {
+    "where": "Settings -> Sources page, second confirmation after src.clear.confirm (warning icon, default No)",
+    "zh": "所有地点的学习数据都会被删除，无法恢复。确定清除吗？",
+    "en": "Learned data for all locations will be deleted and cannot be restored. Clear it?"
+  },
   "src.cleared": {
     "where": "Settings -> Sources page",
     "zh": "已清除",

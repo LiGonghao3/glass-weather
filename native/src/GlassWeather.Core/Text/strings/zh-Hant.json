@@ -345,6 +345,7 @@
   "src.bias.temp": "氣溫 {v}°",
   "src.clear": "清除學習資料",
   "src.clear.confirm": "清除後需要重新學習幾天。要繼續嗎？",
+  "src.clear.confirm2": "所有地點的學習資料都會被刪除，無法復原。確定清除嗎？",
   "src.cleared": "已清除",
   "src.col.source": "資料來源",
   "src.col.status": "狀態",

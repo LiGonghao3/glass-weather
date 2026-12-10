@@ -345,6 +345,7 @@
   "src.bias.temp": "temp. {v}°",
   "src.clear": "Effacer les données d’apprentissage",
   "src.clear.confirm": "Après l’effacement, il faut quelques jours pour réapprendre. Continuer ?",
+  "src.clear.confirm2": "Les données d’apprentissage de tous les lieux seront supprimées sans possibilité de récupération. Effacer ?",
   "src.cleared": "Effacé",
   "src.col.source": "Source",
   "src.col.status": "État",
