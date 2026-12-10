@@ -1,6 +1,7 @@
 // dotnet run --project native/tools/settings-shot -- --profile=<copy of a profile> --shot=<file.png> [--page=locations|sources|appearance|general|about] [--lang=en] [--width=860]
 //     [--confirm=<title key>,<message key>,<action key>[,danger]]   open the window's confirmation dialog (string keys) and
 //                                                                    render the window at its own size, 860×640
+//     [--edit=<qw|owm|tio|wapi>]   sources page: open that API platform's key editor
 using System.IO;
 using System.Reflection;
 using System.Windows;
@@ -30,6 +31,9 @@ static class Program
             type.GetMethod("Confirm", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window,
                 [GlassWeather.Core.Text.Tr.T(confirm[0]), GlassWeather.Core.Text.Tr.T(confirm[1]), GlassWeather.Core.Text.Tr.T(confirm[2]),
                  confirm.Length > 3 && confirm[3] == "danger"]);
+        if (Arg("--edit") is { Length: > 0 } edit && type.GetField("pages", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(window)
+                is System.Collections.IDictionary pages && pages["sources"] is { } sources)
+            sources.GetType().GetMethod("EditPlatform", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(sources, [edit]);
         var root = (FrameworkElement)window.Content;
         window.Content = null;
         var host = new Border { Child = root };

@@ -212,6 +212,9 @@ internal sealed class LocationsPage(SettingsContext ctx) : Page(ctx)
 
     private async Task BackfillOneAsync(string id, double lat, double lon, string name, string? osmId, int? geoId, string lang)
     {
+        // the widget may be looking the same place up right now
+        using var claim = PlaceNameClaims.TryClaim(Ctx.Config.Profile, id, lang);
+        if (claim == null) return;
         try
         {
             var resolved = await Ctx.Weather.ResolvePlaceNamesAsync(lat, lon, name, osmId, geoId, lang, Ctx.Token);

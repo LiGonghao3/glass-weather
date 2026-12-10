@@ -59,6 +59,8 @@
   "api.key.keep": "空欄なら変更なし",
   "api.pricing": "料金",
   "api.remove": "削除",
+  "api.remove.confirm": "再び使うにはキーを貼り直す必要があります。",
+  "api.remove.title": "{name} のキーを削除しますか？",
   "api.removed": "削除しました",
   "app.description": "Glass Weather リキッドグラス天気ウィジェット",
   "app.settingsTitle": "Glass Weather の設定",

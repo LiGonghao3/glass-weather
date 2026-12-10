@@ -59,6 +59,8 @@
   "api.key.keep": "Leave empty to keep",
   "api.pricing": "Pricing",
   "api.remove": "Remove",
+  "api.remove.confirm": "You’ll need to paste the key again to use it.",
+  "api.remove.title": "Remove the {name} key?",
   "api.removed": "Removed",
   "app.description": "Glass Weather, a liquid-glass weather widget",
   "app.settingsTitle": "Glass Weather Settings",

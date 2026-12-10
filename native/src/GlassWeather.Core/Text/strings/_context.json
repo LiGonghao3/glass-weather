@@ -306,6 +306,19 @@
     "zh": "移除",
     "en": "Remove"
   },
+  "api.remove.confirm": {
+    "where": "Settings -> Sources page, confirm dialog text before removing a key",
+    "zh": "之后要重新粘贴 Key 才能再用。",
+    "en": "You’ll need to paste the key again to use it."
+  },
+  "api.remove.title": {
+    "where": "Settings -> Sources page, confirm dialog title before removing a key",
+    "zh": "移除 {name} 的 Key？",
+    "en": "Remove the {name} key?",
+    "placeholders": [
+      "{name}"
+    ]
+  },
   "api.removed": {
     "where": "Settings -> Sources page, API platform status after removing",
     "zh": "已移除",

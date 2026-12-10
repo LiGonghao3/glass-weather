@@ -97,17 +97,46 @@ internal sealed class SourcesPage(SettingsContext ctx) : Page(ctx)
         Quiet(() =>
         {
             Select(refresh, ((int)(Cfg.Num("refreshMinutes") ?? 15)).ToString(System.Globalization.CultureInfo.InvariantCulture));
+        });
+        RenderWeights(force: true);
+    }
+
+    public override void CacheChanged()
+    {
+        RenderTable();
+        RenderWeights(force: false);
+    }
+
+    // Weight multipliers only for the sources that take part somewhere: used at one of the places (in the last results),
+    // an API platform with a key, or a multiplier already changed (so it can be put back). No results yet: all of them.
+    private string shownWeights = "";
+
+    private void RenderWeights(bool force)
+    {
+        var used = Ctx.Cache.ValueKind == JsonValueKind.Object
+            ? Ctx.Cache.EnumerateObject().SelectMany(r => r.Value.Get("sources").Rows())
+                .Where(s => s.Text("status") is { } st && st != "na").Select(s => s.Text("source")).OfType<string>().ToHashSet()
+            : [];
+        var saved = Cfg.Get("weights");
+        var ids = used.Count == 0 ? WeightIds : WeightIds.Where(id => used.Contains(id) || platforms.Any(p => p.Id == id && p.Configured) ||
+            (saved.Num(id) is { } w && w != 1)).ToArray();
+        var key = string.Join(",", ids);
+        if (!force && key == shownWeights) return;
+        shownWeights = key;
+        Quiet(() =>
+        {
             weights.Children.Clear();
-            foreach (var id in WeightIds)
+            foreach (var id in ids)
             {
-                var key = id;
+                var weightId = id;
                 weights.Children.Add(SliderRow(Ctx, SettingsContext.SourceName(id, Platforms.FirstOrDefault(p => p.Id == id).Label ?? id), 0, 3, 0.1,
-                    Cfg.Get("weights").Num(id) ?? 1, v => Ctx.Save(new { weights = new Dictionary<string, double> { [key] = v } }, render: false)));
+                    saved.Num(id) ?? 1, v => Ctx.Save(new { weights = new Dictionary<string, double> { [weightId] = v } }, render: false)));
             }
         });
     }
 
-    public override void CacheChanged() => RenderTable();
+    // the screenshot tool opens a platform's key editor this way (tools/settings-shot --edit=<id>)
+    internal void EditPlatform(string id) => platforms.FirstOrDefault(p => p.Id == id)?.Edit(true);
 
     // ------------------------------------------------------------------ weights table
     private void RenderTable()
@@ -236,6 +265,8 @@ internal sealed class SourcesPage(SettingsContext ctx) : Page(ctx)
     {
         private readonly SourcesPage page;
         private readonly string id;
+        private readonly string name;
+        public string Id => id;
         private readonly TextBlock state = new() { FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center, Margin = new(8, 0, 0, 0) };
         private readonly StackPanel actions = new() { Orientation = Orientation.Horizontal };
         private readonly Button add, test, change, remove;
@@ -253,6 +284,7 @@ internal sealed class SourcesPage(SettingsContext ctx) : Page(ctx)
         {
             this.page = page;
             this.id = id;
+            this.name = name;
             var title = new StackPanel { Orientation = Orientation.Horizontal };
             title.Children.Add(new TextBlock { Text = name, VerticalAlignment = VerticalAlignment.Center });
             title.Children.Add(state);
@@ -285,7 +317,7 @@ internal sealed class SourcesPage(SettingsContext ctx) : Page(ctx)
 
         private string SavedHost => page.Cfg.Get("qweather").Text("host") ?? "";
         private bool HasKey => IsQw ? page.Cfg.Get("qweather").Flag("keyEnc") : page.Cfg.Get("apiKeys").Flag(id);
-        private bool Configured => HasKey && (!IsQw || SavedHost.Length > 0);
+        public bool Configured => HasKey && (!IsQw || SavedHost.Length > 0);
 
         public void Render()
         {
@@ -305,7 +337,7 @@ internal sealed class SourcesPage(SettingsContext ctx) : Page(ctx)
             KeyHint();
         }
 
-        private void Edit(bool on)
+        public void Edit(bool on)
         {
             editing = on;
             key.Password = "";
@@ -346,6 +378,7 @@ internal sealed class SourcesPage(SettingsContext ctx) : Page(ctx)
 
         private async Task Remove()
         {
+            if (!await Ctx.Confirm(Tr.T("api.remove.title", ("name", name)), Tr.T("api.remove.confirm"), Tr.T("api.remove"), danger: true)) return;
             if (IsQw) await Ctx.Config.SetQWeatherAsync("", "", Ctx.Token);
             else await Ctx.Config.SetApiKeyAsync(id, null, Ctx.Token);
             editing = false;

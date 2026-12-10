@@ -59,6 +59,8 @@
   "api.key.keep": "Laisser vide pour conserver",
   "api.pricing": "Tarifs",
   "api.remove": "Retirer",
+  "api.remove.confirm": "Il faudra recoller la clé pour l’utiliser de nouveau.",
+  "api.remove.title": "Retirer la clé {name} ?",
   "api.removed": "Retiré",
   "app.description": "Glass Weather, un widget météo en verre liquide",
   "app.settingsTitle": "Paramètres de Glass Weather",

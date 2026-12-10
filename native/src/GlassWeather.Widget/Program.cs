@@ -130,6 +130,9 @@ internal static class Program
                 var geoId = l.Num("geoId") is { } gid && gid is > 0 and <= int.MaxValue ? (int)gid : (int?)null;
                 Observe(Task.Run(async () =>
                 {
+                    // the settings window may be looking the same place up right now
+                    using var claim = GlassWeather.Core.Geo.PlaceNameClaims.TryClaim(options.Profile, id, lang);
+                    if (claim == null) return;
                     var resolved = await weather.ResolvePlaceNamesAsync(lat, lon, name, osmId, geoId, lang, stop.Token).ConfigureAwait(false);
                     if (resolved is not { Count: > 0 } || stop.IsCancellationRequested) return;
                     await config.SetAsync(WeatherJson.ToJson(new

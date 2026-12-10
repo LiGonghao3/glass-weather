@@ -59,6 +59,8 @@
   "api.key.keep": "留空则不变",
   "api.pricing": "价格",
   "api.remove": "移除",
+  "api.remove.confirm": "之后要重新粘贴 Key 才能再用。",
+  "api.remove.title": "移除 {name} 的 Key？",
   "api.removed": "已移除",
   "app.description": "Glass Weather 液态玻璃天气小组件",
   "app.settingsTitle": "Glass Weather 设置",
