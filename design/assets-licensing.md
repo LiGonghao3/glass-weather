@@ -32,7 +32,7 @@
 
 所以本项目的规则是：
 
-1. 只在代码里按名字引用字体（`CreateTextFormat`、WPF 的 `FontFamily`），由系统去找。现有引用：`CardPainter.cs`、`ContextMenu.cs`、`SettingsWindow.cs`、`SettingsTheme.xaml`、`SettingsContext.cs`、`Core/Text/Languages.cs`。
+1. 只在代码里按名字引用字体（`CreateTextFormat`、WPF 的 `FontFamily`），由系统去找。现有引用：`Core/Text/Typography.cs`、`Core/Text/Languages.cs`、`Settings/SettingsTheme.xaml`（默认资源）。
 2. 不把任何 `.ttf`、`.otf`、`.ttc`、`.woff` 放进仓库或安装包。
 3. 不把 Segoe Fluent Icons 等字体的字形导出成 SVG 或 PNG 当作图标用。要新图标就自己画（第 4 节）。
 4. 字体缺失时要有回退：Windows 10 没有 Segoe Fluent Icons，回退 Segoe MDL2 Assets；没有 Segoe UI Variable，回退 Segoe UI；各语言的回退字体见 `Languages.cs`。

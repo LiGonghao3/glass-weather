@@ -191,11 +191,11 @@ internal sealed class SourcesPage(SettingsContext ctx) : Page(ctx)
                     dz != 0 ? Tr.T("src.obs.height", ("dz", (dz > 0 ? "+" : "−") + Tr.Num(Math.Abs(dz)))) : null,
                     Tr.T("common.minAgo", ("n", Math.Round(o.Num("ageMin") ?? 0))),
                 };
-                name.Children.Add(Wrap(Tr.T("src.obs", ("where", string.Join(" · ", parts.OfType<string>()))), 11, "Fg2"));
+                name.Children.Add(Wrap(Tr.T("src.obs", ("where", string.Join(" · ", parts.OfType<string>()))), Ramp.Caption, "Fg2"));
             }
-            if (BiasLine(s.Get("bias"), units) is { } bias) name.Children.Add(Wrap(bias, 11, "Fg2"));
+            if (BiasLine(s.Get("bias"), units) is { } bias) name.Children.Add(Wrap(bias, Ramp.Caption, "Fg2"));
             var temp = now && s.Num("temp") is { } t && status != "failed" ? Tr.Num(units.TempValue(t), 1) + "°" : "";
-            var statusCell = Cell(text, brush, 11.5);
+            var statusCell = Cell(text, brush, Ramp.Caption);
             var error = s.Text("error");
             if (status is "failed" or "stale" && !string.IsNullOrEmpty(error)) statusCell.ToolTip = EngineText.Error(error);
             var noShare = now || !s.Flag("ok") ? "—" : s.Num("weight") == 0 && s.Get("obs").ValueKind != JsonValueKind.Object ? Tr.T("src.share.none") : Tr.T("src.share.noPeriod");
@@ -206,7 +206,7 @@ internal sealed class SourcesPage(SettingsContext ctx) : Page(ctx)
                 Cell("±" + Tr.Num(units.TempDelta(c.Num("spread") ?? 0), 1) + "°", bold: true), Cell(Tr.Plural("src.count", c.Num("n") ?? 0), bold: true), last: na.Length == 0));
         if (na.Length > 0)
             table.Children.Add(Wrap(Tr.T("src.na", ("list", string.Join(Tr.T("common.listSep"), na.Select(s => SettingsContext.SourceName(s.Text("source"), s.Text("label")))))),
-                11.5, "Fg2", new(0, 8, 0, 0)));
+                Ramp.Caption, "Fg2", new(0, 8, 0, 0)));
     }
 
     // One line per source: 订正 气温 −0.3° · 降水概率 −12%（VMMC 14 km）. Learning, off and unknown height are not spelled out
@@ -267,7 +267,7 @@ internal sealed class SourcesPage(SettingsContext ctx) : Page(ctx)
         private readonly string id;
         private readonly string name;
         public string Id => id;
-        private readonly TextBlock state = new() { FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center, Margin = new(8, 0, 0, 0) };
+        private readonly TextBlock state = Cell("", size: Ramp.Caption);
         private readonly StackPanel actions = new() { Orientation = Orientation.Horizontal };
         private readonly Button add, test, change, remove;
         private readonly StackPanel editor = new() { Visibility = Visibility.Collapsed };
@@ -283,6 +283,8 @@ internal sealed class SourcesPage(SettingsContext ctx) : Page(ctx)
         public PlatformRow(SourcesPage page, string id, string name, string keyUrl, string priceUrl)
         {
             this.page = page;
+            state.VerticalAlignment = VerticalAlignment.Center;
+            state.Margin = new(8, 0, 0, 0);
             this.id = id;
             this.name = name;
             var title = new StackPanel { Orientation = Orientation.Horizontal };
@@ -438,7 +440,7 @@ internal sealed class SourcesPage(SettingsContext ctx) : Page(ctx)
         Put(g, temp, 1, new(0, 0, 10, 0));
         Put(g, share, 2, new(0, 0, 10, 0));
         Put(g, status, 3, new(0));
-        if (head) foreach (var t in new[] { name, temp, share, status }.OfType<TextBlock>()) { t.FontSize = 11.5; t.SetResourceReference(TextBlock.ForegroundProperty, "Fg2"); }
+        if (head) foreach (var t in new[] { name, temp, share, status }.OfType<TextBlock>()) { t.FontSize = Ramp.Caption; ApplyOpticalFont(t, Ramp.Caption); t.SetResourceReference(TextBlock.ForegroundProperty, "Fg2"); }
         var row = new Border { Child = g, Padding = new(0, 5, 0, 5), BorderThickness = new(0, 0, 0, last ? 0 : 1) };
         row.SetResourceReference(Border.BorderBrushProperty, "Line");
         return row;
@@ -447,18 +449,20 @@ internal sealed class SourcesPage(SettingsContext ctx) : Page(ctx)
     private static Grid ShareBar(double share, string label)
     {
         var g = new Grid { Height = 16, ClipToBounds = true };
-        var back = new Border { CornerRadius = new(4) };
+        var back = new Border { CornerRadius = Radii.Control };
         back.SetResourceReference(Border.BackgroundProperty, "Hover");
         g.Children.Add(back);
         var fillHost = new Grid();
         var w = Math.Clamp(Math.Round(share * 100) / 100, 0, 1);
         fillHost.ColumnDefinitions.Add(new() { Width = new(w, GridUnitType.Star) });
         fillHost.ColumnDefinitions.Add(new() { Width = new(1 - w, GridUnitType.Star) });
-        var fill = new Border { CornerRadius = new(4, 0, 0, 4) };
+        var fill = new Border { CornerRadius = Radii.ControlLeft };
         fill.SetResourceReference(Border.BackgroundProperty, "ShareFill");
         fillHost.Children.Add(fill);
         g.Children.Add(fillHost);
-        g.Children.Add(new TextBlock { Text = label, FontSize = 11, Margin = new(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+        var barLabel = new TextBlock { Text = label, FontSize = Ramp.Caption, Margin = new(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        ApplyOpticalFont(barLabel, Ramp.Caption);
+        g.Children.Add(barLabel);
         return g;
     }
 }

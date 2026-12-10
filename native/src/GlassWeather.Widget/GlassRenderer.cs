@@ -220,7 +220,7 @@ internal sealed class GlassRenderer : IDisposable
             p.Refract = style.Refraction;
             p.Dispersion = style.Dispersion + Math.Clamp(s.Speed / 2200f, 0, 1) * 0.35f;
             p.Tint = style.Tint; p.Dark = style.Dark; p.Opacity = s.Opacity;
-            Ctx.ClearRenderTargetView(_backRtv!, new Color4(0, 0, 0, 0));
+            Ctx.ClearRenderTargetView(_backRtv!, Palette.Transparent);
             Pass(_psGlass, _backRtv!, _w, _h, _half[0].srv, _half[2].srv, ref p);
             Ctx.OMSetRenderTargets((ID3D11RenderTargetView)null!);
 
@@ -234,7 +234,7 @@ internal sealed class GlassRenderer : IDisposable
             {
                 _d2d.Target = _cardLayer;
                 _d2d.BeginDraw();
-                _d2d.Clear(new Color4(0, 0, 0, 0));
+                _d2d.Clear(Palette.Transparent);
                 animated = _card.Draw(view, s, m, now, delta);
                 _d2d.EndDraw().CheckError();
                 _d2d.Target = _d2dTarget;

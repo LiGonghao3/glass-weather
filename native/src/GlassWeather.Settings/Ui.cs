@@ -12,16 +12,23 @@ namespace GlassWeather.Settings;
 // Building blocks shared by the pages. Styles and brushes come from SettingsTheme.xaml / SettingsTheme.cs.
 internal static class Ui
 {
-    public static TextBlock Wrap(string text, double size, string? brush = null, Thickness? margin = null, double lineHeight = 1.45)
+    internal static void ApplyOpticalFont(TextBlock t, TypeSize size)
+    {
+        if (size == Ramp.Caption) t.SetResourceReference(TextBlock.FontFamilyProperty, "SmallFont");
+        else if (size == Ramp.Subtitle || size == Ramp.Title) t.SetResourceReference(TextBlock.FontFamilyProperty, "DisplayFont");
+    }
+
+    public static TextBlock Wrap(string text, TypeSize size, string? brush = null, Thickness? margin = null, double lineHeight = 1.45)
     {
         var t = new TextBlock { Text = text, FontSize = size, TextWrapping = TextWrapping.Wrap, Margin = margin ?? new Thickness(0),
             LineHeight = Math.Round(size * lineHeight), LineStackingStrategy = LineStackingStrategy.BlockLineHeight };
+        ApplyOpticalFont(t, size);
         if (brush != null) t.SetResourceReference(TextBlock.ForegroundProperty, brush);
         return t;
     }
 
     /// <summary>Secondary text under a control or a row (one line, by design/copy.md).</summary>
-    public static TextBlock Hint(string text, Thickness? margin = null) => Wrap(text, 12, "Fg2", margin ?? new(0, 4, 0, 0));
+    public static TextBlock Hint(string text, Thickness? margin = null) => Wrap(text, Ramp.Caption, "Fg2", margin ?? new(0, 4, 0, 0));
 
     public static TextBlock Hint(params Inline[] inlines)
     {
@@ -42,7 +49,8 @@ internal static class Ui
 
     public static TextBlock Small(string text)
     {
-        var t = new TextBlock { Text = text, FontSize = 11.5, TextTrimming = TextTrimming.CharacterEllipsis };
+        var t = new TextBlock { Text = text, FontSize = Ramp.Caption, TextTrimming = TextTrimming.CharacterEllipsis };
+        ApplyOpticalFont(t, Ramp.Caption);
         t.SetResourceReference(TextBlock.ForegroundProperty, "Fg2");
         return t;
     }
@@ -52,7 +60,12 @@ internal static class Ui
     /// <summary>An on/off switch (CheckBox in the "Toggle" style).</summary>
     public static CheckBox Toggle(FrameworkElement owner) => new() { Style = (Style)owner.FindResource("Toggle"), VerticalAlignment = VerticalAlignment.Center };
 
-    public static TextBlock StatusLine() => new() { FontSize = 12.5, Margin = new(0, 8, 0, 0), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+    public static TextBlock StatusLine()
+    {
+        var t = new TextBlock { FontSize = Ramp.Caption, Margin = new(0, 8, 0, 0), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+        ApplyOpticalFont(t, Ramp.Caption);
+        return t;
+    }
 
     public static void Status(TextBlock t, string text, string brush)
     {
@@ -111,14 +124,15 @@ internal static class Ui
     public static StackPanel Field(string title, FrameworkElement control, params Inline[] sub)
     {
         var p = new StackPanel { Margin = new(0, 10, 0, 0) };
-        var label = new TextBlock { Text = title, FontSize = 12 };
+        var label = new TextBlock { Text = title, FontSize = Ramp.Caption };
+        ApplyOpticalFont(label, Ramp.Caption);
         label.SetResourceReference(TextBlock.ForegroundProperty, "Fg2");
         p.Children.Add(label);
         control.Margin = new(0, 4, 0, 0);
         p.Children.Add(control);
         if (sub.Length > 0)
         {
-            var t = Wrap("", 11.5, "Fg2", new(0, 3, 0, 0));
+            var t = Wrap("", Ramp.Caption, "Fg2", new(0, 3, 0, 0));
             t.Inlines.Clear();
             t.Inlines.AddRange(sub);
             p.Children.Add(t);
@@ -129,7 +143,7 @@ internal static class Ui
     /// <summary>Page heading.</summary>
     public static TextBlock Title(FrameworkElement owner, string text) => new()
     {
-        Text = text, FontFamily = (FontFamily)owner.FindResource("DisplayFont"), FontSize = 26, FontWeight = FontWeights.SemiBold, Margin = new(2, 0, 2, 16),
+        Text = text, FontFamily = (FontFamily)owner.FindResource("DisplayFont"), FontSize = Ramp.Title, FontWeight = FontWeights.SemiBold, Margin = new(2, 0, 2, 16),
     };
 
     /// <summary>A group: a small heading and a card. Add rows with <see cref="Add"/>.</summary>
@@ -137,9 +151,9 @@ internal static class Ui
     {
         var host = new StackPanel { Margin = new(0, 0, 0, 18) };
         if (title != null)
-            host.Children.Add(new TextBlock { Text = title, FontSize = 13.5, FontWeight = FontWeights.SemiBold, Margin = new(2, 0, 2, 7) });
+            host.Children.Add(new TextBlock { Text = title, FontSize = Ramp.Body, FontWeight = FontWeights.SemiBold, Margin = new(2, 0, 2, 7) });
         var rows = new StackPanel();
-        var card = new Border { Child = rows, BorderThickness = new(1), CornerRadius = new(8) };
+        var card = new Border { Child = rows, BorderThickness = new(1), CornerRadius = Radii.Card };
         card.SetResourceReference(Border.BackgroundProperty, "Card");
         card.SetResourceReference(Border.BorderBrushProperty, "Line");
         host.Children.Add(card);
@@ -196,7 +210,7 @@ internal static class Ui
         var panel = new StackPanel();
         var body = new StackPanel { Visibility = Visibility.Collapsed, Margin = new(0, 6, 0, 0) };
         foreach (var c in content) body.Children.Add(c);
-        var head = new TextBlock { FontSize = 13.5, Cursor = Cursors.Hand, Text = "▶  " + summary };
+        var head = new TextBlock { FontSize = Ramp.Body, Cursor = Cursors.Hand, Text = "▶  " + summary };
         head.MouseLeftButtonUp += (_, _) =>
         {
             var open = body.Visibility != Visibility.Visible;
@@ -210,16 +224,19 @@ internal static class Ui
 
     public static Border Chip(string text)
     {
-        var t = new TextBlock { Text = text, FontSize = 10.5 };
+        var t = new TextBlock { Text = text, FontSize = Ramp.Caption };
+        ApplyOpticalFont(t, Ramp.Caption);
         t.SetResourceReference(TextBlock.ForegroundProperty, "Fg2");
-        var b = new Border { Child = t, CornerRadius = new(6), Padding = new(6, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
+        var b = new Border { Child = t, CornerRadius = Radii.Control, Padding = new(6, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
         b.SetResourceReference(Border.BackgroundProperty, "Hover");
         return b;
     }
 
-    public static TextBlock Cell(string text, string? brush = null, double size = 12.5, bool bold = false)
+    public static TextBlock Cell(string text, string? brush = null, TypeSize? size = null, bool bold = false)
     {
-        var t = new TextBlock { Text = text, FontSize = size, TextTrimming = TextTrimming.CharacterEllipsis, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal };
+        var s = size ?? Ramp.Caption;
+        var t = new TextBlock { Text = text, FontSize = s, TextTrimming = TextTrimming.CharacterEllipsis, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal };
+        ApplyOpticalFont(t, s);
         if (brush != null) t.SetResourceReference(TextBlock.ForegroundProperty, brush);
         return t;
     }
@@ -231,8 +248,10 @@ internal static class Ui
         g.ColumnDefinitions.Add(new() { Width = new(170) });
         g.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
         g.ColumnDefinitions.Add(new() { Width = new(40) });
-        var name = new TextBlock { Text = label, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = label };
-        var output = new TextBlock { Text = Js(value), FontSize = 12.5, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+        var name = new TextBlock { Text = label, FontSize = Ramp.Caption, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = label };
+        var output = new TextBlock { Text = Js(value), FontSize = Ramp.Caption, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+        ApplyOpticalFont(name, Ramp.Caption);
+        ApplyOpticalFont(output, Ramp.Caption);
         output.SetResourceReference(TextBlock.ForegroundProperty, "Fg2");
         var slider = new Slider { Minimum = min, Maximum = max, Value = value, SmallChange = step, LargeChange = step, TickFrequency = step, IsSnapToTickEnabled = true, VerticalAlignment = VerticalAlignment.Center };
         Put(g, name, 0, new(0, 0, 10, 0));

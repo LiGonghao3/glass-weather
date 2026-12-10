@@ -25,10 +25,12 @@ internal sealed class AboutPage(SettingsContext ctx) : Page(ctx)
         page.Children.Add(Title(Owner, Tr.T("page.about")));
         var g = Group(page, null);
         var head = Add(g, new StackPanel());
-        head.Children.Add(new TextBlock { Text = "Glass Weather", FontSize = 18, FontWeight = FontWeights.SemiBold });
+        var appTitle = new TextBlock { Text = "Glass Weather", FontSize = Ramp.Subtitle, FontWeight = FontWeights.SemiBold };
+        ApplyOpticalFont(appTitle, Ramp.Subtitle);
+        head.Children.Add(appTitle);
         head.Children.Add(Hint(Tr.T("about.version", ("v", Version()))));
         Add(g, Setting(Tr.T("about.hotkey"), new TextBlock { Text = "Ctrl+Alt+W" }));
-        Add(g, Wrap(Tr.T("about.capture"), 13.5));
+        Add(g, Wrap(Tr.T("about.capture"), Ramp.Body));
 
         g = Group(page, Tr.T("about.group.data"));
         foreach (var (name, note, url) in Credits)

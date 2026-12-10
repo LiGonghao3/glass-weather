@@ -3,6 +3,9 @@ using System.IO;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Markup;
+using System.Windows.Media;
 using GlassWeather.Core;
 using GlassWeather.Core.Storage;
 using GlassWeather.Core.Text;
@@ -32,8 +35,15 @@ internal sealed class GeneralPage(SettingsContext ctx) : Page(ctx)
         // ---- language
         var g = Group(page, Tr.T("gen.group.language"));
         var system = Languages.Detect(Languages.PreferredUiLanguages());
-        language.Items.Add(new ComboBoxItem { Content = Tr.T("gen.language.auto", ("name", system.Name)), Tag = Languages.Auto });
-        foreach (var l in Languages.All) language.Items.Add(new ComboBoxItem { Content = l.Name, Tag = l.Code });
+        language.Items.Add(new ComboBoxItem { Content = AutoLanguageLabel(system), Tag = Languages.Auto });
+        foreach (var l in Languages.All)
+            language.Items.Add(new ComboBoxItem
+            {
+                Content = l.Name,
+                Tag = l.Code,
+                Language = XmlLanguage.GetLanguage(l.Culture),
+                FontFamily = new FontFamily(UiFonts.WpfStack(UiFonts.Text, l)),
+            });
         Add(g, Setting(Tr.T("gen.language"), language));
         language.SelectionChanged += async (_, _) => { if (!Ctx.Rendering && Value(language) is { } v) await Ctx.Safe(() => Ctx.Save(new { language = v })); };
 
@@ -84,6 +94,22 @@ internal sealed class GeneralPage(SettingsContext ctx) : Page(ctx)
         }
         Add(g, Setting(Tr.T("gen.config"), buttons, dataStatus));
         Add(g, Setting(Tr.T("gen.diag"), Btn(Tr.T("gen.diag.copy"), CopyDiagnostics)));
+    }
+
+    private static TextBlock AutoLanguageLabel(Language system)
+    {
+        var full = Tr.T("gen.language.auto", ("name", system.Name));
+        var idx = full.IndexOf(system.Name, StringComparison.Ordinal);
+        var tb = new TextBlock();
+        if (idx < 0) { tb.Text = full; return tb; }
+        if (idx > 0) tb.Inlines.Add(new Run(full[..idx]));
+        tb.Inlines.Add(new Run(system.Name)
+        {
+            Language = XmlLanguage.GetLanguage(system.Culture),
+            FontFamily = new FontFamily(UiFonts.WpfStack(UiFonts.Text, system)),
+        });
+        if (idx + system.Name.Length < full.Length) tb.Inlines.Add(new Run(full[(idx + system.Name.Length)..]));
+        return tb;
     }
 
     private static void Fill(ComboBox box, string[] units, string auto)

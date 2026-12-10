@@ -27,6 +27,7 @@ internal sealed class ContextMenu
     private const float Pad = 4, ItemH = 32, LineH = 9, SegmentH = 40, IconX = 14, TextX = 42, RightPad = 14, Radius = 4;
     private static readonly Lazy<ID2D1Factory> D2D = new(() => D2D1.D2D1CreateFactory<ID2D1Factory>(D2DFactoryType.SingleThreaded));
     private static readonly Lazy<IDWriteFactory> Write = new(() => DWrite.DWriteCreateFactory<IDWriteFactory>(DWFactoryType.Shared));
+    private static readonly Lazy<WidgetFonts> Fonts = new(() => new WidgetFonts(Write.Value));
     private static readonly WndProc Proc = WindowProc;
     private static bool registered;
     private static ContextMenu? active;
@@ -47,7 +48,6 @@ internal sealed class ContextMenu
     private readonly float width, height;
     private readonly bool dark = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1) is 0;
     private readonly bool acrylic = Environment.OSVersion.Version.Build >= 22621;
-    private readonly string iconFont;
     private readonly Color4 accent;
     private nint hwnd;
     private float scale = 1;
@@ -58,7 +58,6 @@ internal sealed class ContextMenu
     private ContextMenu(IReadOnlyList<MenuItem> items)
     {
         this.items = items;
-        iconFont = HasFont("Segoe Fluent Icons") ? "Segoe Fluent Icons" : "Segoe MDL2 Assets";
         accent = AccentColor();
         tops = new float[items.Count];
         float y = Pad, w = 240;
@@ -68,9 +67,9 @@ internal sealed class ContextMenu
             var it = items[i];
             y += it.Separator ? LineH : it.Segments != null ? SegmentH : ItemH;
             if (it.Separator) continue;
-            var text = Measure(it.Text, 13.5f);
-            var extra = it.Segments != null ? it.Segments.Sum(s => Measure(s.Text, 12.5f) + 20) + 8
-                : (it.Hint != null ? Measure(it.Hint, 12) + 16 : 0) + (it.Checked ? 26 : 0);
+            var text = Measure(it.Text, MenuType.Body);
+            var extra = it.Segments != null ? it.Segments.Sum(s => Measure(s.Text, MenuType.Caption) + 20) + 8
+                : (it.Hint != null ? Measure(it.Hint, MenuType.Caption) + 16 : 0) + (it.Checked ? 26 : 0);
             w = MathF.Max(w, TextX + text + 16 + extra + RightPad);
         }
         width = MathF.Ceiling(w);
@@ -233,12 +232,12 @@ internal sealed class ContextMenu
     }
 
     // ------------------------------------------------------------------ drawing
-    private Color4 Fg => dark ? new Color4(1, 1, 1, 1) : new Color4(0.106f, 0.106f, 0.106f, 1);
-    private Color4 Fg2 => dark ? new Color4(1, 1, 1, .62f) : new Color4(0, 0, 0, .55f);
-    private Color4 Disabled => dark ? new Color4(1, 1, 1, .36f) : new Color4(0, 0, 0, .36f);
-    private Color4 HotFill => dark ? new Color4(1, 1, 1, .08f) : new Color4(0, 0, 0, .055f);
-    private Color4 LineColor => dark ? new Color4(1, 1, 1, .09f) : new Color4(0, 0, 0, .08f);
-    private Color4 Surface => dark ? new Color4(.17f, .17f, .17f, 1) : new Color4(.976f, .976f, .976f, 1);
+    private Color4 Fg => Palette.Menu.Fg(dark);
+    private Color4 Fg2 => Palette.Menu.Fg2(dark);
+    private Color4 Disabled => Palette.Menu.Disabled(dark);
+    private Color4 HotFill => Palette.Menu.HotFill(dark);
+    private Color4 LineColor => Palette.Menu.Line(dark);
+    private Color4 Surface => Palette.Menu.Surface(dark);
 
     private void Paint()
     {
@@ -257,7 +256,7 @@ internal sealed class ContextMenu
             else target.Resize(size);
             target.Dpi = new Size(96 * scale, 96 * scale);
             target.BeginDraw();
-            target.Clear(acrylic ? new Color4(0, 0, 0, 0) : Surface);
+            target.Clear(acrylic ? Palette.Transparent : Surface);
             using var brush = target.CreateSolidColorBrush(Fg);
             for (var i = 0; i < items.Count; i++) DrawItem(items[i], tops[i], i == hot, brush);
             target.EndDraw();
@@ -281,8 +280,8 @@ internal sealed class ContextMenu
             t.FillRoundedRectangle(Round(new Rect(Pad, top + 1, width - 2 * Pad, h - 2), Radius), brush);
         }
         var color = it.Enabled ? Fg : Disabled;
-        if (it.Glyph != null) Text(it.Glyph, IconX, top, 18, h, 16, color, brush, iconFont);
-        Text(it.Text, TextX, top, width - TextX - RightPad, h, 13.5f, color, brush);
+        if (it.Glyph != null) Icon(it.Glyph, IconX, top, 18, h, MenuType.Icon, color, brush);
+        Text(it.Text, TextX, top, width - TextX - RightPad, h, MenuType.Body, color, brush);
 
         if (it.Segments != null)
         {
@@ -294,19 +293,19 @@ internal sealed class ContextMenu
                 if (selected) { brush.Color = accent; t.FillRoundedRectangle(rr, brush); }
                 else if (isHot && s == hotSegment) { brush.Color = HotFill; t.FillRoundedRectangle(rr, brush); }
                 else { brush.Color = LineColor; t.DrawRoundedRectangle(rr, brush, 1); }
-                Text(it.Segments[s].Text, rects[s].Left, rects[s].Top, rects[s].Width, rects[s].Height, 12.5f,
-                    selected ? new Color4(1, 1, 1, 1) : Fg, brush, align: TextAlignment.Center);
+                Text(it.Segments[s].Text, rects[s].Left, rects[s].Top, rects[s].Width, rects[s].Height, MenuType.Caption,
+                    selected ? Palette.Menu.OnAccent : Fg, brush, align: TextAlignment.Center);
             }
             return;
         }
         var right = width - RightPad;
         if (it.Checked)
         {
-            Text("", right - 16, top, 16, h, 14, it.Enabled ? accent : Disabled, brush, iconFont);
+            Icon("", right - 16, top, 16, h, MenuType.IconSmall, it.Enabled ? accent : Disabled, brush);
             right -= 26;
         }
         if (it.Hint != null)
-            Text(it.Hint, TextX, top, right - TextX, h, 12, it.Enabled ? Fg2 : Disabled, brush, align: TextAlignment.Trailing);
+            Text(it.Hint, TextX, top, right - TextX, h, MenuType.Caption, it.Enabled ? Fg2 : Disabled, brush, align: TextAlignment.Trailing);
     }
 
     private static RoundedRectangle Round(Rect r, float radius) =>
@@ -316,37 +315,42 @@ internal sealed class ContextMenu
     private Rect[] SegmentRects(MenuItem it, float top)
     {
         var segs = it.Segments!;
-        var widths = segs.Select(s => Measure(s.Text, 12.5f) + 20).ToArray();
+        var widths = segs.Select(s => Measure(s.Text, MenuType.Caption) + 20).ToArray();
         var x = width - RightPad + 4 - widths.Sum() - 4 * (segs.Length - 1);
         var rects = new Rect[segs.Length];
         for (var i = 0; i < segs.Length; i++) { rects[i] = new Rect(x, top + 6, widths[i], SegmentH - 12); x += widths[i] + 4; }
         return rects;
     }
 
-    private void Text(string text, float x, float y, float w, float h, float size, Color4 color, ID2D1SolidColorBrush brush,
-        string family = "Segoe UI Variable Text", TextAlignment align = TextAlignment.Leading)
+    private void Text(string text, float x, float y, float w, float h, TextSize size, Color4 color, ID2D1SolidColorBrush brush,
+        TextAlignment align = TextAlignment.Leading)
     {
-        using var format = Write.Value.CreateTextFormat(family, null!, FontWeight.Normal, FontStyle.Normal, FontStretch.Normal, size, Tr.Current.Culture);
+        var lang = Fonts.Value.ResolveLanguage(text, Tr.Current);
+        using var format = Fonts.Value.CreateFormat(size, FontWeight.Normal, lang);
         format.TextAlignment = align;
         format.ParagraphAlignment = ParagraphAlignment.Center;
-        format.WordWrapping = WordWrapping.NoWrap;
         brush.Color = color;
         target!.DrawText(text, format, new Rect(x, y, MathF.Max(1, w), h), brush, DrawTextOptions.None);
     }
 
-    private static float Measure(string text, float size)
+    private void Icon(string glyph, float x, float y, float w, float h, TextSize size, Color4 color, ID2D1SolidColorBrush brush)
     {
-        using var format = Write.Value.CreateTextFormat("Segoe UI Variable Text", null!, FontWeight.Normal, FontStyle.Normal, FontStretch.Normal, size, Tr.Current.Culture);
+        using var format = Fonts.Value.CreateIconFormat(size);
+        format.TextAlignment = TextAlignment.Leading;
+        format.ParagraphAlignment = ParagraphAlignment.Center;
+        format.WordWrapping = WordWrapping.NoWrap;
+        brush.Color = color;
+        target!.DrawText(glyph, format, new Rect(x, y, MathF.Max(1, w), h), brush, DrawTextOptions.None);
+    }
+
+    private static float Measure(string text, TextSize size)
+    {
+        var lang = Fonts.Value.ResolveLanguage(text, Tr.Current);
+        using var format = Fonts.Value.CreateFormat(size, FontWeight.Normal, lang);
         using var layout = Write.Value.CreateTextLayout(text, format, 1000, 100);
         return layout.Metrics.WidthIncludingTrailingWhitespace;
     }
 
-    private static bool HasFont(string family)
-    {
-        using var fonts = Write.Value.GetSystemFontCollection(false);
-        return fonts.FindFamilyName(family, out _);
-    }
-
     // fixed blue, the accent of the settings window (settings.css --accent)
-    private Color4 AccentColor() => dark ? new Color4(0x4c / 255f, 0xa2 / 255f, 1, 1) : new Color4(0x0a / 255f, 0x66 / 255f, 0xd8 / 255f, 1);
+    private Color4 AccentColor() => Palette.Menu.Accent(dark);
 }

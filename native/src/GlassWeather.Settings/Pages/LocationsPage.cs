@@ -57,7 +57,7 @@ internal sealed class LocationsPage(SettingsContext ctx) : Page(ctx)
         var group = Group(list, null);
         if (rows.Length == 0)
         {
-            Add(group, Wrap(Tr.T("loc.empty"), 13.5, "Fg2"));
+            Add(group, Wrap(Tr.T("loc.empty"), Ramp.Body, "Fg2"));
             return;
         }
         var home = Ctx.HomeId();

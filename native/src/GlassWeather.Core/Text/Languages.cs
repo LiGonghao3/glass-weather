@@ -7,8 +7,11 @@ namespace GlassWeather.Core.Text;
 /// <param name="Code">Key in config (`language`) and the strings file name.</param>
 /// <param name="Name">The language's own name, shown in the language list.</param>
 /// <param name="Culture">Culture for numbers, dates and DirectWrite / WPF text.</param>
-/// <param name="Fonts">CJK fallback after Segoe UI, so Han characters take this language's glyph shapes.</param>
-public sealed record Language(string Code, string Name, string Culture, string Fonts);
+/// <param name="CjkFonts">Ordered CJK UI fallback fonts after Segoe UI, so Han characters take this language's glyph shapes and foreign CJK still falls back to clean UI fonts.</param>
+public sealed record Language(string Code, string Name, string Culture, IReadOnlyList<string> CjkFonts)
+{
+    public string Fonts => string.Join(", ", CjkFonts);
+}
 
 public static class Languages
 {
@@ -16,14 +19,14 @@ public static class Languages
 
     public static IReadOnlyList<Language> All { get; } =
     [
-        new("zh-Hans", "简体中文", "zh-CN", "Microsoft YaHei UI"),
-        new("zh-Hant", "繁體中文", "zh-TW", "Microsoft JhengHei UI"),
-        new("en", "English", "en-US", "Microsoft YaHei UI"),
-        new("ja", "日本語", "ja-JP", "Yu Gothic UI"),
-        new("ko", "한국어", "ko-KR", "Malgun Gothic"),
-        new("de", "Deutsch", "de-DE", "Microsoft YaHei UI"),
-        new("fr", "Français", "fr-FR", "Microsoft YaHei UI"),
-        new("es", "Español", "es-ES", "Microsoft YaHei UI"),
+        new("zh-Hans", "简体中文", "zh-CN", ["Microsoft YaHei UI", "Microsoft JhengHei UI", "Yu Gothic UI", "Malgun Gothic"]),
+        new("zh-Hant", "繁體中文", "zh-TW", ["Microsoft JhengHei UI", "Microsoft YaHei UI", "Yu Gothic UI", "Malgun Gothic"]),
+        new("en", "English", "en-US", ["Microsoft YaHei UI", "Yu Gothic UI", "Microsoft JhengHei UI", "Malgun Gothic"]),
+        new("ja", "日本語", "ja-JP", ["Yu Gothic UI", "Microsoft YaHei UI", "Microsoft JhengHei UI", "Malgun Gothic"]),
+        new("ko", "한국어", "ko-KR", ["Malgun Gothic", "Microsoft YaHei UI", "Yu Gothic UI", "Microsoft JhengHei UI"]),
+        new("de", "Deutsch", "de-DE", ["Microsoft YaHei UI", "Yu Gothic UI", "Microsoft JhengHei UI", "Malgun Gothic"]),
+        new("fr", "Français", "fr-FR", ["Microsoft YaHei UI", "Yu Gothic UI", "Microsoft JhengHei UI", "Malgun Gothic"]),
+        new("es", "Español", "es-ES", ["Microsoft YaHei UI", "Yu Gothic UI", "Microsoft JhengHei UI", "Malgun Gothic"]),
     ];
 
     public static Language Get(string code) => All.FirstOrDefault(l => l.Code == code) ?? All[2];

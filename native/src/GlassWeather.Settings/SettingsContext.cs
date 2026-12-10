@@ -100,7 +100,7 @@ internal sealed class SettingsContext(ConfigStore config, bool offscreen, Window
         return b;
     }
 
-    public static FontFamily IconFont { get; } = new("Segoe Fluent Icons, Segoe MDL2 Assets");
+    public static FontFamily IconFont { get; } = new(UiFonts.IconStack);
 
     /// <summary>A source's name in the current language (`src.{id}`), else the engine's label.</summary>
     public static string SourceName(string? id, string? label) => (id != null ? Tr.Maybe("src." + id) : null) ?? label ?? id ?? "";

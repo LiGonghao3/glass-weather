@@ -25,8 +25,8 @@ internal sealed class SettingsWindow : Window
     private readonly StackPanel nav = new() { Margin = new(8, 12, 8, 12) };
     private readonly ScrollViewer scroller = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
     private readonly StackPanel content = new() { MaxWidth = 720, Margin = new(28, 24, 28, 40) };
-    private readonly Border banner = new() { Padding = new(12, 10, 12, 10), Margin = new(0, 0, 0, 14), CornerRadius = new(8), BorderThickness = new(1) };
-    private readonly TextBlock bannerText = Ui.Wrap("", 12.5);
+    private readonly Border banner = new() { Padding = new(12, 10, 12, 10), Margin = new(0, 0, 0, 14), CornerRadius = Radii.Card, BorderThickness = new(1) };
+    private readonly TextBlock bannerText = Ui.Wrap("", Ramp.Body);
     private readonly ContentControl pageHost = new();
     private readonly Grid dialogLayer = new() { Visibility = Visibility.Collapsed };
     private string current = "locations";
@@ -44,8 +44,7 @@ internal sealed class SettingsWindow : Window
         SettingsTheme.Apply(Resources, dark);
         SetResourceReference(BackgroundProperty, "Fallback");
         SetResourceReference(ForegroundProperty, "Fg");
-        FontSize = 13.5;
-        TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
+        FontSize = Ramp.Body;
         SourceInitialized += (_, _) => SettingsTheme.UseBackdrop(this, dark);
 
         banner.SetResourceReference(Border.BackgroundProperty, "BannerBg");
@@ -93,9 +92,10 @@ internal sealed class SettingsWindow : Window
         var lang = Tr.Current;
         Title = Tr.T("app.settingsTitle");
         Language = XmlLanguage.GetLanguage(lang.Culture);
-        FontFamily = new FontFamily($"Segoe UI Variable Text, Segoe UI, {lang.Fonts}");
+        FontFamily = new FontFamily(UiFonts.WpfStack(UiFonts.Text, lang));
+        Resources["SmallFont"] = new FontFamily(UiFonts.WpfStack(UiFonts.Small, lang));
         Resources["TextFont"] = FontFamily;
-        Resources["DisplayFont"] = new FontFamily($"Segoe UI Variable Display, Segoe UI, {lang.Fonts}");
+        Resources["DisplayFont"] = new FontFamily(UiFonts.WpfStack(UiFonts.Display, lang));
         pages.Clear();
         nav.Children.Clear();
         foreach (var (id, glyph) in Nav)
@@ -163,16 +163,16 @@ internal sealed class SettingsWindow : Window
         buttons.Children.Add(ok);
         buttons.Children.Add(cancel);
 
-        var heading = new TextBlock { Text = title, FontSize = 18, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
+        var heading = new TextBlock { Text = title, FontSize = Ramp.Subtitle, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
         heading.SetResourceReference(TextBlock.FontFamilyProperty, "DisplayFont");
         var body = new StackPanel();
         body.Children.Add(heading);
-        body.Children.Add(Ui.Wrap(message, 13.5, "Fg", new(0, 12, 0, 0)));
+        body.Children.Add(Ui.Wrap(message, Ramp.Body, "Fg", new(0, 12, 0, 0)));
         body.Children.Add(buttons);
 
         var card = new Border
         {
-            Width = 420, Padding = new(24, 22, 24, 22), CornerRadius = new(8), BorderThickness = new(1),
+            Width = 420, Padding = new(24, 22, 24, 22), CornerRadius = Radii.Card, BorderThickness = new(1),
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Child = body,
             Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 28, ShadowDepth = 6, Opacity = .3 }
         };

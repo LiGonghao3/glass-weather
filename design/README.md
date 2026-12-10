@@ -4,7 +4,7 @@ Glass Weather 的界面规范和素材说明，由 Claude 维护。界面上的�
 
 | 页面 | 内容 |
 |---|---|
-| [foundations.md](foundations.md) | 字体、字号、字距、颜色、圆角、尺寸的现行数值，和待整理的不一致 |
+| [foundations.md](foundations.md) | 字体、字号、字距、颜色、圆角、尺寸：各有哪几档、定义在哪、测试怎么把关 |
 | [icons.md](icons.md) | 天气图标、卡片小图标、程序图标：文件在哪、怎么画、怎么改 |
 | [copy.md](copy.md) | 文案规则：只写名称，最多一行短说明，不安慰、不讲原理 |
 | [dialogs.md](dialogs.md) | 弹窗：只用设置窗口自己的确认框，按钮、颜色、键盘的规定 |

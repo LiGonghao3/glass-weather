@@ -261,7 +261,7 @@ Tr.Plural("src.count", n)          // 读 src.count.one / src.count.other
 - WPF 的窗口设置 `Language`（xml:lang），作用相同。
 - 卡片固定宽 340，德语、法语的文字明显更长。处理办法：
   1. `_context.json` 标出卡片上文字的长度上限，翻译时就按上限写；
-  2. 超出时，紧凑态在指标列里先缩小到 0.9 倍字号，还不够就截断加省略号；
+  2. 超出时，紧凑态在指标列里先退一档字号（`Callout` → `Caption`，见 design/foundations.md），还不够就截断加省略号；
   3. 加一个检查：小组件 `--preview --shot` 对每种语言出图，画文字时记录溢出，测试要求没有溢出。
 
 ### 5.6 测试（`StringsTests`）

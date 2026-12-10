@@ -37,10 +37,6 @@ internal sealed record CardView(CardPage Page, CardPage? Previous, long Switched
 
 internal static class CardContent
 {
-    private static readonly (int Temperature, uint Color)[] TemperatureStops =
-    [
-        (-10, 0x5e5ce6), (0, 0x5ac8fa), (12, 0x64d2a0), (20, 0xffd60a), (28, 0xff9f0a), (36, 0xff453a)
-    ];
     private static readonly Regex LabelSuffix = new(" IFS.*| GRAPES");
 
     /// <summary>Display units; set from config `units` by WidgetWindow (docs/settings-i18n.md 5.7).</summary>
@@ -97,27 +93,6 @@ internal static class CardContent
         : DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)
             ? Tr.Culture.DateTimeFormat.AbbreviatedDayNames[(int)d.DayOfWeek] : "";
     private static DateTimeOffset LocalTime(long t, int offset) => DateTimeOffset.FromUnixTimeMilliseconds(t + offset * 1000L);
-    public static Color4 Aqi(double? aqi) => Color(aqi switch
-    {
-        null => 0x999999, <= 50 => 0x4cd964, <= 100 => 0xffd60a, <= 150 => 0xff9f0a,
-        <= 200 => 0xff453a, <= 300 => 0xbf5af2, _ => 0xa2324a
-    });
-    public static Color4 Color(uint rgb, float alpha = 1) =>
-        new(((rgb >> 16) & 255) / 255f, ((rgb >> 8) & 255) / 255f, (rgb & 255) / 255f, alpha);
-    public static Color4 TemperatureColor(double t)
-    {
-        if (t <= TemperatureStops[0].Temperature) return Color(TemperatureStops[0].Color);
-        for (var i = 1; i < TemperatureStops.Length; i++)
-        {
-            var (lo, a) = TemperatureStops[i - 1];
-            var (hi, b) = TemperatureStops[i];
-            if (t > hi) continue;
-            var k = (t - lo) / (hi - lo);
-            uint Channel(int shift) => (uint)WeatherJson.Round(((a >> shift) & 255) * (1 - k) + ((b >> shift) & 255) * k);
-            return Color((Channel(16) << 16) | (Channel(8) << 8) | Channel(0));
-        }
-        return Color(TemperatureStops[^1].Color);
-    }
     public static string Icon(JsonElement conditions, bool? day = null)
     {
         // Each category names the drawing it uses (codes.js / WeatherCodes `icon`): 小雨 → rain, 暴雨 → heavyRain,
@@ -224,10 +199,6 @@ internal static class CardContent
     // ---- official weather warnings (WeatherService "alerts"): shown only while one is in force ----
     public static JsonElement[] Warnings(CardPage page) => page.Result.Get("alerts").Rows()
         .Where(a => (a.Epoch("expires") ?? (a.Epoch("sent") ?? 0) + 24 * 3_600_000L) > page.Now).ToArray();
-    public static Color4 WarningColor(string? level, float alpha = 1) => Color(level switch
-    {
-        "red" => 0xff453a, "orange" => 0xff9f0a, "yellow" => 0xffd60a, "blue" => 0x3b9dff, _ => 0x8e8e93
-    }, alpha);
     // "至 17:00" today, "至 12日 17:00" later; a warning without an end says when it was issued
     public static string WarningTime(JsonElement alert, CardPage page)
     {

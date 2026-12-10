@@ -12,6 +12,7 @@ using Vortice.DirectWrite;
 using Vortice.DXGI;
 using Vortice.Mathematics;
 using static GlassWeather.Widget.CardContent;
+using static GlassWeather.Widget.Palette;
 using RectangleF = System.Drawing.RectangleF;
 
 namespace GlassWeather.Widget;
@@ -21,9 +22,6 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
     private const float Width = CardState.CARD_W, CompactHeight = CardState.CARD_H_COMPACT;
     private const float PanelX = 14, PanelWidth = 312, InnerX = 27, InnerWidth = 286, HeadingY = 11, BodyY = 34;
     private const float HourHeight = 77, DetailHeight = 70;
-    private static readonly Color4 White = Color(0xffffff), Fg2 = Color(0xffffff, .72f), Fg3 = Color(0xffffff, .5f);
-    private static readonly Color4 Blue = Color(0x8fd0ff), Error = Color(0xffb4a8), Shadow = Color(0, .22f);
-    private static readonly Color4 Chip = Color(0xffffff, .14f), BlockFill = Color(0xffffff, .08f), BlockEdge = Color(0xffffff, .10f);
     private static readonly Lazy<Dictionary<string, string>> Icons = new(() =>
     {
         using var stream = typeof(CardPainter).Assembly.GetManifestResourceStream("GlassWeather.Widget.Assets.Icons.json")!;
@@ -31,8 +29,10 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
     });
     private readonly ID2D1DeviceContext5 svg = context.QueryInterface<ID2D1DeviceContext5>();
     private readonly IDWriteFactory write = DWrite.DWriteCreateFactory<IDWriteFactory>(Vortice.DirectWrite.FactoryType.Shared);
+    private WidgetFonts? fonts;
     private readonly ID2D1SolidColorBrush brush = context.CreateSolidColorBrush(White);
-    private readonly Dictionary<(float Size, FontWeight Weight, bool Wrap, string Culture), IDWriteTextFormat> formats = new();
+    private readonly Dictionary<(TextSize Size, FontWeight Weight, bool Wrap, string Lang), IDWriteTextFormat> formats = new();
+    private WidgetFonts Fonts => fonts ??= new WidgetFonts(write);
     private readonly Dictionary<string, ID2D1SvgDocument> documents = new();
     private PageTexture? current, previous;
     private ID2D1RoundedRectangleGeometry? clip;
@@ -104,7 +104,7 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
         var detailY = y + 10;
         var footerY = detailY + DetailHeight * 2 + 8 + 10;
         var lines = FooterLines(page);
-        var footerHeight = Math.Max(28, lines.Sum(line => MathF.Max(14, Measure(line.Text, 10.5f, 240, wrap: true).Height)));
+        var footerHeight = Math.Max(28, lines.Sum(line => MathF.Max(14, Measure(line.Text, CardType.Caption, 240, wrap: true).Height)));
         var height = footerY + footerHeight + 12;
         var panel = Raster(Width, height, scale, target, () =>
         {
@@ -115,7 +115,7 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
             DrawDetails(page, days.FirstOrDefault(), detailY);
             var fy = footerY;
             foreach (var line in lines)
-                fy += MathF.Max(14, Text(line.Text, 14, fy, 240, 0, 10.5f, FontWeight.Normal, line.Color, wrap: true).Height);
+                fy += MathF.Max(14, Text(line.Text, 14, fy, 240, 0, CardType.Caption, FontWeight.Normal, line.Color, wrap: true).Height);
         });
         var hourWidth = hours.Length > 0 ? hours.Length * 44 - 2 : 0;
         var hourTex = hours.Length > 0
@@ -135,7 +135,7 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
         try
         {
             context.Transform = Matrix3x2.CreateScale(scale);
-            context.Clear(new Color4(0, 0, 0, 0));
+            context.Clear(Transparent);
             draw();
         }
         catch
@@ -156,8 +156,8 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
     {
         if (page.Location == null)
         {
-            Text(Tr.T("card.noLocation"), 18, 64, 304, 21, 15, FontWeight.SemiBold, White, TextAlignment.Center);
-            Text(Tr.T("card.openSettings"), 18, 91, 304, 19, 12, FontWeight.Normal, Fg2, TextAlignment.Center);
+            Text(Tr.T("card.noLocation"), 18, 64, 304, 21, CardType.Title, FontWeight.SemiBold, White, TextAlignment.Center);
+            Text(Tr.T("card.openSettings"), 18, 91, 304, 19, CardType.Callout, FontWeight.Normal, Fg2, TextAlignment.Center);
             return;
         }
 
@@ -171,15 +171,15 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
             Svg("pin", left, 18, 12, opacity: .9f);
             left += 17;
         }
-        var tagWidth = tag == null ? 0 : MathF.Min(116, Measure(tag, 10.5f, 300, FontWeight.SemiBold).Width) + 12;
+        var tagWidth = tag == null ? 0 : MathF.Min(116, Measure(tag, CardType.Small, 300, FontWeight.Medium).Width) + 12;
         var name = Text(page.Location.Location.DisplayName(), left, 14, MathF.Max(1, right - left - tagWidth - (tag == null ? 0 : 5)),
-            20, 13.5f, FontWeight.SemiBold, White, checkOverflow: false);
+            20, CardType.Body, FontWeight.SemiBold, White, checkOverflow: false);
         var after = left + name.Width;
         if (tag != null && right - tagWidth >= 18)
         {
             var tagLeft = MathF.Min(left + name.Width + 5, right - tagWidth);
-            RoundRect(tagLeft, 15.5f, tagWidth, 17, 8, Color(0xff9f0a, .35f));
-            Text(tag, tagLeft + 6, 15.5f, tagWidth - 12, 17, 10.5f, FontWeight.SemiBold, White, checkOverflow: false);
+            RoundRect(tagLeft, 15.5f, tagWidth, 17, 8, TagFill);
+            Text(tag, tagLeft + 6, 15.5f, tagWidth - 12, 17, CardType.Small, FontWeight.Medium, White, checkOverflow: false);
             after = tagLeft + tagWidth;
         }
         // nothing in force: the header stays as it was
@@ -187,33 +187,33 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
         {
             // "暴雨橙色预警" -> "暴雨橙色": the colour already says it is a warning, and the header is narrow
             var label = System.Text.RegularExpressions.Regex.Replace(AlertTitle(worst), "(?<=色)(预警|預警|警告)(信号|信號)?$", "");
-            var pillWidth = MathF.Min(right - after - 5, Measure(label, 10.5f, 300, FontWeight.SemiBold).Width + 12);
+            var pillWidth = MathF.Min(right - after - 5, Measure(label, CardType.Small, 300, FontWeight.Medium).Width + 12);
             RoundRect(after + 5, 15.5f, pillWidth, 17, 8, WarningColor(worst.Text("level"), .85f));
-            Text(label, after + 11, 15.5f, pillWidth - 12, 17, 10.5f, FontWeight.SemiBold, White, checkOverflow: false);
+            Text(label, after + 11, 15.5f, pillWidth - 12, 17, CardType.Small, FontWeight.Medium, White, checkOverflow: false);
         }
         if (!c.HasValue())
         {
             var loading = page.Location.Loading;
-            Text(loading ? Tr.T("card.loading") : Tr.T("card.noData"), 18, 65, 304, 21, 15, FontWeight.SemiBold, White, TextAlignment.Center);
-            Text(EngineText.Error(r.Text("lastError")), 18, 91, 304, 19, 12, FontWeight.Normal, Fg2, TextAlignment.Center, checkOverflow: false);
+            Text(loading ? Tr.T("card.loading") : Tr.T("card.noData"), 18, 65, 304, 21, CardType.Title, FontWeight.SemiBold, White, TextAlignment.Center);
+            Text(EngineText.Error(r.Text("lastError")), 18, 91, 304, 19, CardType.Callout, FontWeight.Normal, Fg2, TextAlignment.Center, checkOverflow: false);
             return;
         }
 
         // .temp { font-size: 58px; line-height: 62px; font-weight: 300; letter-spacing: -2px; font-variant-numeric: tabular-nums }
-        var temperature = Text(Temp(c.Num("temp")), 16, 32, 192, 62, 58, FontWeight.Light, White, tracking: -2, tabular: true);
+        var temperature = Text(Temp(c.Num("temp")), 16, 32, 192, 62, CardType.Display, FontWeight.Light, White, tracking: CardType.DisplayTracking, tabular: true);
         // .temp sup { margin-left: 1px }: right after the digits (whose width already includes the -2px letter-spacing)
-        Text("°", 16 + temperature.Width + 1, 45, 36, 43, 34, FontWeight.Light, White);
+        Text("°", 16 + temperature.Width + 1, 45, 36, 43, CardType.DisplayUnit, FontWeight.Light, White);
         Svg(Icon(c), 248, 34, 74);
-        var cond = Text(Condition(c), 18, 94, 190, 19, 13.5f, FontWeight.SemiBold, White);
+        var cond = Text(Condition(c), 18, 94, 190, 19, CardType.Body, FontWeight.SemiBold, White);
         var day = r.Get("daily").At(0);
         if (day.HasValue())
             Text($"{Temp(day.Num("max"))}° / {Temp(day.Num("min"))}°", 24 + cond.Width, 94,
-                Math.Max(1, 216 - cond.Width), 19, 13.5f, FontWeight.Normal, Fg2);
+                Math.Max(1, 216 - cond.Width), 19, CardType.Body, FontWeight.Normal, Fg2);
         var (text, wet) = Nowcast(page);
-        var now = Text(text, 18, 114, 304, 17, 11.5f, wet ? FontWeight.SemiBold : FontWeight.Normal, wet ? Blue : Fg2);
+        var now = Text(text, 18, 114, 304, 17, CardType.Callout, wet ? FontWeight.SemiBold : FontWeight.Normal, wet ? Blue : Fg2);
         if (c.Num("spread") is { } spread && now.Width < 302)
             Text(Tr.Plural("card.sources.spread", c.Num("n") ?? 0, ("spread", Tr.Num(CardContent.Units.TempDelta(spread), 1))),
-                18 + now.Width, 114, 304 - now.Width, 17, 11.5f, FontWeight.Normal, Fg2);
+                18 + now.Width, 114, 304 - now.Width, 17, CardType.Callout, FontWeight.Normal, Fg2);
 
         var air = r.Get("air");
         var unit = (Width - 24) / 4.4f;
@@ -223,7 +223,7 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
         var windWidth = unit * 1.25f;
         var (windValue, windUnit) = Wind(c.Num("wind"));
         var wind = Metric(windX, windWidth, WindName(c), windValue);
-        Text(" " + windUnit, windX + 6 + wind, 149, Math.Max(1, windWidth - 12 - wind), 16, 10, FontWeight.Normal, White);
+        Text(" " + windUnit, windX + 6 + wind, 149, Math.Max(1, windWidth - 12 - wind), 16, CardType.Small, FontWeight.Normal, White);
         Metric(windX + windWidth, unit * 1.15f, Tr.T("card.metric.airQuality"),
             air.HasValue() ? (air.Text("display") ?? Value(air.Num("aqi"))) + " " + AqiShort(air) : "--",
             dot: air.HasValue() ? Aqi(air.Num("aqi")) : null);
@@ -231,20 +231,20 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
 
     private float Metric(float x, float width, string label, string value, bool divider = true, Color4? dot = null)
     {
-        if (divider) Line(x, 134, x, 164, Color(0xffffff, .16f));
-        Text(label, x + 6, 135, width - 12, 12, 10, FontWeight.Normal, Fg3);
+        if (divider) Line(x, 134, x, 164, Hairline);
+        Text(label, x + 6, 135, width - 12, 12, CardType.Small, FontWeight.Normal, Fg3);
         if (dot is { } color) Circle(x + 9.5f, 155, 3.5f, color);
         var offset = dot.HasValue ? 11 : 0;
         var avail = width - 12 - offset;
-        var size = avail > 0 && Measure(value, 12.5f, 300, FontWeight.SemiBold).Width > avail ? 12.5f * 0.9f : 12.5f;
+        var size = avail > 0 && Measure(value, CardType.Callout, 300, FontWeight.SemiBold).Width > avail ? CardType.Caption : CardType.Callout;
         return Text(value, x + 6 + offset, 147, avail, 16, size, FontWeight.SemiBold, White).Width;
     }
 
     private void Block(float y, float h, string label, string? right = null)
     {
         RoundRect(PanelX, y, PanelWidth, h, 16, BlockFill, BlockEdge);
-        Text(label, InnerX, y + HeadingY, 135, 15, 11, FontWeight.SemiBold, Fg2, tracking: .3f);
-        Text(right, InnerX + 135, y + HeadingY, InnerWidth - 135, 15, 11, FontWeight.Normal, Fg3, TextAlignment.Trailing, tracking: .3f);
+        Text(label, InnerX, y + HeadingY, 135, 15, CardType.Caption, FontWeight.SemiBold, Fg2, tracking: CardType.HeadingTracking);
+        Text(right, InnerX + 135, y + HeadingY, InnerWidth - 135, 15, CardType.Caption, FontWeight.Normal, Fg3, TextAlignment.Trailing, tracking: CardType.HeadingTracking);
     }
 
     // at most three warnings, worst first (the engine sorts them); the rest are counted
@@ -265,14 +265,14 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
             if (i != 0) Line(InnerX, row - 3, InnerX + InnerWidth, row - 3, BlockFill);
             RoundRect(InnerX, row + 2, 4, 30, 2, WarningColor(w.Text("level")));
             var time = WarningTime(w, page);
-            var timeWidth = time.Length == 0 ? 0 : MathF.Min(110, Measure(time, 10.5f, 200).Width) + 6;
-            Text(AlertTitle(w), InnerX + 12, row, InnerWidth - 12 - timeWidth, 18, 13, FontWeight.SemiBold, White);
-            if (time.Length > 0) Text(time, InnerX + InnerWidth - timeWidth, row, timeWidth, 18, 10.5f, FontWeight.Normal, Fg3, TextAlignment.Trailing);
-            Text(WarningSource(w), InnerX + 12, row + 18, InnerWidth - 12, 15, 10.5f, FontWeight.Normal, Fg2, checkOverflow: false);
+            var timeWidth = time.Length == 0 ? 0 : MathF.Min(110, Measure(time, CardType.Small, 200).Width) + 6;
+            Text(AlertTitle(w), InnerX + 12, row, InnerWidth - 12 - timeWidth, 18, CardType.Body, FontWeight.SemiBold, White);
+            if (time.Length > 0) Text(time, InnerX + InnerWidth - timeWidth, row, timeWidth, 18, CardType.Small, FontWeight.Normal, Fg3, TextAlignment.Trailing);
+            Text(WarningSource(w), InnerX + 12, row + 18, InnerWidth - 12, 15, CardType.Caption, FontWeight.Normal, Fg2, checkOverflow: false);
         }
         if (warnings.Length > WarningRows)
             Text(Tr.Plural("card.warnings.more", warnings.Length - WarningRows), InnerX + 12,
-                y + BodyY + WarningRowHeight * WarningRows - 2, InnerWidth - 12, 15, 10.5f, FontWeight.Normal, Fg3);
+                y + BodyY + WarningRowHeight * WarningRows - 2, InnerWidth - 12, 15, CardType.Caption, FontWeight.Normal, Fg3);
     }
 
     private void DrawMinutes(JsonElement[] minutes, float y)
@@ -286,14 +286,14 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
             var h = p > 0 ? (float)Math.Clamp(p / max, .08, 1) * 34 : 2.04f;
             var x = InnerX + i * (width + 2);
             var top = y + BodyY + 34 - h;
-            if (p > 0) Gradient(x, top, width, h, 2, Blue, Color(0x3b9dff), true, .9f);
-            else RoundRect(x, top, width, h, 1, Color(0xffffff, .162f));
+            if (p > 0) Gradient(x, top, width, h, 2, Blue, BlueDeep, true, .9f);
+            else RoundRect(x, top, width, h, 1, Hairline);
         }
         var labels = new[] { Tr.T("card.now"), Tr.T("card.minutely.m30"), Tr.T("card.minutely.h1"), Tr.T("card.minutely.m90"), Tr.T("card.minutely.h2") };
         for (var i = 0; i < labels.Length; i++)
         {
             var x = i == 0 ? InnerX : i == 4 ? InnerX + InnerWidth - 44 : InnerX + InnerWidth * i / 4 - 22;
-            Text(labels[i], x, y + 71, 44, 13, 9.5f, FontWeight.Normal, Fg3,
+            Text(labels[i], x, y + 71, 44, 13, CardType.Small, FontWeight.Normal, Fg3,
                 i == 0 ? TextAlignment.Leading : i == 4 ? TextAlignment.Trailing : TextAlignment.Center);
         }
     }
@@ -304,11 +304,11 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
         {
             var h = hours[i];
             var x = i * 44;
-            Text(i == 0 ? Tr.T("card.now") : LocalHour(h.Epoch("t"), page.Offset), x, 0, 42, 14, 10.5f, FontWeight.Normal, Fg2, TextAlignment.Center);
+            Text(i == 0 ? Tr.T("card.now") : LocalHour(h.Epoch("t"), page.Offset), x, 0, 42, 14, CardType.Caption, FontWeight.Normal, Fg2, TextAlignment.Center);
             Svg(i == 0 ? Icon(page.Current) : ForecastIcon(h), x + 7, 16, 28);
-            Text(Temp((i == 0 ? page.Current : h).Num("temp")) + "°", x, 46, 42, 17, 13, FontWeight.SemiBold, White, TextAlignment.Center);
+            Text(Temp((i == 0 ? page.Current : h).Num("temp")) + "°", x, 46, 42, 17, CardType.Body, FontWeight.SemiBold, White, TextAlignment.Center);
             if (h.Num("pop") >= ChanceShownFrom)
-                Text(Value(h.Num("pop")) + "%", x, 65, 42, 12, 9.5f, FontWeight.Normal, Blue, TextAlignment.Center);
+                Text(Value(h.Num("pop")) + "%", x, 65, 42, 12, CardType.Small, FontWeight.Normal, Blue, TextAlignment.Center);
         }
     }
 
@@ -326,12 +326,12 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
             var min = day.Num("min");
             var max = day.Num("max");
             if (i != 0) Line(InnerX, row, InnerX + InnerWidth, row, BlockFill);
-            Text(Weekday(day.Text("date"), i), InnerX, row, 38, 30, 13, FontWeight.Normal, White);
+            Text(Weekday(day.Text("date"), i), InnerX, row, 38, 30, CardType.Body, FontWeight.Normal, White);
             Svg(ForecastIcon(day, true), InnerX + 38, row + 3, 24);
             if (day.Num("pop") >= ChanceShownFrom)
-                Text(Value(day.Num("pop")) + "%", InnerX + 64, row, 34, 30, 10, FontWeight.Normal, Blue);
-            Text(Temp(min) + "°", InnerX + 98, row, 22, 30, 13, FontWeight.Normal, Fg2, TextAlignment.Trailing);
-            Text(Temp(max) + "°", trackX + trackWidth, row, 30, 30, 13, FontWeight.SemiBold, White, TextAlignment.Trailing);
+                Text(Value(day.Num("pop")) + "%", InnerX + 64, row, 34, 30, CardType.Small, FontWeight.Normal, Blue);
+            Text(Temp(min) + "°", InnerX + 98, row, 22, 30, CardType.Body, FontWeight.Normal, Fg2, TextAlignment.Trailing);
+            Text(Temp(max) + "°", trackX + trackWidth, row, 30, 30, CardType.Body, FontWeight.SemiBold, White, TextAlignment.Trailing);
             var ty = row + 12.5f;
             RoundRect(trackX, ty, trackWidth, 5, 3, Chip);
             var a = (float)(((min ?? 0) - low) / range);
@@ -341,7 +341,7 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
             if (i == 0 && page.Current.Num("temp") is { } temp)
             {
                 var x = trackX + trackWidth * (float)Math.Clamp((temp - low) / range, 0, 1);
-                Circle(x, ty + 2.5f, 4.5f, Color(0, .25f));
+                Circle(x, ty + 2.5f, 4.5f, KnobShadow);
                 Circle(x, ty + 2.5f, 2.75f, White);
             }
         }
@@ -369,17 +369,17 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
             _ => Tr.T("uv.veryHigh")
         });
         Detail(4, Tr.T("card.detail.airQuality"), air.Text("display") ?? Value(air.Num("aqi")), aqiDesc, Aqi(air.Num("aqi")));
-        Detail(5, Tr.T("card.detail.sun"), LocalClock(day.Epoch("sunrise"), page.Offset, "--"), LocalClock(day.Epoch("sunset"), page.Offset, ""), White, 13);
+        Detail(5, Tr.T("card.detail.sun"), LocalClock(day.Epoch("sunrise"), page.Offset, "--"), LocalClock(day.Epoch("sunset"), page.Offset, ""), White, CardType.Body);
 
-        void Detail(int i, string name, string value, string description, Color4? color = null, float fontSize = 16)
+        void Detail(int i, string name, string value, string description, Color4? color = null, TextSize? fontSize = null)
         {
             const float w = (PanelWidth - 16) / 3;
             var x = PanelX + (i % 3) * (w + 8);
             var top = y + (i / 3) * (DetailHeight + 8);
             RoundRect(x, top, w, DetailHeight, 14, BlockFill, BlockEdge);
-            Text(name, x + 11, top + 9, w - 22, 13, 10, FontWeight.Normal, Fg3);
-            Text(value, x + 11, top + 24, w - 22, 21, fontSize, FontWeight.SemiBold, color ?? White);
-            Text(description, x + 11, top + 46, w - 22, 13, 10, FontWeight.Normal, Fg2);
+            Text(name, x + 11, top + 9, w - 22, 13, CardType.Small, FontWeight.Normal, Fg3);
+            Text(value, x + 11, top + 24, w - 22, 21, fontSize ?? CardType.Title, FontWeight.SemiBold, color ?? White);
+            Text(description, x + 11, top + 46, w - 22, 13, CardType.Small, FontWeight.Normal, Fg2);
         }
     }
 
@@ -511,19 +511,19 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
         if (page.Count <= 1) return;
         var left = DotsLeft(page.Count);
         if (view.DotsHover || dotBackground > 0)
-            RoundRect(left, 12, page.Count * 14 + 4, 26, 13, Color(0xffffff, .12f * opacity * dotBackground));
+            RoundRect(left, 12, page.Count * 14 + 4, 26, 13, Fade(DotTrack, opacity * dotBackground));
         for (var i = 0; i < page.Count; i++)
         {
             var scale = dt == 0 ? 1 : Approach(dotScale.GetValueOrDefault(i, 1), view.DotHover == i ? 1.35f : 1, dt, .2f);
             if (dt != 0) dotScale[i] = scale;
             var alpha = page.Selected == i ? 1 : view.DotHover == i ? .72f : .5f;
-            Circle(left + 9 + i * 14, 25, 3 * scale, Color(0xffffff, alpha * opacity));
+            Circle(left + 9 + i * 14, 25, 3 * scale, Fade(White, alpha * opacity));
         }
     }
 
     private void Button(string icon, float x, float y, bool hover, float opacity, float angle)
     {
-        Circle(x + 14, y + 14, 14, Color(0xffffff, (hover ? .24f : .14f) * opacity));
+        Circle(x + 14, y + 14, 14, Fade(hover ? ChipHover : Chip, opacity));
         Svg(icon, x + 6.5f, y + 6.5f, 15, opacity, angle);
     }
 
@@ -535,8 +535,8 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
         animated = true;
         var alpha = (float)Math.Clamp(Math.Min(elapsed, 1800 - elapsed) / 200, 0, 1);
         var y = h - 36 + (1 - alpha) * 6;
-        RoundRect(78, y, 184, 24, 12, Color(0, .45f * alpha));
-        Text(Tr.T("card.toast.locked"), 90, y + 1, 160, 22, 12, FontWeight.Normal, Color(0xffffff, alpha), TextAlignment.Center);
+        RoundRect(78, y, 184, 24, 12, Fade(ToastFill, alpha));
+        Text(Tr.T("card.toast.locked"), 90, y + 1, 160, 22, CardType.Callout, FontWeight.Normal, Fade(White, alpha), TextAlignment.Center);
     }
 
     private float Approach(float current, float target, float dt, float duration)
@@ -551,35 +551,35 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
         context.DrawBitmap(t.Bitmap, new Rect(x, y, t.Width, t.Height), opacity, BitmapInterpolationMode.Linear,
             new Rect(0, 0, t.Width * t.Scale, t.Height * t.Scale));
 
-    private IDWriteTextFormat FormatFor(float size, FontWeight weight, bool wrap)
+    private IDWriteTextFormat FormatFor(TextSize size, FontWeight weight, bool wrap, Language language)
     {
-        if (formats.TryGetValue((size, weight, wrap, Tr.Current.Culture), out var found)) return found;
-        var format = write.CreateTextFormat("Segoe UI Variable Display", null!, weight, FontStyle.Normal,
-            FontStretch.Normal, size, Tr.Current.Culture);
-        format.WordWrapping = wrap ? WordWrapping.Wrap : WordWrapping.NoWrap;
+        if (formats.TryGetValue((size, weight, wrap, language.Code), out var found)) return found;
+        var format = Fonts.CreateFormat(size, weight, language, wrap);
         if (!wrap)
         {
             using var ellipsis = write.CreateEllipsisTrimmingSign(format);
             format.SetTrimming(new Trimming { Granularity = TrimmingGranularity.Character }, ellipsis);
         }
-        formats.Add((size, weight, wrap, Tr.Current.Culture), format);
+        formats.Add((size, weight, wrap, language.Code), format);
         return format;
     }
 
-    private (float Width, float Height) Measure(string text, float size, float width, FontWeight weight = FontWeight.Normal, bool wrap = false)
+    private (float Width, float Height) Measure(string text, TextSize size, float width, FontWeight weight = FontWeight.Normal, bool wrap = false)
     {
-        using var layout = write.CreateTextLayout(text, FormatFor(size, weight, wrap), width, 2048);
+        var lang = Fonts.ResolveLanguage(text, Tr.Current);
+        using var layout = write.CreateTextLayout(text, FormatFor(size, weight, wrap, lang), width, 2048);
         var m = layout.Metrics;
         return (m.WidthIncludingTrailingWhitespace, m.Height);
     }
 
-    private (float Width, float Height) Text(string? text, float x, float y, float w, float h, float size, FontWeight weight,
+    private (float Width, float Height) Text(string? text, float x, float y, float w, float h, TextSize size, FontWeight weight,
         Color4 color, TextAlignment align = TextAlignment.Leading, bool wrap = false, float tracking = 0, bool tabular = false, bool checkOverflow = true)
     {
         if (string.IsNullOrEmpty(text) || w <= 0) return (0, wrap ? 14 : h);
+        var lang = Fonts.ResolveLanguage(text, Tr.Current);
         // h is the CSS line-height: the line is centred in it, but glyphs taller than it are NOT clipped (CSS overflow is
         // visible). A 58 px digit has a ~77 px line, so clipping to h used to cut the bottom of the temperature.
-        using var layout = write.CreateTextLayout(text, FormatFor(size, weight, wrap), w, 2048);
+        using var layout = write.CreateTextLayout(text, FormatFor(size, weight, wrap, lang), w, 2048);
         layout.TextAlignment = align;
         if (tabular)
         {
@@ -600,7 +600,7 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
                 Overflows.Add($"[{Tr.Current.Code}] {text} ({fullWidth:F1} > {w:F1})");
         }
         var lineY = y + (h > 0 ? (h - metrics.Height) / 2 : 0);
-        brush.Color = new Color4(0, 0, 0, Shadow.A * color.A);
+        brush.Color = Fade(Shadow, color.A);
         context.DrawTextLayout(new Vector2(x, lineY + 1), layout, brush, DrawTextOptions.None);
         brush.Color = color;
         context.DrawTextLayout(new Vector2(x, lineY), layout, brush, DrawTextOptions.None);
@@ -679,6 +679,7 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
         clip?.Dispose();
         foreach (var doc in documents.Values) doc.Dispose();
         foreach (var format in formats.Values) format.Dispose();
+        fonts?.Dispose();
         brush.Dispose();
         write.Dispose();
         svg.Dispose();
