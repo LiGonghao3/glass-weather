@@ -864,6 +864,11 @@
     "zh": "取消",
     "en": "Cancel"
   },
+  "common.continue": {
+    "where": "Settings -> confirmation dialog, the action of a first step that only asks to go on",
+    "zh": "继续",
+    "en": "Continue"
+  },
   "common.failed": {
     "where": "Shared across Settings & Widget",
     "zh": "失败：{reason}",
@@ -1936,6 +1941,11 @@
     "where": "Settings -> Sources page, second confirmation after src.clear.confirm (warning icon, default No)",
     "zh": "所有地点的学习数据都会被删除，无法恢复。确定清除吗？",
     "en": "Learned data for all locations will be deleted and cannot be restored. Clear it?"
+  },
+  "src.clear.yes": {
+    "where": "Settings -> Sources page, red action button of the last confirmation (src.clear.confirm2)",
+    "zh": "清除",
+    "en": "Clear"
   },
   "src.cleared": {
     "where": "Settings -> Sources page",

@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -27,6 +28,7 @@ internal sealed class SettingsWindow : Window
     private readonly Border banner = new() { Padding = new(12, 10, 12, 10), Margin = new(0, 0, 0, 14), CornerRadius = new(8), BorderThickness = new(1) };
     private readonly TextBlock bannerText = Ui.Wrap("", 12.5);
     private readonly ContentControl pageHost = new();
+    private readonly Grid dialogLayer = new() { Visibility = Visibility.Collapsed };
     private string current = "locations";
 
     public SettingsWindow(ConfigStore config, bool offscreen = false, string? page = null, string? language = null)
@@ -58,9 +60,13 @@ internal sealed class SettingsWindow : Window
         root.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
         Ui.Put(root, nav, 0, nav.Margin);
         Ui.Put(root, scroller, 1, new(0));
+        Grid.SetColumnSpan(dialogLayer, 2);
+        dialogLayer.SetResourceReference(Panel.BackgroundProperty, "Scrim");
+        root.Children.Add(dialogLayer);
         Content = root;
 
         ctx.ShowError = message => ShowBanner(message, error: true);
+        ctx.Confirmer = Confirm;
         ctx.Saved += AfterSave;
         ctx.LoadCache();
         Rebuild();
@@ -141,6 +147,59 @@ internal sealed class SettingsWindow : Window
         bannerText.Text = message;
         bannerText.SetResourceReference(TextBlock.ForegroundProperty, error ? "Err" : "Fg");
         banner.Visibility = message.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    // A confirmation inside the window in the settings style, not a system message box: the window dims, a card shows a
+    // title, the message, the action and Cancel. Cancel has the focus, so Enter does not confirm by accident; Esc cancels.
+    // Clicking the dimmed area does nothing: one of the two buttons has to be chosen.
+    private Task<bool> Confirm(string title, string message, string action, bool danger)
+    {
+        var done = new TaskCompletionSource<bool>();
+        var previous = Keyboard.FocusedElement as IInputElement;
+        var ok = new Button { Content = action, MinWidth = 96, Style = (Style)FindResource(danger ? "DangerButton" : "PrimaryButton") };
+        var cancel = new Button { Content = Tr.T("common.cancel"), MinWidth = 96, Margin = new(8, 0, 0, 0) };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new(0, 24, 0, 0) };
+        buttons.Children.Add(ok);
+        buttons.Children.Add(cancel);
+
+        var heading = new TextBlock { Text = title, FontSize = 18, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
+        heading.SetResourceReference(TextBlock.FontFamilyProperty, "DisplayFont");
+        var body = new StackPanel();
+        body.Children.Add(heading);
+        body.Children.Add(Ui.Wrap(message, 13.5, "Fg", new(0, 12, 0, 0)));
+        body.Children.Add(buttons);
+
+        var card = new Border
+        {
+            Width = 420, Padding = new(24, 22, 24, 22), CornerRadius = new(8), BorderThickness = new(1),
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Child = body,
+            Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 28, ShadowDepth = 6, Opacity = .3 }
+        };
+        card.SetResourceReference(Border.BackgroundProperty, "Menu");
+        card.SetResourceReference(Border.BorderBrushProperty, "MenuLine");
+        KeyboardNavigation.SetTabNavigation(card, KeyboardNavigationMode.Cycle);
+
+        EventHandler? closed = null;
+        void Close(bool result)
+        {
+            if (done.Task.IsCompleted) return;
+            Closed -= closed;
+            dialogLayer.Children.Clear();
+            dialogLayer.Visibility = Visibility.Collapsed;
+            previous?.Focus();
+            done.SetResult(result);
+        }
+        ok.Click += (_, _) => Close(true);
+        cancel.Click += (_, _) => Close(false);
+        card.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; Close(false); } };
+        closed = (_, _) => Close(false);
+        Closed += closed;
+
+        dialogLayer.Children.Clear();
+        dialogLayer.Children.Add(card);
+        dialogLayer.Visibility = Visibility.Visible;
+        Dispatcher.BeginInvoke(() => cancel.Focus(), DispatcherPriority.Input);
+        return done.Task;
     }
 
     private void Watch(string file, Func<Task> onChange)

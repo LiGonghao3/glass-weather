@@ -192,6 +192,23 @@ GlassWeather.Settings/
 - `settings-shot` 工具加 `--page=` 和 `--lang=` 参数，每页每种语言各出一张图，供检查。
 - 去掉 `SettingsWindow.cs` 开头「与 Electron 版逐字一致」的约束。HANDOVER 第 4 节里同样的要求，在变更记录里注明已作废。
 
+### 4.1 弹窗（2026-12-11 起，所有新弹窗都按这一节做）
+
+**只有一种弹窗**：设置窗口自己的确认框，`await Ctx.Confirm(标题, 正文, 操作, danger)`（实现在 `SettingsWindow.Confirm`）。**不用** Windows 的 `MessageBox`、`TaskDialog`，也不另开窗口。唯一的例外是系统的文件选择框（导入、导出）。`StringsTests.InterfaceCodeUsesOnlyTheSettingsDialog` 会扫描 Settings 和 Widget 的代码，发现系统弹窗就失败。
+
+| 部分 | 规定 |
+|---|---|
+| 外观 | 整个窗口变暗（`Scrim`）。中间一张 420 宽的卡片：`Menu` 底色、`MenuLine` 描边、圆角 8、阴影，跟下拉菜单同一套颜色，自动跟随浅色和深色模式 |
+| 标题 | 操作的名称，跟触发它的按钮同名，例如「清除学习数据」 |
+| 正文 | 一两句话，说清后果再问一句。遵守第 1 节的文案规则：不安慰，不讲原理 |
+| 按钮 | 右下角两个，操作在左、「取消」（`common.cancel`）在右。操作按钮写动词（「清除」「删除」「继续」），不写「是」「确定」 |
+| 颜色 | 普通操作用蓝色 `PrimaryButton`；删除、清除这类无法撤销的操作用红色 `DangerButton`（`danger: true`） |
+| 键盘 | 默认焦点在「取消」，所以回车不会误确认；Esc 等于取消；Tab 只在卡片里循环 |
+| 关闭 | 点暗处不关闭，必须二选一；关掉设置窗口等于取消 |
+| 无法撤销的操作 | 分两步：第一步说代价，按钮用「继续」（`common.continue`）；第二步说明无法恢复，按钮用红色的动词。例如：清除学习数据 |
+| 离屏截图 | `Offscreen` 时 `Confirm` 直接返回「是」，不弹窗 |
+| 检查 | 新弹窗都要截图看一遍：`settings-shot --page=<页> --confirm=<标题键>,<正文键>,<操作键>[,danger]`，必要时加 `--lang=` |
+
 ## 5. 多语言机制
 
 ### 5.1 文案文件
@@ -284,6 +301,7 @@ Tr.Plural("src.count", n)          // 读 src.count.one / src.count.other
 - 同一个键在各语言里的占位符集合一致。
 - 扫描 `native/src` 里所有 `Tr.T("…")`，用到的键都存在；没有用到的键报警告。
 - 扫描界面层代码（Settings、Widget），字符串字面量里不能再有中文。例外放在白名单里，如 `WeatherCodes` 用来解析和风中文文本的匹配表。
+- 扫描界面层代码（Settings、Widget），不能有系统弹窗（第 4.1 节）。
 
 ## 6. 引擎改为输出代码
 

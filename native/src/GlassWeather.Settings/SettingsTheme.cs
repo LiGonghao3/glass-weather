@@ -45,6 +45,9 @@ internal static class SettingsTheme
         colors["StarOn"] = Hex(0xf5b301);
         colors["BannerBg"] = Rgba(255, 159, 10, .18);
         colors["BannerLine"] = Rgba(255, 159, 10, .45);
+        // confirmation dialog: the dimmed window behind it, and the button of an action that cannot be undone
+        colors["Scrim"] = Rgba(0, 0, 0, dark ? .45 : .3);
+        colors["Danger"] = Hex(0xc42b1c);
         // .sources .share i { background: color-mix(in srgb, var(--accent) 35%, transparent) }
         var a = colors["Accent"];
         colors["ShareFill"] = Color.FromArgb((byte)(255 * .35), a.R, a.G, a.B);

@@ -52,6 +52,13 @@
     <Setter Property="Foreground" Value="{DynamicResource AccentFg}" />
     <Setter Property="BorderBrush" Value="Transparent" />
   </Style>
+  <!-- the action of a confirmation that cannot be undone -->
+  <Style x:Key="DangerButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+    <Setter Property="Tag" Value="fixed" />
+    <Setter Property="Background" Value="{DynamicResource Danger}" />
+    <Setter Property="Foreground" Value="White" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
   <!-- button.ghost -->
   <Style x:Key="GhostButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
     <Setter Property="Tag" Value="fixed" />

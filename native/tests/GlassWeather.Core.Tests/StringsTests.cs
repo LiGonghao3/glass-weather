@@ -106,6 +106,22 @@ public sealed class StringsTests
         Assert.Empty(unused);
     }
 
+    // docs/settings-i18n.md section 4.1: every dialog is the settings window's own (SettingsContext.Confirm); no system
+    // message boxes or task dialogs, and no extra popup windows. The system file pickers (import / export) are allowed.
+    [Fact]
+    public void InterfaceCodeUsesOnlyTheSettingsDialog()
+    {
+        var systemPopup = new Regex(@"\b(MessageBox|MessageBoxW|TaskDialog\w*)\b|\bnew\s+Window\s*[({]");
+        var found = new List<string>();
+        foreach (var project in new[] { "GlassWeather.Settings", "GlassWeather.Widget" })
+            foreach (var file in Directory.EnumerateFiles(Path.Combine(Src, project), "*.cs", SearchOption.AllDirectories)
+                         .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") &&
+                                     !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}")))
+                foreach (var (line, i) in File.ReadLines(file).Select((l, i) => (l, i)))
+                    if (systemPopup.IsMatch(line.Split("//")[0])) found.Add($"{Path.GetFileName(file)}:{i + 1} {line.Trim()}");
+        Assert.Empty(found);
+    }
+
     [Fact]
     public void InterfaceCodeHasNoChineseText()
     {

@@ -34,6 +34,13 @@ internal sealed class SettingsContext(ConfigStore config, bool offscreen, Window
     /// <summary>Shows an error that has no status line of its own.</summary>
     public Action<string>? ShowError { get; set; }
 
+    /// <summary>Shows the window's own confirmation dialog (title, message, action label, danger); set by the window.</summary>
+    public Func<string, string, string, bool, Task<bool>>? Confirmer { get; set; }
+
+    /// <summary>Asks before an action. Offscreen renders have nobody to ask and go ahead; without a dialog, nothing happens.</summary>
+    public Task<bool> Confirm(string title, string message, string action, bool danger = false) =>
+        Offscreen ? Task.FromResult(true) : Confirmer?.Invoke(title, message, action, danger) ?? Task.FromResult(false);
+
     public async Task Save<T>(T patch, bool render = true)
     {
         await Config.SetAsync(WeatherJson.ToJson(patch), Token);
