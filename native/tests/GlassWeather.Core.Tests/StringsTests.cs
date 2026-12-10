@@ -106,7 +106,7 @@ public sealed class StringsTests
         Assert.Empty(unused);
     }
 
-    // docs/settings-i18n.md section 4.1: every dialog is the settings window's own (SettingsContext.Confirm); no system
+    // design/dialogs.md: every dialog is the settings window's own (SettingsContext.Confirm); no system
     // message boxes or task dialogs, and no extra popup windows. The system file pickers (import / export) are allowed.
     [Fact]
     public void InterfaceCodeUsesOnlyTheSettingsDialog()

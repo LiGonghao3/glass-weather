@@ -20,7 +20,7 @@ internal static class Ui
         return t;
     }
 
-    /// <summary>Secondary text under a control or a row (one line, by docs/settings-i18n.md section 1).</summary>
+    /// <summary>Secondary text under a control or a row (one line, by design/copy.md).</summary>
     public static TextBlock Hint(string text, Thickness? margin = null) => Wrap(text, 12, "Fg2", margin ?? new(0, 4, 0, 0));
 
     public static TextBlock Hint(params Inline[] inlines)

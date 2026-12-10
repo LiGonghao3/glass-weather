@@ -20,7 +20,7 @@
 | 文档 | 内容 |
 |---|---|
 | [alerts.md](alerts.md) | 天气预警：数据从哪来、怎么判断覆盖到这里、卡片怎么显示、覆盖范围和决定不做的地区 |
-| [assets-licensing.md](assets-licensing.md) | 图标、字体等素材的来源与授权，以及以后加素材的规则 |
+| [../design/README.md](../design/README.md) | 界面规范和素材：字体、字号、颜色、图标、文案、弹窗、素材授权 |
 | [settings-i18n.md](settings-i18n.md) | **现行**：设置界面分页重构、文案精简、多语言（8 种）、单位、天气细分词 `detail`、预警按界面语言选原文 |
 | [plan-b-local.md](plan-b-local.md) | 本地订正的方案（B 方案）。开头的方框列出了后来每次回测的改动 |
 | [current-weights.md](current-weights.md) | 测试权重的来历（"现在"里的观测权重仍按此文第 2 节的实测） |

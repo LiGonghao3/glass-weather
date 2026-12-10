@@ -57,6 +57,7 @@ npm test                                                             # Node 参�
   - `providers/`：Open-Meteo、和风、香港天文台、NWS、DWD、METAR
   - `fusion/`：稳健融合、参数（`priors.json`，C# 版运行时直接读取）、本地偏差订正（`bias.js`）、降水概率校准（`popcal.js`）、分钟降水订正
 - `test/`：Node 引擎测试和数据源样本。
+- `design/`：界面规范和素材（字体、字号、颜色、图标、文案、弹窗、素材授权），先看[索引](design/README.md)。
 - `docs/`：回测记录和调研，先看[索引](docs/README.md)。
 - `tools/`：回测脚本（`backtest*`，每次回测的规则写在 `PREREG.md`）、测站研究（`stations/`）、大陆范围网格的生成（`geo/`）。
 

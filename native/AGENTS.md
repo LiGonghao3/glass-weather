@@ -19,6 +19,10 @@ Electron 版已经删除，原生版是唯一的版本。
 - 不复制 Rainmeter、Lively 的 GPL 代码。
 - 要查 Electron 版原来的行为、常数或文案，用 `git show c30fc17:<路径>` 看原文件，不凭记忆写。
 
+## 界面设计
+
+字体、字号、颜色、圆角、图标、文案、弹窗的规定都在 `design/`（先看 `design/README.md`）。改了其中任何一项，在同一个提交里更新对应页面；新素材按 `design/assets-licensing.md` 登记，不从图标库或别的应用复制。
+
 ## 多语言（i18n）扩展规范
 
 界面和错误文案支持 8 种语言（`zh-Hans` / `zh-Hant` / `en` / `ja` / `ko` / `de` / `fr` / `es`，详见 `docs/settings-i18n.md`）。后续新增功能时必须遵守：
