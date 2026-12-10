@@ -226,12 +226,14 @@ public sealed class OpenMeteo(IWeatherHttp http)
             {
                 var raw = r.Text("name") ?? "";
                 var shown = ui == "zh-Hans" && isPrimaryLang ? PlaceRanking.SimplifyChinese(raw) : raw;
-                // When GeoNames translates a famous city into another script (e.g. query "Bangkok" -> "曼谷" in zh),
-                // the translated `name` no longer shares characters with `query`; keep `query` as an alias so
-                // untranslated small towns ("Bangkok, Indonesia") cannot outrank the capital.
-                var crossScript = isPrimaryLang && IsCrossScript(query, shown);
-                var aliases = extraAliases == null && shown == raw && !crossScript ? null
-                    : new[] { raw, crossScript ? query : "" }.Concat(extraAliases ?? []).Where(s => s.Length > 0).Distinct(StringComparer.Ordinal).ToArray();
+                // When GeoNames translates a city into the target language (cross-script like "Bangkok" -> "曼谷",
+                // or Latin exonym on the top populous hit like "London" -> "Londres" / "Tokyo" -> "Tokio"),
+                // keep `query` as an alias so untranslated small towns ("London, Ontario", "Bangkok, Indonesia")
+                // cannot outrank the major city.
+                var translatedHit = isPrimaryLang && (IsCrossScript(query, shown)
+                    || (idx == 0 && r.Num("population") > 0 && !PlaceRanking.Normalize(shown).Contains(PlaceRanking.Normalize(query), StringComparison.Ordinal)));
+                var aliases = extraAliases == null && shown == raw && !translatedHit ? null
+                    : new[] { raw, translatedHit ? query : "" }.Concat(extraAliases ?? []).Where(s => s.Length > 0).Distinct(StringComparer.Ordinal).ToArray();
                 var geoId = r.Num("id") is { } gid && gid is > 0 and <= int.MaxValue ? (int)gid : (int?)null;
                 Dictionary<string, string>? names = null;
                 if (isPrimaryLang && shown.Length > 0)

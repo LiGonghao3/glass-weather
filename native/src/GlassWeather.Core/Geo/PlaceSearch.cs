@@ -175,12 +175,18 @@ public sealed class PlaceSearch(IWeatherHttp http, TimeProvider? clock = null,
             var osmType = a.NonEmpty("osm_type");
             var osmNum = a.Get("osm_id").Text();
             var osmId = osmType is "R" or "W" or "N" && !string.IsNullOrEmpty(osmNum) ? osmType + osmNum : null;
-            var names = lang != null ? new Dictionary<string, string>(StringComparer.Ordinal) { [lang] = name } : null;
-            // Photon returns results in relevance order, but translating `name` to a Latin language strips the CJK tag it
-            // matched on; preserve the query as an alias on the top cross-script hit so untranslated sub-POIs don't outrank it.
-            string[]? aliases = idx == 0 && lang != null && nonLatinQuery && !name.Any(ch => ch > 0x024F) ? [q] : null;
+            var isLatinName = !name.Any(ch => ch > 0x024F);
+            // Photon `lang` is always Latin (de/en/fr); only record Names[lang] when Photon actually returned a Latin name.
+            var names = lang != null && isLatinName ? new Dictionary<string, string>(StringComparer.Ordinal) { [lang] = name } : null;
+            var kind = PlaceRanking.OsmKind(a.Text("osm_key"), a.Text("osm_value"));
+            // Photon returns results in relevance order, but translating `name` to a Latin language strips the tag it
+            // matched on (e.g. "海淀区" -> "Haidian", "Tokyo" -> "Tokio"); preserve the query as an alias on the top hit
+            // so untranslated sub-POIs ("TOKYO-FM", "海淀区永丰产业基地") don't outrank it.
+            var topTranslated = idx == 0 && lang != null && isLatinName && (nonLatinQuery
+                || (kind is "city" or "admin" or "state" or "country" && !PlaceRanking.Normalize(name).Contains(PlaceRanking.Normalize(q), StringComparison.Ordinal)));
+            string[]? aliases = topTranslated ? [q] : null;
             results.Add(new(name, lat, lon, Description(name, a.Text("street"), a.Text("district"), city, state, a.Text("country")), "OSM",
-                PlaceRanking.OsmKind(a.Text("osm_key"), a.Text("osm_value")), names, aliases, osmId));
+                kind, names, aliases, osmId));
             idx++;
         }
         return results;

@@ -213,13 +213,12 @@ public sealed class WeatherClient
 
         var anyOk = qRes.Ok || oRes.Ok || omRes.Ok;
 
-        // Rank by how well each name matches the query (PlaceRanking). When OSM has no entry carrying the UI language
-        // (e.g. Nominatim blocked and only Photon answered in a fallback/local language), merge Open-Meteo's localized results too.
-        var ui = GlassWeather.Core.Text.Tr.Current.Code;
+        // Rank by how well each name matches the query (PlaceRanking). When OSM has no multilingual Nominatim result
+        // (e.g. Nominatim blocked/cooling and only Photon answered), merge Open-Meteo's localized results too.
         if (qRes.Places.Count > 0 || oRes.Places.Count > 0)
         {
             var candidates = qRes.Places.Select(p => p with { Source = "和风" }).Concat(oRes.Places);
-            if (omRes.Places.Count > 0 && !oRes.Places.Any(p => p.Names?.ContainsKey(ui) == true))
+            if (omRes.Places.Count > 0 && !oRes.Places.Any(p => p.Names is { Count: > 1 }))
                 candidates = candidates.Concat(omRes.Places.Select(p => p with { Source = "Open-Meteo" }));
             var primary = PlaceRanking.Dedupe(PlaceRanking.Rank(query, candidates));
             if (primary.Count > 0) return primary.Take(12).ToArray();

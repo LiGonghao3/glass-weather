@@ -435,6 +435,30 @@ public sealed class SearchTests
     }
 
     [Fact]
+    public async Task LatinExonymInEuropeanUiRanksMajorCapitalAboveNamesakeTowns()
+    {
+        const string omLondon = """
+            {"results":[
+              {"id":2643743,"name":"Londres","latitude":51.5085,"longitude":-0.1257,"feature_code":"PPLC","population":8961989,"admin1":"Inglaterra","country":"Reino Unido"},
+              {"id":6058560,"name":"London","latitude":42.9834,"longitude":-81.2330,"feature_code":"PPL","population":346765,"admin1":"Ontario","country":"Canadá"}
+            ]}
+            """;
+        var http = new FixtureHttp(url =>
+            url.StartsWith("https://geocoding-api.open-meteo.com/v1/search?", StringComparison.Ordinal) ? Ok(omLondon)
+            : Status(HttpStatusCode.ServiceUnavailable));
+
+        var before = Tr.Current.Code;
+        try
+        {
+            Tr.Use("es");
+            var results = await new WeatherClient(http).SearchAsync("London", credentials: null, CancellationToken.None);
+            Assert.Equal("Londres", results[0].Name);
+            Assert.Equal(2643743, results[0].GeoId);
+        }
+        finally { Tr.Use(before); }
+    }
+
+    [Fact]
     public async Task NominatimExtractsMultilingualNamesAndPhotonTimeoutCoolsDown()
     {
         const string nominatimNamed = """
