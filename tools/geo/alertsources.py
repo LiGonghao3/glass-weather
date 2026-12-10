@@ -31,6 +31,8 @@ SKIP = {'us-noaa-nws-en-marine': 'sea areas only',
         'ie-met-en': 'EMMA ids, no shapes yet'}
 # the NWS also warns for these territories
 NWS_EXTRA = ['PR', 'VI', 'GU', 'AS', 'MP']
+# services that warn for more than the one country they are registered under
+ALSO = {'cw-meteo-en': ['sx']}   # Meteorological Department Curaçao: Curaçao and Sint Maarten
 
 
 def cached(name, url):
@@ -50,6 +52,13 @@ def parts(geom):
         yield [min(ys), max(ys), min(xs), max(xs)]
 
 
+def plain(name):
+    """'Viet Nam' and 'Vietnam', 'Côte d'Ivoire' and "Cote d'Ivoire" are the same name."""
+    import unicodedata
+    name = unicodedata.normalize('NFKD', name).encode('ascii', 'ignore').decode().lower()
+    return ''.join(ch for ch in name if ch.isalpha())
+
+
 def main():
     countries, by_name = {}, {}
     for f in json.load(open(cached('ne_50m_admin_0_countries.geojson', NE), encoding='utf-8'))['features']:
@@ -57,15 +66,19 @@ def main():
         code = (p.get('ISO_A2_EH') if p.get('ISO_A2_EH') not in (None, '-99') else p.get('ISO_A2')) or ''
         if code and code != '-99':
             countries.setdefault(code.lower(), []).extend(parts(f['geometry']))
-            for key in ('NAME', 'NAME_LONG', 'ADMIN'):
+            for key in ('NAME', 'NAME_LONG', 'ADMIN', 'NAME_EN', 'FORMAL_EN', 'GEOUNIT', 'BRK_NAME'):
                 if p.get(key):
-                    by_name[p[key].lower()] = code.lower()
+                    by_name[plain(p[key])] = code.lower()
     sources = [s['source'] for s in json.load(open(cached('wmo-sources.json', WMO), encoding='utf-8'))['sources']]
-    out, skipped, nobox = [], [], []
+    out, skipped, nobox, unnamed = [], [], [], []
     for s in sorted(sources, key=lambda s: s['sourceId']):
         sid, cc = s['sourceId'], s['authorityCountry'].lower()
         # a territory's service is registered under its sovereign (British Virgin Islands under GB): it warns where it is
-        cc = by_name.get((s.get('countryName') or '').lower(), cc)
+        # and WMO's codes are not always ISO: its "VI" is Viet Nam, ISO's VI the US Virgin Islands. The name decides.
+        named = by_name.get(plain(s.get('countryName') or ''))
+        if named is None:
+            unnamed.append(f"{sid} ({s.get('countryName')!r}, kept {cc})")
+        cc = named or cc
         feeds = [u.strip() for u in s['capAlertFeed'].split(',') if u.strip()]
         if sid in SKIP or any('meteoalarm.org' in u for u in feeds):
             skipped.append((sid, SKIP.get(sid, 'MeteoAlarm NUTS3 codes, no shapes yet')))
@@ -73,7 +86,7 @@ def main():
         mode = MODES.get(sid, 'polygon')
         if mode == 'nws':
             feeds = ['https://api.weather.gov/alerts/active?point={lat},{lon}']
-        served = [cc] + ([c.lower() for c in NWS_EXTRA] if mode == 'nws' else [])
+        served = [cc] + ([c.lower() for c in NWS_EXTRA] if mode == 'nws' else []) + ALSO.get(sid, [])
         if not countries.get(cc):
             nobox.append(sid)
             continue
@@ -90,6 +103,8 @@ def main():
     print(f'{len(out)} services, {os.path.getsize(OUT)} bytes; skipped {len(skipped)}, no country shape {nobox}')
     for sid, why in skipped:
         print('  skipped', sid, '-', why)
+    for line in unnamed:
+        print('  country name not found in Natural Earth:', line)
 
 
 if __name__ == '__main__':

@@ -5,7 +5,8 @@ Why: warning feeds are chosen by country. Rectangles are far too coarse (Russia'
 needless feed means hundreds of CAP documents downloaded for nothing.
 Source: Natural Earth admin-0 countries 1:50m (public domain), cached by tools/geo/alertsources.py.
 Grid: 0.1 degrees, cells by their centre. Format: first line "countries" then the ISO 3166-1 alpha-2 codes (lower case,
-index 1 = first); then one line per row from south (-90) to north, "first-last:index" runs joined by commas, columns from
+index 1 = first); second line "small" then "code:lat:lon" for each part smaller than a cell (no cell of its own);
+then one line per row from south (-90) to north, "first-last:index" runs joined by commas, columns from
 -180. Sea is 0. Run: python tools/geo/countries.py
 """
 import json, os
@@ -20,7 +21,7 @@ STEP, ROWS, COLS = 0.1, 1800, 3600
 
 def main():
     grid = np.zeros((ROWS, COLS), np.int16)
-    codes, index = [], {}
+    codes, index, small = [], {}, []
     feats = json.load(open(SRC, encoding='utf-8'))['features']
     # small countries last (by the size of their parts' boxes), so an enclave is not painted over by the one around it
     def area(f):
@@ -49,11 +50,11 @@ def main():
                 hit &= ~Path(np.asarray(hole, float)).contains_points(pts)
             grid[r0:r1 + 1, c0:c1 + 1][hit.reshape(gx.shape)] = index[code]
             if not hit.any():
-                # smaller than a cell (Macao, atolls of Tuvalu or the Maldives): the cell of its centre is its own, or
-                # the country would never be found
+                # smaller than a cell (Macao, Sint Maarten, atolls of Tuvalu or the Maldives): kept as a point, so it is
+                # found near its centre without taking a cell from a neighbour (St-Martin's centre is in Sint Maarten's cell)
                 cx, cy = ring.mean(0)
-                grid[min(ROWS - 1, int((cy + 90) / STEP)), min(COLS - 1, int((cx + 180) / STEP))] = index[code]
-    lines = ['countries ' + ','.join(codes)]
+                small.append(f'{code}:{cy:.3f}:{cx:.3f}')
+    lines = ['countries ' + ','.join(codes), 'small ' + ','.join(small)]
     for row in grid:
         runs, c = [], 0
         while c < COLS:
@@ -68,10 +69,11 @@ def main():
         lines.append(','.join(runs))
     open(OUT, 'w', newline='\n').write('\n'.join(lines) + '\n')
     look = lambda lat, lon: codes[grid[int((lat + 90) / STEP), int((lon + 180) / STEP)] - 1] if grid[int((lat + 90) / STEP), int((lon + 180) / STEP)] else None
+    print('small parts', len(small))
     print('size', os.path.getsize(OUT), 'countries', len(codes))
     for name, lat, lon in [('Urumqi', 43.86, 87.52), ('Zhuhai', 22.25, 113.53), ('Macao', 22.19, 113.54), ('HK', 22.30, 114.17),
                            ('Berlin', 52.52, 13.40), ('Toronto', 43.65, -79.38), ('Moscow', 55.75, 37.62), ('Vatican', 41.904, 12.453),
-                           ('Singapore', 1.35, 103.82), ('Male', 4.175, 73.51), ('Funafuti', -8.52, 179.2), ('Honolulu', 21.31, -157.86), ('San Juan', 18.47, -66.11)]:
+                           ('Singapore', 1.35, 103.82), ('Male', 4.175, 73.51), ('Philipsburg', 18.03, -63.05), ('Funafuti', -8.52, 179.2), ('Honolulu', 21.31, -157.86), ('San Juan', 18.47, -66.11)]:
         print(' ', name, look(lat, lon))
 
 

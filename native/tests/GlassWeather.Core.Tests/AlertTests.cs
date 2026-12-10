@@ -199,6 +199,13 @@ public sealed class AlertTests
         Assert.Equal(["cn-cma-xx"], AlertSources.For(43.86, 87.52).Select(s => s.Id).ToArray());
         Assert.DoesNotContain("us-noaa-nws-en", AlertSources.For(45.42, -75.70).Select(s => s.Id));
         Assert.Contains("us-noaa-nws-en", AlertSources.For(18.47, -66.11).Select(s => s.Id));   // San Juan, Puerto Rico
+        // services registered under another country's code or name go where they warn: WMO's "VI" is Viet Nam (ISO's
+        // US Virgin Islands), the British Virgin Islands' service is registered under GB, Curaçao's also serves Sint Maarten
+        Assert.Contains("vi-nchmf-xx", AlertSources.For(21.03, 105.85).Select(s => s.Id));      // Hanoi
+        Assert.Equal(["us-noaa-nws-en"], AlertSources.For(18.34, -64.93).Select(s => s.Id).ToArray());   // Charlotte Amalie, USVI
+        Assert.Contains("uk-bviddm-en", AlertSources.For(18.43, -64.62).Select(s => s.Id));     // Road Town, BVI
+        Assert.DoesNotContain("uk-bviddm-en", AlertSources.For(51.51, -0.13).Select(s => s.Id));   // London
+        Assert.Contains("cw-meteo-en", AlertSources.For(18.03, -63.05).Select(s => s.Id));      // Philipsburg, Sint Maarten
     }
 
     [Fact]
