@@ -195,7 +195,7 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
         {
             var loading = page.Location.Loading;
             Text(loading ? Tr.T("card.loading") : Tr.T("card.noData"), 18, 65, 304, 21, 15, FontWeight.SemiBold, White, TextAlignment.Center);
-            Text(r.Text("lastError"), 18, 91, 304, 19, 12, FontWeight.Normal, Fg2, TextAlignment.Center, checkOverflow: false);
+            Text(EngineText.Error(r.Text("lastError")), 18, 91, 304, 19, 12, FontWeight.Normal, Fg2, TextAlignment.Center, checkOverflow: false);
             return;
         }
 
@@ -355,7 +355,7 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
         var temp = c.Num("temp");
         var humidity = c.Num("humidity");
         var uv = c.Num("uv");
-        var aqiDesc = string.Join(Tr.T("card.aqi.separator"), new[] { AqiCategory(air), air.NonEmpty("primary") }.OfType<string>());
+        var aqiDesc = string.Join(Tr.T("card.aqi.separator"), new[] { AqiCategory(air), EngineText.Pollutant(air.NonEmpty("primary")) }.OfType<string>());
         if (air.Text("standard") == "US") aqiDesc = Tr.T("card.air.usStandard", ("text", aqiDesc));
         Detail(0, Tr.T("card.detail.feelsLike"), Temp(feels) + "°", feels == null || temp == null ? "" :
             feels < temp - 1 ? Tr.T("card.detail.colder") : feels > temp + 1 ? Tr.T("card.detail.warmer") : Tr.T("card.detail.similar"));

@@ -48,9 +48,38 @@ public static class EngineText
             return Tr.T("err.coord.first", ("reason", Error(message["第一个值".Length..])));
         if (message.StartsWith("第二个值", StringComparison.Ordinal))
             return Tr.T("err.coord.second", ("reason", Error(message["第二个值".Length..])));
+        if (message.Contains("; ", StringComparison.Ordinal))
+        {
+            var translated = message.Split("; ", StringSplitOptions.RemoveEmptyEntries)
+                .Select(part =>
+                {
+                    var colon = part.IndexOf(": ", StringComparison.Ordinal);
+                    return Error(colon >= 0 ? part[(colon + 2)..] : part);
+                })
+                .Where(s => s.Length > 0)
+                .Distinct(StringComparer.Ordinal)
+                .ToArray();
+            if (translated.Length > 0) return string.Join(Tr.T("card.list.separator"), translated);
+        }
         foreach (var (pattern, key, arg) in Known)
             if (pattern.Match(message) is { Success: true } m)
                 return arg == null ? Tr.T(key) : Tr.T(key, (arg, m.Groups[1].Value));
         return message;
+    }
+
+    /// <summary>Normalizes primary air pollutant names/codes (including Chinese names from QWeather) to universal chemical symbols.</summary>
+    public static string? Pollutant(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        return raw.Trim().ToLowerInvariant() switch
+        {
+            "pm2p5" or "pm2.5" or "pm25" or "细颗粒物" or "細顆粒物" => "PM2.5",
+            "pm10" or "可吸入颗粒物" or "懸浮微粒" => "PM10",
+            "o3" or "o₃" or "臭氧" => "O₃",
+            "no2" or "no₂" or "二氧化氮" => "NO₂",
+            "so2" or "so₂" or "二氧化硫" => "SO₂",
+            "co" or "一氧化碳" => "CO",
+            _ => raw.Trim()
+        };
     }
 }

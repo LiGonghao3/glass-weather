@@ -158,6 +158,7 @@ public sealed class StringsTests
             "第一个值经度只能是 E/W（东经/西经）", "第一个值没有找到数字", "第二个值分或秒超出范围（应小于 60）",
             "第一个值超出范围（±90）", "无法拆分成纬度和经度，请用逗号分隔", "应该是两个数值：纬度, 经度",
             "纬度超出 ±90，是不是经纬度写反了？", "经度超出 ±180",
+            "Open-Meteo 最优匹配: 请求超时; 机场实况（METAR）: 机场气象数据暂时无法连接",
         ];
 
         var before = Tr.Current.Code;
@@ -173,6 +174,10 @@ public sealed class StringsTests
                     Assert.False(Cjk.IsMatch(translated), $"{lang}: leaked CJK '{translated}' for '{sample}'");
                 }
             }
+            Assert.Equal("PM2.5", EngineText.Pollutant("细颗粒物"));
+            Assert.Equal("PM2.5", EngineText.Pollutant("pm2p5"));
+            Assert.Equal("O₃", EngineText.Pollutant("臭氧"));
+            Assert.Equal("NO₂", EngineText.Pollutant("二氧化氮"));
         }
         finally { Tr.Use(before); }
     }

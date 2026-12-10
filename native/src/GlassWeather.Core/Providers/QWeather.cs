@@ -133,7 +133,7 @@ public sealed class QWeather(IWeatherHttp http)
         return ToJson(new
         {
             aqi = index.Num("aqi"), display = index.Text("aqiDisplay"), category = index.Text("category"), standard = index.Text("code"),
-            primary = index.Get("primaryPollutant").NonEmpty("name"), pm25 = Pollutant("pm2p5"), pm10 = Pollutant("pm10"),
+            primary = EngineText.Pollutant(index.Get("primaryPollutant").NonEmpty("code") ?? index.Get("primaryPollutant").NonEmpty("name")), pm25 = Pollutant("pm2p5"), pm10 = Pollutant("pm10"),
             advice = index.Get("health").Get("advice").NonEmpty("generalPopulation"), source = Label
         });
     }
