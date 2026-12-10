@@ -1,0 +1,254 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+
+namespace GlassWeather.Settings;
+
+// Building blocks shared by the pages. Styles and brushes come from SettingsTheme.xaml / SettingsTheme.cs.
+internal static class Ui
+{
+    public static TextBlock Wrap(string text, double size, string? brush = null, Thickness? margin = null, double lineHeight = 1.45)
+    {
+        var t = new TextBlock { Text = text, FontSize = size, TextWrapping = TextWrapping.Wrap, Margin = margin ?? new Thickness(0),
+            LineHeight = Math.Round(size * lineHeight), LineStackingStrategy = LineStackingStrategy.BlockLineHeight };
+        if (brush != null) t.SetResourceReference(TextBlock.ForegroundProperty, brush);
+        return t;
+    }
+
+    /// <summary>Secondary text under a control or a row (one line, by docs/settings-i18n.md section 1).</summary>
+    public static TextBlock Hint(string text, Thickness? margin = null) => Wrap(text, 12, "Fg2", margin ?? new(0, 4, 0, 0));
+
+    public static TextBlock Hint(params Inline[] inlines)
+    {
+        var t = Hint("");
+        t.Inlines.Clear();
+        t.Inlines.AddRange(inlines);
+        return t;
+    }
+
+    public static Run Run(string text) => new(text);
+
+    public static Hyperlink Link(string text, string url)
+    {
+        var link = new Hyperlink(new Run(text));
+        link.Click += (_, _) => { if (url.StartsWith("https://", StringComparison.Ordinal)) Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })?.Dispose(); };
+        return link;
+    }
+
+    public static TextBlock Small(string text)
+    {
+        var t = new TextBlock { Text = text, FontSize = 11.5, TextTrimming = TextTrimming.CharacterEllipsis };
+        t.SetResourceReference(TextBlock.ForegroundProperty, "Fg2");
+        return t;
+    }
+
+    public static TextBox Input(string placeholder) => new() { Tag = placeholder };
+
+    /// <summary>An on/off switch (CheckBox in the "Toggle" style).</summary>
+    public static CheckBox Toggle(FrameworkElement owner) => new() { Style = (Style)owner.FindResource("Toggle"), VerticalAlignment = VerticalAlignment.Center };
+
+    public static TextBlock StatusLine() => new() { FontSize = 12.5, Margin = new(0, 8, 0, 0), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+
+    public static void Status(TextBlock t, string text, string brush)
+    {
+        t.Text = text;
+        t.SetResourceReference(TextBlock.ForegroundProperty, brush);
+        t.Visibility = text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    public static ComboBox Select(params (string Value, string Text)[] options)
+    {
+        var box = new ComboBox { MinWidth = 140, VerticalAlignment = VerticalAlignment.Center };
+        foreach (var (value, text) in options) box.Items.Add(new ComboBoxItem { Content = text, Tag = value });
+        box.SelectedIndex = 0;
+        return box;
+    }
+
+    public static void Select(ComboBox box, string value)
+    {
+        foreach (ComboBoxItem item in box.Items) if (item.Tag as string == value) { box.SelectedItem = item; return; }
+    }
+
+    public static string? Value(ComboBox box) => (box.SelectedItem as ComboBoxItem)?.Tag as string;
+
+    public static WrapPanel Row(params FrameworkElement[] items)
+    {
+        var row = new WrapPanel { Margin = new(0, 8, -8, 0) };
+        foreach (var item in items)
+        {
+            item.Margin = new(0, 0, 8, 0);
+            item.VerticalAlignment = VerticalAlignment.Center;
+            row.Children.Add(item);
+        }
+        return row;
+    }
+
+    /// <summary>The first element takes the rest of the line, the second stays on its right.</summary>
+    public static Grid FillRow(FrameworkElement fill, FrameworkElement right)
+    {
+        var g = new Grid { Margin = new(0, 8, 0, 0) };
+        g.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star), MinWidth = 160 });
+        g.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        fill.VerticalAlignment = right.VerticalAlignment = VerticalAlignment.Center;
+        Put(g, fill, 0, new(0, 0, 8, 0));
+        Put(g, right, 1, new(0));
+        return g;
+    }
+
+    public static void Put(Grid g, UIElement e, int column, Thickness margin)
+    {
+        if (e is FrameworkElement f) f.Margin = margin;
+        Grid.SetColumn(e, column);
+        g.Children.Add(e);
+    }
+
+    /// <summary>A label above a control, with an optional line under it.</summary>
+    public static StackPanel Field(string title, FrameworkElement control, params Inline[] sub)
+    {
+        var p = new StackPanel { Margin = new(0, 10, 0, 0) };
+        var label = new TextBlock { Text = title, FontSize = 12 };
+        label.SetResourceReference(TextBlock.ForegroundProperty, "Fg2");
+        p.Children.Add(label);
+        control.Margin = new(0, 4, 0, 0);
+        p.Children.Add(control);
+        if (sub.Length > 0)
+        {
+            var t = Wrap("", 11.5, "Fg2", new(0, 3, 0, 0));
+            t.Inlines.Clear();
+            t.Inlines.AddRange(sub);
+            p.Children.Add(t);
+        }
+        return p;
+    }
+
+    /// <summary>Page heading.</summary>
+    public static TextBlock Title(FrameworkElement owner, string text) => new()
+    {
+        Text = text, FontFamily = (FontFamily)owner.FindResource("DisplayFont"), FontSize = 26, FontWeight = FontWeights.SemiBold, Margin = new(2, 0, 2, 16),
+    };
+
+    /// <summary>A group: a small heading and a card. Add rows with <see cref="Add"/>.</summary>
+    public static StackPanel Group(Panel page, string? title)
+    {
+        var host = new StackPanel { Margin = new(0, 0, 0, 18) };
+        if (title != null)
+            host.Children.Add(new TextBlock { Text = title, FontSize = 13.5, FontWeight = FontWeights.SemiBold, Margin = new(2, 0, 2, 7) });
+        var rows = new StackPanel();
+        var card = new Border { Child = rows, BorderThickness = new(1), CornerRadius = new(8) };
+        card.SetResourceReference(Border.BackgroundProperty, "Card");
+        card.SetResourceReference(Border.BorderBrushProperty, "Line");
+        host.Children.Add(card);
+        page.Children.Add(host);
+        return rows;
+    }
+
+    /// <summary>Adds a row to a group, with a divider above every row but the first.</summary>
+    public static T Add<T>(StackPanel group, T content, Thickness? padding = null) where T : UIElement
+    {
+        var row = new Border { Child = content, Padding = padding ?? new(16, 12, 16, 12), BorderThickness = new(0, group.Children.Count == 0 ? 0 : 1, 0, 0) };
+        row.SetResourceReference(Border.BorderBrushProperty, "Line");
+        group.Children.Add(row);
+        return content;
+    }
+
+    /// <summary>Win11-style setting: name (and an optional line) on the left, the control on the right.</summary>
+    public static Grid Setting(string title, FrameworkElement? control, TextBlock? description = null, double indent = 0)
+    {
+        var g = new Grid { Margin = new(indent, 0, 0, 0), MinHeight = 32 };
+        g.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+        g.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        var left = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        left.Children.Add(new TextBlock { Text = title, TextWrapping = TextWrapping.Wrap });
+        if (description != null) { description.Margin = new(0, 2, 0, 0); left.Children.Add(description); }
+        Put(g, left, 0, new(0, 0, 16, 0));
+        if (control != null)
+        {
+            control.VerticalAlignment = VerticalAlignment.Center;
+            Put(g, control, 1, new(0));
+        }
+        return g;
+    }
+
+    public static Border Tabs(FrameworkElement owner, IEnumerable<(string Id, string Label)> tabs, string selected, Action<string> onSelect)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        var group = Guid.NewGuid().ToString("N");
+        foreach (var (id, label) in tabs)
+        {
+            var tab = new RadioButton { Content = label, GroupName = group, IsChecked = id == selected, Style = (Style)owner.FindResource("TabButton") };
+            var value = id;
+            tab.Checked += (_, _) => onSelect(value);
+            row.Children.Add(tab);
+        }
+        var border = new Border { Child = row, BorderThickness = new(0, 0, 0, 1), Margin = new(0, 0, 0, 2) };
+        border.SetResourceReference(Border.BorderBrushProperty, "Line");
+        return border;
+    }
+
+    /// <summary>A collapsed section with a disclosure triangle.</summary>
+    public static StackPanel Details(string summary, params UIElement[] content)
+    {
+        var panel = new StackPanel();
+        var body = new StackPanel { Visibility = Visibility.Collapsed, Margin = new(0, 6, 0, 0) };
+        foreach (var c in content) body.Children.Add(c);
+        var head = new TextBlock { FontSize = 13.5, Cursor = Cursors.Hand, Text = "▶  " + summary };
+        head.MouseLeftButtonUp += (_, _) =>
+        {
+            var open = body.Visibility != Visibility.Visible;
+            body.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+            head.Text = (open ? "▼  " : "▶  ") + summary;
+        };
+        panel.Children.Add(head);
+        panel.Children.Add(body);
+        return panel;
+    }
+
+    public static Border Chip(string text)
+    {
+        var t = new TextBlock { Text = text, FontSize = 10.5 };
+        t.SetResourceReference(TextBlock.ForegroundProperty, "Fg2");
+        var b = new Border { Child = t, CornerRadius = new(6), Padding = new(6, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
+        b.SetResourceReference(Border.BackgroundProperty, "Hover");
+        return b;
+    }
+
+    public static TextBlock Cell(string text, string? brush = null, double size = 12.5, bool bold = false)
+    {
+        var t = new TextBlock { Text = text, FontSize = size, TextTrimming = TextTrimming.CharacterEllipsis, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal };
+        if (brush != null) t.SetResourceReference(TextBlock.ForegroundProperty, brush);
+        return t;
+    }
+
+    /// <summary>Name, slider, value. Saves 120 ms after the last move.</summary>
+    public static Grid SliderRow(SettingsContext ctx, string label, double min, double max, double step, double value, Func<double, Task> onChange)
+    {
+        var g = new Grid { Margin = new(0, 1, 0, 1) };
+        g.ColumnDefinitions.Add(new() { Width = new(170) });
+        g.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+        g.ColumnDefinitions.Add(new() { Width = new(40) });
+        var name = new TextBlock { Text = label, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = label };
+        var output = new TextBlock { Text = Js(value), FontSize = 12.5, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+        output.SetResourceReference(TextBlock.ForegroundProperty, "Fg2");
+        var slider = new Slider { Minimum = min, Maximum = max, Value = value, SmallChange = step, LargeChange = step, TickFrequency = step, IsSnapToTickEnabled = true, VerticalAlignment = VerticalAlignment.Center };
+        Put(g, name, 0, new(0, 0, 10, 0));
+        Put(g, slider, 1, new(0, 0, 10, 0));
+        Put(g, output, 2, new(0));
+        var debounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
+        debounce.Tick += async (_, _) => { debounce.Stop(); await ctx.Safe(() => onChange(Math.Round(Math.Round(slider.Value / step) * step, 4))); };
+        slider.ValueChanged += (_, e) =>
+        {
+            output.Text = Js(Math.Round(e.NewValue, 4));
+            if (ctx.Rendering) return;
+            debounce.Stop(); debounce.Start();
+        };
+        return g;
+    }
+
+    /// <summary>A number as JavaScript prints it (13.7, -103, 0.14), for slider values.</summary>
+    public static string Js(double v) => v.ToString("0.##########", CultureInfo.InvariantCulture);
+}

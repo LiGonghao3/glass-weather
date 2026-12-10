@@ -4,6 +4,7 @@ using System.Numerics;
 using System.Text;
 using System.Text.Json;
 using GlassWeather.Core;
+using GlassWeather.Core.Text;
 using SharpGen.Runtime.Win32;
 using Vortice;
 using Vortice.Direct2D1;
@@ -31,7 +32,7 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
     private readonly ID2D1DeviceContext5 svg = context.QueryInterface<ID2D1DeviceContext5>();
     private readonly IDWriteFactory write = DWrite.DWriteCreateFactory<IDWriteFactory>(Vortice.DirectWrite.FactoryType.Shared);
     private readonly ID2D1SolidColorBrush brush = context.CreateSolidColorBrush(White);
-    private readonly Dictionary<(float Size, FontWeight Weight, bool Wrap), IDWriteTextFormat> formats = new();
+    private readonly Dictionary<(float Size, FontWeight Weight, bool Wrap, string Culture), IDWriteTextFormat> formats = new();
     private readonly Dictionary<string, ID2D1SvgDocument> documents = new();
     private PageTexture? current, previous;
     private ID2D1RoundedRectangleGeometry? clip;
@@ -108,7 +109,7 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
         {
             if (warnings.Length > 0) DrawWarnings(page, warnings, warningY);
             if (minutes.Length > 0) DrawMinutes(minutes, minuteY);
-            if (hours.Length > 0) Block(hourY, BodyY + HourHeight + 11, "逐小时预报", "滚轮横向滑动");
+            if (hours.Length > 0) Block(hourY, BodyY + HourHeight + 11, Tr.T("card.hourly.title"), Tr.T("card.hourly.hint"));
             if (days.Length > 0) DrawDays(page, days, dayY);
             DrawDetails(page, days.FirstOrDefault(), detailY);
             var fy = footerY;
@@ -154,8 +155,8 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
     {
         if (page.Location == null)
         {
-            Text("还没有设置常用地址", 18, 64, 304, 21, 15, FontWeight.SemiBold, White, TextAlignment.Center);
-            Text("点击这里打开设置", 18, 91, 304, 19, 12, FontWeight.Normal, Fg2, TextAlignment.Center);
+            Text(Tr.T("card.noLocation"), 18, 64, 304, 21, 15, FontWeight.SemiBold, White, TextAlignment.Center);
+            Text(Tr.T("card.openSettings"), 18, 91, 304, 19, 12, FontWeight.Normal, Fg2, TextAlignment.Center);
             return;
         }
 
@@ -184,7 +185,7 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
         if (Warnings(page) is [var worst, ..] && right - after - 5 >= 40)
         {
             // "暴雨橙色预警" -> "暴雨橙色": the colour already says it is a warning, and the header is narrow
-            var label = System.Text.RegularExpressions.Regex.Replace(worst.Text("title") ?? "预警", "(?<=色)(预警|預警|警告)(信号|信號)?$", "");
+            var label = System.Text.RegularExpressions.Regex.Replace(AlertTitle(worst), "(?<=色)(预警|預警|警告)(信号|信號)?$", "");
             var pillWidth = MathF.Min(right - after - 5, Measure(label, 10.5f, 300, FontWeight.SemiBold).Width + 12);
             RoundRect(after + 5, 15.5f, pillWidth, 17, 8, WarningColor(worst.Text("level"), .85f));
             Text(label, after + 11, 15.5f, pillWidth - 12, 17, 10.5f, FontWeight.SemiBold, White);
@@ -192,38 +193,38 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
         if (!c.HasValue())
         {
             var loading = page.Location.Loading;
-            Text(loading ? "正在获取天气…" : "暂无数据", 18, 65, 304, 21, 15, FontWeight.SemiBold, White, TextAlignment.Center);
+            Text(loading ? Tr.T("card.loading") : Tr.T("card.noData"), 18, 65, 304, 21, 15, FontWeight.SemiBold, White, TextAlignment.Center);
             Text(r.Text("lastError"), 18, 91, 304, 19, 12, FontWeight.Normal, Fg2, TextAlignment.Center);
             return;
         }
 
         // .temp { font-size: 58px; line-height: 62px; font-weight: 300; letter-spacing: -2px; font-variant-numeric: tabular-nums }
-        var temperature = Text(Value(c.Num("temp")), 16, 32, 192, 62, 58, FontWeight.Light, White, tracking: -2, tabular: true);
+        var temperature = Text(Temp(c.Num("temp")), 16, 32, 192, 62, 58, FontWeight.Light, White, tracking: -2, tabular: true);
         // .temp sup { margin-left: 1px }: right after the digits (whose width already includes the -2px letter-spacing)
         Text("°", 16 + temperature.Width + 1, 45, 36, 43, 34, FontWeight.Light, White);
         Svg(Icon(c), 248, 34, 74);
-        var cond = Text(c.Text("catZh"), 18, 94, 190, 19, 13.5f, FontWeight.SemiBold, White);
+        var cond = Text(Condition(c), 18, 94, 190, 19, 13.5f, FontWeight.SemiBold, White);
         var day = r.Get("daily").At(0);
         if (day.HasValue())
-            Text($"{Value(day.Num("max"))}° / {Value(day.Num("min"))}°", 24 + cond.Width, 94,
+            Text($"{Temp(day.Num("max"))}° / {Temp(day.Num("min"))}°", 24 + cond.Width, 94,
                 Math.Max(1, 216 - cond.Width), 19, 13.5f, FontWeight.Normal, Fg2);
         var (text, wet) = Nowcast(page);
         var now = Text(text, 18, 114, 304, 17, 11.5f, wet ? FontWeight.SemiBold : FontWeight.Normal, wet ? Blue : Fg2);
         if (c.Num("spread") is { } spread && now.Width < 302)
-            Text($" · {Value(c.Num("n"))} 个数据源 ±{spread.ToString("F1", CultureInfo.InvariantCulture)}°", 18 + now.Width,
-                114, 304 - now.Width, 17, 11.5f, FontWeight.Normal, Fg2);
+            Text(Tr.Plural("card.sources.spread", c.Num("n") ?? 0, ("spread", Tr.Num(CardContent.Units.TempDelta(spread), 1))),
+                18 + now.Width, 114, 304 - now.Width, 17, 11.5f, FontWeight.Normal, Fg2);
 
         var air = r.Get("air");
         var unit = (Width - 24) / 4.4f;
-        Metric(12, unit, "体感", Value(c.Num("feels")) + "°", false);
-        Metric(12 + unit, unit, "湿度", Value(c.Num("humidity")) + "%");
+        Metric(12, unit, Tr.T("card.metric.feelsLike"), Temp(c.Num("feels")) + "°", false);
+        Metric(12 + unit, unit, Tr.T("card.metric.humidity"), Value(c.Num("humidity")) + "%");
         var windX = 12 + unit * 2;
         var windWidth = unit * 1.25f;
-        var wind = Metric(windX, windWidth, c.NonEmpty("windDir") ?? "风",
-            $"{Value(c.Num("windScale"))} 级 · {Value(c.Num("wind"))}");
-        Text(" km/h", windX + 6 + wind, 149, Math.Max(1, windWidth - 12 - wind), 16, 10, FontWeight.Normal, White);
-        Metric(windX + windWidth, unit * 1.15f, "空气质量",
-            air.HasValue() ? (air.Text("display") ?? Value(air.Num("aqi"))) + " " + (air.Text("category") ?? "").Replace("污染", "", StringComparison.Ordinal) : "--",
+        var (windValue, windUnit) = Wind(c.Num("wind"));
+        var wind = Metric(windX, windWidth, WindName(c), windValue);
+        Text(" " + windUnit, windX + 6 + wind, 149, Math.Max(1, windWidth - 12 - wind), 16, 10, FontWeight.Normal, White);
+        Metric(windX + windWidth, unit * 1.15f, Tr.T("card.metric.airQuality"),
+            air.HasValue() ? (air.Text("display") ?? Value(air.Num("aqi"))) + " " + AqiShort(air) : "--",
             dot: air.HasValue() ? Aqi(air.Num("aqi")) : null);
     }
 
@@ -233,7 +234,9 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
         Text(label, x + 6, 135, width - 12, 12, 10, FontWeight.Normal, Fg3);
         if (dot is { } color) Circle(x + 9.5f, 155, 3.5f, color);
         var offset = dot.HasValue ? 11 : 0;
-        return Text(value, x + 6 + offset, 147, width - 12 - offset, 16, 12.5f, FontWeight.SemiBold, White).Width;
+        var avail = width - 12 - offset;
+        var size = avail > 0 && Measure(value, 12.5f, 300, FontWeight.SemiBold).Width > avail ? 12.5f * 0.9f : 12.5f;
+        return Text(value, x + 6 + offset, 147, avail, 16, size, FontWeight.SemiBold, White).Width;
     }
 
     private void Block(float y, float h, string label, string? right = null)
@@ -252,7 +255,8 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
 
     private void DrawWarnings(CardPage page, JsonElement[] warnings, float y)
     {
-        Block(y, WarningsHeight(warnings.Length), "天气预警", warnings.Length > 1 ? $"{warnings.Length} 条" : null);
+        Block(y, WarningsHeight(warnings.Length), Tr.T("card.warnings.title"),
+            warnings.Length > 1 ? Tr.Plural("card.warnings.count", warnings.Length) : null);
         for (var i = 0; i < Math.Min(warnings.Length, WarningRows); i++)
         {
             var w = warnings[i];
@@ -261,18 +265,18 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
             RoundRect(InnerX, row + 2, 4, 30, 2, WarningColor(w.Text("level")));
             var time = WarningTime(w, page);
             var timeWidth = time.Length == 0 ? 0 : MathF.Min(110, Measure(time, 10.5f, 200).Width) + 6;
-            Text(w.Text("title"), InnerX + 12, row, InnerWidth - 12 - timeWidth, 18, 13, FontWeight.SemiBold, White);
+            Text(AlertTitle(w), InnerX + 12, row, InnerWidth - 12 - timeWidth, 18, 13, FontWeight.SemiBold, White);
             if (time.Length > 0) Text(time, InnerX + InnerWidth - timeWidth, row, timeWidth, 18, 10.5f, FontWeight.Normal, Fg3, TextAlignment.Trailing);
             Text(WarningSource(w), InnerX + 12, row + 18, InnerWidth - 12, 15, 10.5f, FontWeight.Normal, Fg2);
         }
         if (warnings.Length > WarningRows)
-            Text($"还有 {warnings.Length - WarningRows} 条", InnerX + 12, y + BodyY + WarningRowHeight * WarningRows - 2, InnerWidth - 12, 15,
-                10.5f, FontWeight.Normal, Fg3);
+            Text(Tr.Plural("card.warnings.more", warnings.Length - WarningRows), InnerX + 12,
+                y + BodyY + WarningRowHeight * WarningRows - 2, InnerWidth - 12, 15, 10.5f, FontWeight.Normal, Fg3);
     }
 
     private void DrawMinutes(JsonElement[] minutes, float y)
     {
-        Block(y, 94, "降水预报", "两小时 · 1km");
+        Block(y, 94, Tr.T("card.minutely.title"), Tr.T("card.minutely.subtitle"));
         var max = Math.Max(.3, minutes.Max(m => m.Num("precip") ?? 0));
         var width = MathF.Max(.75f, (InnerWidth + 2) / minutes.Length - 2);
         for (var i = 0; i < minutes.Length; i++)
@@ -284,7 +288,7 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
             if (p > 0) Gradient(x, top, width, h, 2, Blue, Color(0x3b9dff), true, .9f);
             else RoundRect(x, top, width, h, 1, Color(0xffffff, .162f));
         }
-        var labels = new[] { "现在", "30分", "1小时", "90分", "2小时" };
+        var labels = new[] { Tr.T("card.now"), Tr.T("card.minutely.m30"), Tr.T("card.minutely.h1"), Tr.T("card.minutely.m90"), Tr.T("card.minutely.h2") };
         for (var i = 0; i < labels.Length; i++)
         {
             var x = i == 0 ? InnerX : i == 4 ? InnerX + InnerWidth - 44 : InnerX + InnerWidth * i / 4 - 22;
@@ -299,9 +303,9 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
         {
             var h = hours[i];
             var x = i * 44;
-            Text(i == 0 ? "现在" : LocalHour(h.Epoch("t"), page.Offset), x, 0, 42, 14, 10.5f, FontWeight.Normal, Fg2, TextAlignment.Center);
+            Text(i == 0 ? Tr.T("card.now") : LocalHour(h.Epoch("t"), page.Offset), x, 0, 42, 14, 10.5f, FontWeight.Normal, Fg2, TextAlignment.Center);
             Svg(i == 0 ? Icon(page.Current) : ForecastIcon(h), x + 7, 16, 28);
-            Text(Value((i == 0 ? page.Current : h).Num("temp")) + "°", x, 46, 42, 17, 13, FontWeight.SemiBold, White, TextAlignment.Center);
+            Text(Temp((i == 0 ? page.Current : h).Num("temp")) + "°", x, 46, 42, 17, 13, FontWeight.SemiBold, White, TextAlignment.Center);
             if (h.Num("pop") >= ChanceShownFrom)
                 Text(Value(h.Num("pop")) + "%", x, 65, 42, 12, 9.5f, FontWeight.Normal, Blue, TextAlignment.Center);
         }
@@ -309,7 +313,7 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
 
     private void DrawDays(CardPage page, JsonElement[] days, float y)
     {
-        Block(y, BodyY + 30 * days.Length + 11, "7 日预报");
+        Block(y, BodyY + 30 * days.Length + 11, Tr.T("card.daily.title"));
         var low = days.Min(d => d.Num("min") ?? 0);
         var high = days.Max(d => d.Num("max") ?? 0);
         var range = Math.Max(1, high - low);
@@ -325,8 +329,8 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
             Svg(ForecastIcon(day, true), InnerX + 38, row + 3, 24);
             if (day.Num("pop") >= ChanceShownFrom)
                 Text(Value(day.Num("pop")) + "%", InnerX + 64, row, 34, 30, 10, FontWeight.Normal, Blue);
-            Text(Value(min) + "°", InnerX + 98, row, 22, 30, 13, FontWeight.Normal, Fg2, TextAlignment.Trailing);
-            Text(Value(max) + "°", trackX + trackWidth, row, 30, 30, 13, FontWeight.SemiBold, White, TextAlignment.Trailing);
+            Text(Temp(min) + "°", InnerX + 98, row, 22, 30, 13, FontWeight.Normal, Fg2, TextAlignment.Trailing);
+            Text(Temp(max) + "°", trackX + trackWidth, row, 30, 30, 13, FontWeight.SemiBold, White, TextAlignment.Trailing);
             var ty = row + 12.5f;
             RoundRect(trackX, ty, trackWidth, 5, 3, Chip);
             var a = (float)(((min ?? 0) - low) / range);
@@ -350,14 +354,21 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
         var temp = c.Num("temp");
         var humidity = c.Num("humidity");
         var uv = c.Num("uv");
-        var aqiDesc = string.Join(" · ", new[] { air.NonEmpty("category"), air.NonEmpty("primary") }.OfType<string>());
-        if (air.Text("standard") == "US") aqiDesc += " (美标)";
-        Detail(0, "体感温度", Value(feels) + "°", feels == null || temp == null ? "" : feels < temp - 1 ? "比实际更冷" : feels > temp + 1 ? "比实际更热" : "与实际接近");
-        Detail(1, "湿度", Value(humidity) + "%", humidity >= 80 ? "潮湿" : (humidity ?? 0) <= 30 ? "干燥" : "舒适");
-        Detail(2, "气压", Value(c.Num("pressure")), "hPa");
-        Detail(3, "紫外线", Value(uv), uv switch { null => "", <= 2 => "弱", <= 5 => "中等", <= 7 => "强", _ => "很强" });
-        Detail(4, "空气质量", air.Text("display") ?? Value(air.Num("aqi")), aqiDesc, Aqi(air.Num("aqi")));
-        Detail(5, "日出 / 日落", LocalClock(day.Epoch("sunrise"), page.Offset, "--"), LocalClock(day.Epoch("sunset"), page.Offset, ""), White, 13);
+        var aqiDesc = string.Join(Tr.T("card.aqi.separator"), new[] { AqiCategory(air), air.NonEmpty("primary") }.OfType<string>());
+        if (air.Text("standard") == "US") aqiDesc = Tr.T("card.air.usStandard", ("text", aqiDesc));
+        Detail(0, Tr.T("card.detail.feelsLike"), Temp(feels) + "°", feels == null || temp == null ? "" :
+            feels < temp - 1 ? Tr.T("card.detail.colder") : feels > temp + 1 ? Tr.T("card.detail.warmer") : Tr.T("card.detail.similar"));
+        Detail(1, Tr.T("card.metric.humidity"), Value(humidity) + "%", humidity >= 80 ? Tr.T("card.detail.humid") :
+            (humidity ?? 0) <= 30 ? Tr.T("card.detail.dry") : Tr.T("card.detail.comfortable"));
+        var (pressure, pressureUnit) = CardContent.Units.PressureText(c.Num("pressure"));
+        Detail(2, Tr.T("card.detail.pressure"), pressure, pressureUnit);
+        Detail(3, Tr.T("card.detail.uv"), Value(uv), uv switch
+        {
+            null => "", <= 2 => Tr.T("uv.low"), <= 5 => Tr.T("uv.moderate"), <= 7 => Tr.T("uv.high"),
+            _ => Tr.T("uv.veryHigh")
+        });
+        Detail(4, Tr.T("card.detail.airQuality"), air.Text("display") ?? Value(air.Num("aqi")), aqiDesc, Aqi(air.Num("aqi")));
+        Detail(5, Tr.T("card.detail.sun"), LocalClock(day.Epoch("sunrise"), page.Offset, "--"), LocalClock(day.Epoch("sunset"), page.Offset, ""), White, 13);
 
         void Detail(int i, string name, string value, string description, Color4? color = null, float fontSize = 16)
         {
@@ -375,22 +386,27 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
     {
         var r = page.Result;
         var sources = r.Get("sources").Rows().ToArray();
-        var used = sources.Where(s => s.Num("share") > 0).Select(s => $"{ShortLabel(s.Text("label"))} {Value(s.Num("share") * 100)}%");
-        var lines = new List<(string, Color4)> { ("数据源（按权重）：" + string.Join("、", used), Fg3) };
-        Add("stale", "未采集到，沿用旧数据：", s => $"{ShortLabel(s.Text("label"))}（{Value(s.Num("ageMin"))} 分钟前）");
-        Add("failed", "未采集到：");
-        Add("rejected", "与其他源偏差过大，已剔除：");
+        var separator = Tr.T("card.list.separator");
+        var used = sources.Where(s => s.Num("share") > 0).Select(s => $"{SourceShort(s)} {Value(s.Num("share") * 100)}%");
+        var lines = new List<(string, Color4)>
+        {
+            (Tr.T("card.sources.weighted", ("list", string.Join(separator, used))), Fg3)
+        };
+        Add("stale", list => Tr.T("card.sources.stale", ("list", list)), s => Tr.Plural("card.source.staleAge",
+            WeatherJson.Round(s.Num("ageMin") ?? 0), ("name", SourceShort(s))));
+        Add("failed", list => Tr.T("card.sources.failed", ("list", list)));
+        Add("rejected", list => Tr.T("card.sources.rejected", ("list", list)));
         var age = Updated(r, page.Now);
-        if (r.Flag("failed")) age += " · 刷新失败，显示缓存";
-        if (r.Flag("testWeights")) age += " · 测试权重";
+        if (r.Flag("failed")) age += Tr.T("card.footer.failed");
+        if (r.Flag("testWeights")) age += Tr.T("card.footer.testWeights");
         lines.Add((age, r.Flag("failed") ? Error : Fg3));
         return lines.ToArray();
 
-        void Add(string status, string label, Func<JsonElement, string>? format = null)
+        void Add(string status, Func<string, string> sentence, Func<JsonElement, string>? format = null)
         {
             var entries = sources.Where(s => s.Text("status") == status)
-                .Select(format ?? (s => ShortLabel(s.Text("label")))).ToArray();
-            if (entries.Length > 0) lines.Add((label + string.Join("、", entries), Error));
+                .Select(format ?? (s => SourceShort(s))).ToArray();
+            if (entries.Length > 0) lines.Add((sentence(string.Join(separator, entries)), Error));
         }
     }
 
@@ -519,7 +535,7 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
         var alpha = (float)Math.Clamp(Math.Min(elapsed, 1800 - elapsed) / 200, 0, 1);
         var y = h - 36 + (1 - alpha) * 6;
         RoundRect(78, y, 184, 24, 12, Color(0, .45f * alpha));
-        Text("位置已锁定 · 右键可解锁", 90, y + 1, 160, 22, 12, FontWeight.Normal, Color(0xffffff, alpha), TextAlignment.Center);
+        Text(Tr.T("card.toast.locked"), 90, y + 1, 160, 22, 12, FontWeight.Normal, Color(0xffffff, alpha), TextAlignment.Center);
     }
 
     private float Approach(float current, float target, float dt, float duration)
@@ -536,16 +552,16 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
 
     private IDWriteTextFormat FormatFor(float size, FontWeight weight, bool wrap)
     {
-        if (formats.TryGetValue((size, weight, wrap), out var found)) return found;
+        if (formats.TryGetValue((size, weight, wrap, Tr.Current.Culture), out var found)) return found;
         var format = write.CreateTextFormat("Segoe UI Variable Display", null!, weight, FontStyle.Normal,
-            FontStretch.Normal, size, "zh-CN");
+            FontStretch.Normal, size, Tr.Current.Culture);
         format.WordWrapping = wrap ? WordWrapping.Wrap : WordWrapping.NoWrap;
         if (!wrap)
         {
             using var ellipsis = write.CreateEllipsisTrimmingSign(format);
             format.SetTrimming(new Trimming { Granularity = TrimmingGranularity.Character }, ellipsis);
         }
-        formats.Add((size, weight, wrap), format);
+        formats.Add((size, weight, wrap, Tr.Current.Culture), format);
         return format;
     }
 

@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using GlassWeather.Core;
 using GlassWeather.Core.Storage;
+using GlassWeather.Core.Text;
 using static GlassWeather.Widget.Native;
 
 namespace GlassWeather.Widget;
@@ -217,18 +218,24 @@ internal sealed class WidgetWindow : IDisposable
         if (current.Location is { } loc) ViewLocation?.Invoke(loc.Location.Id);
     }
 
-    private void ReadSettings(JsonElement config)
+    // Returns true when the card's text has to be laid out again (language or units changed).
+    private bool ReadSettings(JsonElement config)
     {
+        var language = Tr.Use(config.Text("language"));
+        var units = Units.From(config.Get("units"));
+        var unitsChanged = units != CardContent.Units;
+        CardContent.Units = units;
         layer = WidgetOptions.ReadLayer(config.Text("layer"));
         locked = config.Flag("positionLocked");
         clickThrough = config.Flag("clickThrough");
         Volatile.Write(ref style, GlassStyle.FromConfig(config.Get("glass")));
+        return language || unitsChanged;
     }
 
     public void ApplyConfig(JsonElement config)
     {
         var oldLayer = layer;
-        ReadSettings(config);
+        if (ReadSettings(config)) SetLocations(locations);
         if (layer != oldLayer && IsVisible) ApplyLayer();
         UpdatePassThrough();
         wake();
@@ -787,35 +794,35 @@ internal sealed class WidgetWindow : IDisposable
     // main.js widgetMenuItems() + buildTray(): same labels and order
     private void ShowMenu(bool fromTray, POINT? at = null)
     {
-        var layers = new[] { (10, "桌面上"), (11, "置顶") };
-        var pass = new MenuItem(3, "鼠标穿透", "", clickThrough && layer == Layer.Top, layer == Layer.Top,
-            layer == Layer.Top ? null : "仅置顶时可用");
+        var layers = new[] { (10, Tr.T("menu.layer.desktop")), (11, Tr.T("menu.layer.top")) };
+        var pass = new MenuItem(3, Tr.T("menu.clickThrough"), "", clickThrough && layer == Layer.Top, layer == Layer.Top,
+            layer == Layer.Top ? null : Tr.T("menu.clickThrough.hint"));
         var items = fromTray
             ? new List<MenuItem>
             {
-                new(6, IsVisible ? "隐藏小组件" : "显示小组件", IsVisible ? "" : "", Hint: "Ctrl+Alt+W"),
-                new(1, "立即刷新", ""),
+                new(6, IsVisible ? Tr.T("menu.hide") : Tr.T("menu.show"), IsVisible ? "" : "", Hint: "Ctrl+Alt+W"),
+                new(1, Tr.T("menu.refresh"), ""),
                 MenuItem.Line,
-                new(2, "锁定位置", "", locked),
-                new(0, "显示层级", "", Segments: layers, Selected: (int)layer),
+                new(2, Tr.T("menu.lockPosition"), "", locked),
+                new(0, Tr.T("menu.layer"), "", Segments: layers, Selected: (int)layer),
                 pass,
                 MenuItem.Line,
-                new(5, "设置…", ""),
-                new(8, "开机自启", "", Autostart.Enabled(options), !options.Isolated),
-                new(4, "重置位置", ""),
+                new(5, Tr.T("menu.settings"), ""),
+                new(8, Tr.T("menu.autostart"), "", Autostart.Enabled(options), !options.Isolated),
+                new(4, Tr.T("menu.resetPosition"), ""),
                 MenuItem.Line,
-                new(7, "退出", ""),
+                new(7, Tr.T("menu.quit"), ""),
             }
             : new List<MenuItem>
             {
-                new(1, "立即刷新", ""),
-                new(2, "锁定位置", "", locked),
-                new(0, "显示层级", "", Segments: layers, Selected: (int)layer),
+                new(1, Tr.T("menu.refresh"), ""),
+                new(2, Tr.T("menu.lockPosition"), "", locked),
+                new(0, Tr.T("menu.layer"), "", Segments: layers, Selected: (int)layer),
                 pass,
-                new(4, "重置位置", ""),
+                new(4, Tr.T("menu.resetPosition"), ""),
                 MenuItem.Line,
-                new(5, "设置…", ""),
-                new(6, "隐藏小组件", "", Hint: "Ctrl+Alt+W"),
+                new(5, Tr.T("menu.settings"), ""),
+                new(6, Tr.T("menu.hide"), "", Hint: "Ctrl+Alt+W"),
             };
         POINT cursor;
         if (at is { } p) cursor = p; else GetCursorPos(out cursor);
@@ -844,7 +851,8 @@ internal sealed class WidgetWindow : IDisposable
         if (alreadyShown || tray == null || options.Isolated) return;
         hintTimer = new System.Threading.Timer(_ => Dispatch(() =>
         {
-            tray.Balloon("Glass Weather 在后台运行", "图标在任务栏右下角的 ^ 里，可以把它拖到任务栏上常驻。Ctrl+Alt+W 显示或隐藏小组件。");
+            tray.Balloon(Tr.T("tray.runningTitle", ("app", "Glass Weather")),
+                Tr.T("tray.hint", ("hotkey", "Ctrl+Alt+W")));
             Persist?.Invoke(WeatherJson.ToJson(new { trayHintShown = true }));
         }), null, 3000, Timeout.Infinite);
     }

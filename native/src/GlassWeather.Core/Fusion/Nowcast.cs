@@ -18,6 +18,6 @@ public static class Nowcast
             (current.Num("temp") <= 0.5 && !wet.Any(m => m.Text("type") == "rain"));
         var cat = snowy ? mm >= 0.5 ? "heavySnow" : mm >= 0.15 ? "snow" : "lightSnow"
             : mm >= 1 ? "heavyRain" : mm >= 0.25 ? "rain" : "lightRain";
-        return current.With(("cat", cat), ("catZh", Categories[cat].Zh), ("catFrom", "nowcast"));
+        return current.With(("cat", cat), ("detail", null), ("catZh", Categories[cat].Zh), ("catFrom", "nowcast"));
     }
 }

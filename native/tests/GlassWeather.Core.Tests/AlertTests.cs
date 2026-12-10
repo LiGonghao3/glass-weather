@@ -159,13 +159,48 @@ public sealed class AlertTests
     public void Describe()
     {
         var source = AlertSources.All.Single(s => s.Id == "cn-cma-xx");
-        var alert = AlertService.Describe(source, Cap.ParseAlert(FixtureBytes("cma-update.xml")));
+        var alert = AlertService.Describe(source, Cap.ParseAlert(FixtureBytes("cma-update.xml")), "zh-Hans");
         Assert.Equal("道路结冰橙色预警", alert.Title);
         Assert.Equal("orange", alert.Level);
         Assert.Equal("右玉县气象台", alert.Issuer);
         Assert.Equal("右玉县", alert.Area);
         Assert.Null(alert.Expires);
+        Assert.Equal("zh-CN", alert.Language);
+        Assert.Equal("roadIcing", alert.Type);
     }
+
+    // docs/settings-i18n.md 7: the official text in the interface language, else English, else the issuer's own
+    [Fact]
+    public void DescribePicksTheInterfaceLanguage()
+    {
+        var source = AlertSources.All.Single(s => s.Id == "cn-cma-xx");
+        var cap = Cap.ParseAlert(FixtureBytes("cma-update.xml"));
+        var en = AlertService.Describe(source, cap, "en");
+        Assert.Equal("en-US", en.Language);
+        Assert.Equal("Icy Road", en.Title);
+        Assert.Equal("orange", en.Level);
+        Assert.Equal("roadIcing", en.Type);   // the type comes from the Chinese text whichever is shown
+        Assert.Equal("en-US", AlertService.Describe(source, cap, "de").Language);
+        Assert.Equal("zh-CN", AlertService.Describe(source, cap, "zh-Hant").Language);
+
+        CapInfo Info(string lang) => new(lang, null, null, null, null, null, null, null, null, null, null, null, [], []);
+        string? Pick(string ui, params string[] langs) => AlertService.Best(langs.Select(Info).ToArray(), ui)?.Language;
+        Assert.Equal("fr-CA", Pick("fr", "en-CA", "fr-CA"));
+        Assert.Equal("en-CA", Pick("ja", "en-CA", "fr-CA"));
+        Assert.Equal("zh-HK", Pick("zh-Hant", "en", "zh-CN", "zh-HK"));
+        Assert.Equal("zh-CN", Pick("zh-Hans", "zh-HK", "zh-CN"));
+        Assert.Equal("de", Pick("ja", "de", "fr"));
+        Assert.Equal("de-DE", Pick("de", "en-GB", "de-DE"));
+    }
+
+    [Theory]
+    [InlineData("道路结冰", "roadIcing")]
+    [InlineData("雷雨大风", "thunderGust")]
+    [InlineData("大风", "gale")]
+    [InlineData("暴雨橙色预警", "rainstorm")]
+    [InlineData("森林（草原）火险", "forestFire")]
+    [InlineData("不知道", null)]
+    public void CmaTypes(string zh, string? code) => Assert.Equal(code, AlertService.CmaType(zh));
 
     // ---- 10 ----
 

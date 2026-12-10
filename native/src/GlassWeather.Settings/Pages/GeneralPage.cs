@@ -1,0 +1,227 @@
+using System.Diagnostics;
+using System.IO;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using GlassWeather.Core;
+using GlassWeather.Core.Storage;
+using GlassWeather.Core.Text;
+using Microsoft.Win32;
+using static GlassWeather.Settings.Ui;
+
+namespace GlassWeather.Settings.Pages;
+
+internal sealed class GeneralPage(SettingsContext ctx) : Page(ctx)
+{
+    private const string AppId = "io.github.glassweather.widget";
+    private const string RunKey = @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run";
+
+    private readonly ComboBox language = new() { MinWidth = 180 };
+    private readonly ComboBox temp = new() { MinWidth = 150 }, wind = new() { MinWidth = 150 }, pressure = new() { MinWidth = 150 };
+    private readonly ComboBox layer = new() { MinWidth = 150 };
+    private CheckBox locked = null!, clickThrough = null!, fade = null!, autostart = null!, startMenu = null!, desktop = null!;
+    private readonly TextBlock clickThroughNote = Hint(Tr.T("gen.clickThrough.onlyTop"));
+    private readonly TextBlock startupStatus = StatusLine(), dataStatus = StatusLine();
+
+    protected override void Build(StackPanel page)
+    {
+        locked = Toggle(Owner); clickThrough = Toggle(Owner); fade = Toggle(Owner);
+        autostart = Toggle(Owner); startMenu = Toggle(Owner); desktop = Toggle(Owner);
+        page.Children.Add(Title(Owner, Tr.T("page.general")));
+
+        // ---- language
+        var g = Group(page, Tr.T("gen.group.language"));
+        var system = Languages.Detect(Languages.PreferredUiLanguages());
+        language.Items.Add(new ComboBoxItem { Content = Tr.T("gen.language.auto", ("name", system.Name)), Tag = Languages.Auto });
+        foreach (var l in Languages.All) language.Items.Add(new ComboBoxItem { Content = l.Name, Tag = l.Code });
+        Add(g, Setting(Tr.T("gen.language"), language));
+        language.SelectionChanged += async (_, _) => { if (!Ctx.Rendering && Value(language) is { } v) await Ctx.Safe(() => Ctx.Save(new { language = v })); };
+
+        // ---- units
+        g = Group(page, Tr.T("gen.group.units"));
+        var auto = Units.ForRegion(Units.CurrentRegion());
+        Fill(temp, Units.TempUnits, auto.Temp);
+        Fill(wind, Units.WindUnits, auto.Wind);
+        Fill(pressure, Units.PressureUnits, auto.Pressure);
+        Add(g, Setting(Tr.T("gen.units.temp"), temp));
+        Add(g, Setting(Tr.T("gen.units.wind"), wind));
+        Add(g, Setting(Tr.T("gen.units.pressure"), pressure));
+        foreach (var (box, key) in new[] { (temp, "temp"), (wind, "wind"), (pressure, "pressure") })
+            box.SelectionChanged += async (_, _) =>
+            {
+                if (!Ctx.Rendering && Value(box) is { } v) await Ctx.Safe(() => Ctx.Save(new { units = new Dictionary<string, string> { [key] = v } }));
+            };
+
+        // ---- widget
+        g = Group(page, Tr.T("gen.group.widget"));
+        layer.Items.Add(new ComboBoxItem { Content = Tr.T("gen.layer.desktop"), Tag = "desktop" });
+        layer.Items.Add(new ComboBoxItem { Content = Tr.T("gen.layer.top"), Tag = "top" });
+        Add(g, Setting(Tr.T("gen.layer"), layer));
+        layer.SelectionChanged += async (_, _) => { if (!Ctx.Rendering && Value(layer) is { } v) await Ctx.Safe(() => Ctx.Save(new { layer = v })); };
+        Add(g, Setting(Tr.T("gen.locked"), locked));
+        locked.Click += async (_, _) => await Ctx.Safe(() => Ctx.Save(new { positionLocked = locked.IsChecked == true }, render: false));
+        Add(g, Setting(Tr.T("gen.clickThrough"), clickThrough, clickThroughNote));
+        clickThrough.Click += async (_, _) => await Ctx.Safe(() => Ctx.Save(new { clickThrough = clickThrough.IsChecked == true }));
+        Add(g, Setting(Tr.T("gen.fade"), fade, indent: 20));
+        fade.Click += async (_, _) => await Ctx.Safe(() => Ctx.Save(new { glass = new { fadeLocked = fade.IsChecked == true } }, render: false));
+
+        // ---- startup
+        g = Group(page, Tr.T("gen.group.startup"));
+        Add(g, Setting(Tr.T("gen.autostart"), autostart));
+        autostart.Click += async (_, _) => await Ctx.Safe(SetAutostart);
+        Add(g, Setting(Tr.T("gen.startMenu"), startMenu));
+        startMenu.Click += async (_, _) => await Ctx.Safe(() => SetShortcut("startmenu", startMenu.IsChecked == true));
+        Add(g, Setting(Tr.T("gen.desktop"), desktop, startupStatus));
+        desktop.Click += async (_, _) => await Ctx.Safe(() => SetShortcut("desktop", desktop.IsChecked == true));
+
+        // ---- data
+        g = Group(page, Tr.T("gen.group.data"));
+        var buttons = new WrapPanel();
+        foreach (var b in new[] { Btn(Tr.T("gen.export"), Export), Btn(Tr.T("gen.import"), Import), Btn(Tr.T("gen.openFolder"), OpenData) })
+        {
+            b.Margin = new(8, 0, 0, 0);
+            buttons.Children.Add(b);
+        }
+        Add(g, Setting(Tr.T("gen.config"), buttons, dataStatus));
+        Add(g, Setting(Tr.T("gen.diag"), Btn(Tr.T("gen.diag.copy"), CopyDiagnostics)));
+    }
+
+    private static void Fill(ComboBox box, string[] units, string auto)
+    {
+        box.Items.Add(new ComboBoxItem { Content = Tr.T("gen.units.auto", ("unit", UnitName(auto))), Tag = "auto" });
+        foreach (var u in units) box.Items.Add(new ComboBoxItem { Content = UnitName(u), Tag = u });
+    }
+
+    private static string UnitName(string unit) => unit switch
+    {
+        "c" => "°C", "f" => "°F", "kmh" => "km/h", "ms" => "m/s", "mph" => "mph", "kn" => Tr.T("unit.name.kn"), "bft" => Tr.T("unit.name.bft"),
+        "hpa" => "hPa", "inhg" => "inHg", "mmhg" => "mmHg", _ => unit,
+    };
+
+    public override void Render() => Quiet(() =>
+    {
+        Select(language, Languages.All.Any(l => l.Code == Cfg.Text("language")) ? Cfg.Text("language")! : Languages.Auto);
+        var units = Cfg.Get("units");
+        Select(temp, units.Text("temp") ?? "auto");
+        Select(wind, units.Text("wind") ?? "auto");
+        Select(pressure, units.Text("pressure") ?? "auto");
+        // "normal" was removed (2026-11-21); an old config with it behaves as desktop
+        var top = Cfg.Text("layer") == "top";
+        Select(layer, top ? "top" : "desktop");
+        locked.IsChecked = Cfg.Flag("positionLocked");
+        clickThrough.IsChecked = Cfg.Flag("clickThrough");
+        clickThrough.IsEnabled = top;
+        clickThroughNote.Visibility = top ? Visibility.Collapsed : Visibility.Visible;
+        fade.IsChecked = Cfg.Get("glass").Boolean("fadeLocked") != false;
+        fade.IsEnabled = top && Cfg.Flag("clickThrough");
+        autostart.IsChecked = AutostartEnabled();
+        startMenu.IsChecked = File.Exists(ShortcutPath("startmenu"));
+        desktop.IsChecked = File.Exists(ShortcutPath("desktop"));
+    });
+
+    // ---- autostart and shortcuts; never touched for a test profile
+    private static string DefaultProfile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "glass-weather");
+    private bool Isolated => !string.Equals(Path.GetFullPath(Ctx.Config.Profile).TrimEnd('\\'), DefaultProfile.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+    private static string WidgetExe => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "GlassWeather.Widget.exe"));
+
+    private bool AutostartEnabled() => Isolated ? Cfg.Flag("autostart") : Registry.GetValue(RunKey, AppId, null) is string { Length: > 0 };
+
+    private async Task SetAutostart()
+    {
+        var on = autostart.IsChecked == true;
+        if (!Isolated)
+        {
+            using var run = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
+            if (on)
+            {
+                if (!File.Exists(WidgetExe)) { autostart.IsChecked = false; Status(startupStatus, Tr.T("gen.noExe"), "Err"); return; }
+                run.SetValue(AppId, $"\"{WidgetExe}\"");
+            }
+            else run.DeleteValue(AppId, throwOnMissingValue: false);
+        }
+        await Ctx.Save(new { autostart = on }, render: false);
+    }
+
+    private static string ShortcutPath(string where) => Path.Combine(where == "desktop"
+        ? Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Microsoft", "Windows", "Start Menu", "Programs"), "Glass Weather.lnk");
+
+    private Task SetShortcut(string where, bool on)
+    {
+        var file = ShortcutPath(where);
+        try
+        {
+            if (Isolated) throw new InvalidOperationException(Tr.T("gen.isolated"));
+            if (on)
+            {
+                if (!File.Exists(WidgetExe)) throw new FileNotFoundException(Tr.T("gen.noExe"));
+                Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+                var shellType = Type.GetTypeFromProgID("WScript.Shell") ?? throw new InvalidOperationException("WScript.Shell");
+                dynamic shell = Activator.CreateInstance(shellType)!;
+                dynamic link = shell.CreateShortcut(file);
+                link.TargetPath = WidgetExe;
+                link.WorkingDirectory = Path.GetDirectoryName(WidgetExe);
+                link.IconLocation = WidgetExe + ",0";
+                link.Description = Tr.T("app.description");
+                link.Save();
+            }
+            else if (File.Exists(file)) File.Delete(file);
+            Status(startupStatus, "", "Fg");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or System.Runtime.InteropServices.COMException)
+        {
+            Status(startupStatus, Tr.T("common.failed", ("reason", e.Message)), "Err");
+        }
+        Render();
+        return Task.CompletedTask;
+    }
+
+    // ---- configuration file
+    private async Task Export()
+    {
+        var dialog = new SaveFileDialog
+        {
+            Title = Tr.T("gen.export.title"), Filter = "JSON|*.json",
+            InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+            FileName = $"glass-weather-{DateTime.Now:yyyy-MM-dd}.json",
+        };
+        if (dialog.ShowDialog(Owner) != true) return;
+        try
+        {
+            await File.WriteAllTextAsync(dialog.FileName, JsonSerializer.Serialize(Ctx.Config.ExportData(),
+                new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }), Ctx.Token);
+            Status(dataStatus, Tr.T("gen.exported"), "Ok");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Status(dataStatus, Tr.T("common.failed", ("reason", e.Message)), "Err"); }
+    }
+
+    private async Task Import()
+    {
+        var dialog = new OpenFileDialog { Title = Tr.T("gen.import.title"), Filter = "JSON|*.json" };
+        if (dialog.ShowDialog(Owner) != true) return;
+        JsonElement obj;
+        try { using var doc = JsonDocument.Parse(await File.ReadAllBytesAsync(dialog.FileName, Ctx.Token)); obj = doc.RootElement.Clone(); }
+        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { Status(dataStatus, Tr.T("gen.importInvalid"), "Err"); return; }
+        var r = await Ctx.Config.ImportAsync(obj, Ctx.Token);
+        if (r.Ok) { Ctx.Refresh(); Status(dataStatus, Tr.T("gen.imported"), "Ok"); }
+        else Status(dataStatus, Tr.T("common.failed", ("reason", EngineText.Error(r.Error))), "Err");
+    }
+
+    private Task OpenData()
+    {
+        Directory.CreateDirectory(Ctx.Config.Profile);
+        Process.Start(new ProcessStartInfo(Ctx.Config.Profile) { UseShellExecute = true })?.Dispose();
+        return Task.CompletedTask;
+    }
+
+    private Task CopyDiagnostics()
+    {
+        try
+        {
+            Clipboard.SetText(NativeLog.Diagnostics(Ctx.Config));
+            Status(dataStatus, Tr.T("gen.diag.copied"), "Ok");
+        }
+        catch (System.Runtime.InteropServices.COMException) { Status(dataStatus, Tr.T("common.failed", ("reason", "clipboard")), "Err"); }
+        return Task.CompletedTask;
+    }
+}

@@ -4,14 +4,14 @@
 
 | 项目 | 用途 |
 |---|---|
-| `src/GlassWeather.Core` | 数据源、融合、本地偏差订正和降水概率校准、分钟降水订正、地点搜索和坐标偏移换算、刷新调度、缓存、配置和日志 |
+| `src/GlassWeather.Core` | 数据源、融合、本地偏差订正和降水概率校准、分钟降水订正、天气预警（`Alerts/`）、地名搜索和坐标偏移换算、多语言文案与单位换算（`Text/`）、刷新调度、缓存、配置和日志 |
 | `src/GlassWeather.Core.Cli` | 打印某个坐标的各源读数和融合结果（`--json`；环境变量 `QWEATHER_HOST`/`QWEATHER_KEY` 启用和风） |
 | `src/GlassWeather.Widget` | 液态玻璃卡片、托盘、桌面层级、系统拖动；着色器在 `Shaders/Glass.hlsl` |
-| `src/GlassWeather.Settings` | 设置窗口（`SettingsTheme.xaml` 是它的全部样式） |
+| `src/GlassWeather.Settings` | 左侧导航分页设置窗口（`Pages/`，`SettingsTheme.xaml` 是它的全部样式） |
 | `tests/GlassWeather.Core.Tests` | 与 Node 参考引擎逐字段对照、配置和密钥、缓存和调度测试 |
 | `tools/install.ps1` | 发布并安装到 `%LOCALAPPDATA%\Programs\GlassWeather.Native`，重启小组件 |
 | `tools/golden/make-golden.js` | 用 `src/core`（Node 参考引擎）生成对照数据 |
-| `tools/settings-shot` | 把设置窗口整页渲染成 PNG，改界面时用来检查 |
+| `tools/settings-shot` | 把设置窗口整页渲染成 PNG，支持 `--page=locations\|sources\|appearance\|general\|about` 和 `--lang=<代码>` |
 | `tools/widget-preview.mjs` | 生成 `--preview` 用的演示天气 |
 
 ## 构建、测试、安装
@@ -24,7 +24,7 @@ dotnet test native/GlassWeather.sln -c Release
 powershell -ExecutionPolicy Bypass -File native/tools/install.ps1
 ```
 
-安装不需要管理员权限，不会动 `%APPDATA%\glass-weather` 里的配置。快捷方式和开机自启在设置窗口「其他」里开关。
+安装不需要管理员权限，不会动 `%APPDATA%\glass-weather` 里的配置。快捷方式和开机自启在设置窗口「通用」里开关。
 
 ## 与 Node 参考引擎对照
 
@@ -60,6 +60,6 @@ $widget = (Resolve-Path 'native/src/GlassWeather.Widget/bin/Release/net10.0-wind
 
 ## 数据
 
-`%APPDATA%\glass-weather`：`config.json`（原子写入，留 `.bak`，损坏时改名保留并从备份恢复）、`weather-cache.json`（融合结果，含每个地点的海拔）、
+`%APPDATA%\glass-weather`：`config.json`（原子写入，留 `.bak`，损坏时改名保留并从备份恢复；含 `language` 和 `units`，默认 `auto`）、`weather-cache.json`（融合结果，含每个地点的海拔）、
 `sources-cache.json`（各源最近一次的原始结果）、`minutely-na.json`（没有分钟降水的地点）、`bias\<机场>.json`（本地学习，状态版本 2）、`native.log`（上限 1 MB）。窗口位置存在 `nativePosition`（物理像素和 DPI）。
 和风 Key 用 DPAPI（当前用户）加密，格式 `dpapi-u:`；旧版留下的 `dpapi:` 格式会在启动时自动转存一次。

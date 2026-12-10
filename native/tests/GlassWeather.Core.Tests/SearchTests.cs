@@ -136,24 +136,24 @@ public sealed class SearchTests
     [Fact]
     public void OsmKindAndGeoNamesKindLabelFeatures()
     {
-        Assert.Equal("大学", PlaceRanking.OsmKind("amenity", "university"));
-        Assert.Equal("学校", PlaceRanking.OsmKind("amenity", "school"));
-        Assert.Equal("小区", PlaceRanking.OsmKind("landuse", "residential"));
-        Assert.Equal("住宅楼", PlaceRanking.OsmKind("building", "apartments"));
-        Assert.Equal("建筑", PlaceRanking.OsmKind("building", "yes"));
-        Assert.Equal("城市", PlaceRanking.OsmKind("place", "city"));
-        Assert.Equal("村", PlaceRanking.OsmKind("place", "village"));
-        Assert.Equal("行政区", PlaceRanking.OsmKind("boundary", "administrative"));
-        Assert.Equal("车站", PlaceRanking.OsmKind("railway", "station"));
-        Assert.Equal("机场", PlaceRanking.OsmKind("aeroway", "aerodrome"));
-        Assert.Equal("景点", PlaceRanking.OsmKind("tourism", "attraction"));
-        Assert.Equal("公园", PlaceRanking.OsmKind("leisure", "park"));
-        Assert.Equal("塔", PlaceRanking.OsmKind("man_made", "tower"));
+        Assert.Equal("university", PlaceRanking.OsmKind("amenity", "university"));
+        Assert.Equal("school", PlaceRanking.OsmKind("amenity", "school"));
+        Assert.Equal("housingEstate", PlaceRanking.OsmKind("landuse", "residential"));
+        Assert.Equal("residentialBuilding", PlaceRanking.OsmKind("building", "apartments"));
+        Assert.Equal("building", PlaceRanking.OsmKind("building", "yes"));
+        Assert.Equal("city", PlaceRanking.OsmKind("place", "city"));
+        Assert.Equal("village", PlaceRanking.OsmKind("place", "village"));
+        Assert.Equal("admin", PlaceRanking.OsmKind("boundary", "administrative"));
+        Assert.Equal("station", PlaceRanking.OsmKind("railway", "station"));
+        Assert.Equal("airport", PlaceRanking.OsmKind("aeroway", "aerodrome"));
+        Assert.Equal("attraction", PlaceRanking.OsmKind("tourism", "attraction"));
+        Assert.Equal("park", PlaceRanking.OsmKind("leisure", "park"));
+        Assert.Equal("tower", PlaceRanking.OsmKind("man_made", "tower"));
         Assert.Null(PlaceRanking.OsmKind("unknown_key", "value"));
 
-        Assert.Equal("城市", PlaceRanking.GeoNamesKind("PPLC"));
-        Assert.Equal("城镇", PlaceRanking.GeoNamesKind("PPL"));
-        Assert.Equal("行政区", PlaceRanking.GeoNamesKind("ADM2"));
+        Assert.Equal("city", PlaceRanking.GeoNamesKind("PPLC"));
+        Assert.Equal("town", PlaceRanking.GeoNamesKind("PPL"));
+        Assert.Equal("admin", PlaceRanking.GeoNamesKind("ADM2"));
         Assert.Null(PlaceRanking.GeoNamesKind(null));
     }
 
@@ -175,10 +175,10 @@ public sealed class SearchTests
         Assert.Equal(39.99, merged[0].Lat);
         Assert.Equal(116.30, merged[0].Lon);
         Assert.Equal("OSM", merged[0].Source);
-        Assert.Equal("大学", merged[0].Kind);
+        Assert.Equal("university", merged[0].Kind);
         Assert.Equal("北京大学医学部", merged[1].Name);
         Assert.Equal("OSM", merged[1].Source);
-        Assert.Equal("大学", merged[1].Kind);
+        Assert.Equal("university", merged[1].Kind);
 
         // Nominatim answers HTTP 500 → Photon's results alone
         var nominatim500 = new FixtureHttp(url => IsNominatim(url) ? Status(HttpStatusCode.InternalServerError)
@@ -188,7 +188,7 @@ public sealed class SearchTests
         Assert.Single(photonOnly);
         Assert.Equal("北京大学医学部", photonOnly[0].Name);
         Assert.Equal("OSM", photonOnly[0].Source);
-        Assert.Equal("大学", photonOnly[0].Kind);
+        Assert.Equal("university", photonOnly[0].Kind);
 
         // Nominatim throws → Photon's results alone
         var nominatimThrows = new FixtureHttp(url => IsNominatim(url) ? throw new HttpRequestException("fixture offline")
@@ -244,13 +244,13 @@ public sealed class SearchTests
         Assert.Equal(new[] { "北京大学", "北京大学医学部", "北京", "海淀" },
             results.Take(4).Select(p => p.Name));
         Assert.Equal("OSM", results[0].Source);
-        Assert.Equal("大学", results[0].Kind);
+        Assert.Equal("university", results[0].Kind);
         Assert.Equal("OSM", results[1].Source);
-        Assert.Equal("大学", results[1].Kind);
+        Assert.Equal("university", results[1].Kind);
         Assert.Equal("和风", results[2].Source);
-        Assert.Equal("行政区", results[2].Kind);
+        Assert.Equal("admin", results[2].Kind);
         Assert.Equal("和风", results[3].Source);
-        Assert.Equal("行政区", results[3].Kind);
+        Assert.Equal("admin", results[3].Kind);
         // the duplicate 北京大学 that Photon returned is gone
         Assert.Single(results, p => p.Name == "北京大学");
         // no fallback needed when both OSM services answered
@@ -273,9 +273,9 @@ public sealed class SearchTests
         // Open-Meteo's own order is Tokyo Tower, Kyoto, Tokyo; ranking puts the exact name first
         Assert.Equal(new[] { "Tokyo", "Tokyo Tower", "Kyoto" }, results.Select(p => p.Name));
         Assert.All(results, p => Assert.Equal("Open-Meteo", p.Source));
-        Assert.Equal("城市", results[0].Kind);
-        Assert.Equal("城镇", results[1].Kind);
-        Assert.Equal("城市", results[2].Kind);
+        Assert.Equal("city", results[0].Kind);
+        Assert.Equal("town", results[1].Kind);
+        Assert.Equal("city", results[2].Kind);
         Assert.Contains(http.Requests,
             url => url.StartsWith("https://geocoding-api.open-meteo.com/v1/search?", StringComparison.Ordinal));
     }

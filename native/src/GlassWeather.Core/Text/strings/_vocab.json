@@ -1,0 +1,1104 @@
+{
+  "clear": {
+    "meaning": "无云或几乎无云（白天夜间通用）",
+    "zh-Hans": "晴",
+    "zh-Hant": "晴",
+    "en": "Clear",
+    "ja": "快晴",
+    "ko": "맑음",
+    "de": "Klar",
+    "fr": "Ciel dégagé",
+    "es": "Despejado",
+    "notes": "en 取 WMO/Met Office 的 Clear，不用 Sunny（夜间亦适用）。ja 気象庁「快晴」= 全雲量 1 以下，最貼切；日常預報亦見「晴れ」。zh-Hant CWA 作「晴」，HKO 圖示作「天晴」。de DWD「klar」。fr 用「ciel dégagé」以免夜間說 ensoleillé。",
+    "sources": [
+      "中央氣象署（CWA）天氣圖示用語：https://www.cwa.gov.tw/V8/C/K/Weather_Icon.html",
+      "香港天文台（HKO）天氣術語：https://www.hko.gov.hk/tc/wxinfo/currwx/flw_description/flw.htm",
+      "WMO Manual on Codes, code table 4677（ww=00 clear sky）：https://old.wmo.int/extranet/pages/prog/www/WMOCodes/WMO306_vI1/Publications/2012update/Sel9.pdf",
+      "気象庁 予報用語（天気）：https://www.jma.go.jp/jma/kishou/know/yougo_hp/tenki.html",
+      "DWD Wetter- und Klimalexikon：https://www.dwd.de/DE/service/lexikon/lexikon_node.html",
+      "AEMET 預報用語與圖示說明：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda"
+    ]
+  },
+  "few": {
+    "meaning": "少量云（WMO 1 mainly clear）",
+    "zh-Hans": "少云",
+    "zh-Hant": "晴時多雲",
+    "en": "Mainly clear",
+    "ja": "晴れ",
+    "ko": "구름조금",
+    "de": "Heiter",
+    "fr": "Peu nuageux",
+    "es": "Poco nuboso",
+    "notes": "WMO 代碼 1 = Mainly clear；NWS 慣用 Mostly clear。zh-Hant CWA 無「少雲」單詞，以「晴時多雲」表示；HKO 無此級，雲量少於 6/8 統稱「天晴」。ja 気象庁「晴れ」涵蓋 2–8 雲量，比 WMO 1 寬。de DWD「heiter」為 2–3 雲量。es AEMET「Poco nuboso」。",
+    "sources": [
+      "中央氣象署（CWA）天氣圖示用語：https://www.cwa.gov.tw/V8/C/K/Weather_Icon.html",
+      "WMO Manual on Codes, code table 4677（ww=01 mainly clear）：https://old.wmo.int/extranet/pages/prog/www/WMOCodes/WMO306_vI1/Publications/2012update/Sel9.pdf",
+      "気象庁 予報用語（天気）：https://www.jma.go.jp/jma/kishou/know/yougo_hp/tenki.html",
+      "DWD Wetter- und Klimalexikon：https://www.dwd.de/DE/service/lexikon/lexikon_node.html",
+      "AEMET 預報用語與圖示說明：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda"
+    ]
+  },
+  "partly": {
+    "meaning": "部分有云（WMO 2 partly cloudy）",
+    "zh-Hans": "多云",
+    "zh-Hant": "多雲",
+    "en": "Partly cloudy",
+    "ja": "晴時々曇",
+    "ko": "구름많음",
+    "de": "Wolkig",
+    "fr": "Nuageux",
+    "es": "Intervalos nubosos",
+    "notes": "WMO 代碼 2；NWS 作 Partly cloudy。zh-Hant CWA 及 HKO 均作「多雲」。ja 用気象庁組合せ用語「晴れ時々曇り」（6 字）。ko 기상청「구름많음」。es AEMET 的「Intervalos nubosos」對應 WMO 2；雲量更多的「Nuboso」另有其級。 [Claude review: ja → 晴時々曇]",
+    "sources": [
+      "中央氣象署（CWA）天氣圖示用語：https://www.cwa.gov.tw/V8/C/K/Weather_Icon.html",
+      "香港天文台（HKO）天氣術語：https://www.hko.gov.hk/tc/wxinfo/currwx/flw_description/flw.htm",
+      "WMO Manual on Codes, code table 4677（ww=02 partly cloudy）：https://old.wmo.int/extranet/pages/prog/www/WMOCodes/WMO306_vI1/Publications/2012update/Sel9.pdf",
+      "気象庁 予報用語（天気）：https://www.jma.go.jp/jma/kishou/know/yougo_hp/tenki.html",
+      "기상청 날씨 아이콘 설명：http://www.kma.go.kr/weather/icon_info.html",
+      "AEMET 預報用語與圖示說明：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda"
+    ]
+  },
+  "overcast": {
+    "meaning": "满天云（WMO 3 overcast）",
+    "zh-Hans": "阴",
+    "zh-Hant": "陰",
+    "en": "Overcast",
+    "ja": "曇り",
+    "ko": "흐림",
+    "de": "Bedeckt",
+    "fr": "Couvert",
+    "es": "Cubierto",
+    "notes": "WMO 代碼 3。zh-Hant CWA「陰」；HKO 圖示用「密雲」、預報文用「天陰」。ja 気象庁「曇り」= 全雲量 9 以上。de DWD「bedeckt」。fr MF「couvert」。es AEMET「Cubierto」。",
+    "sources": [
+      "中央氣象署（CWA）天氣圖示用語：https://www.cwa.gov.tw/V8/C/K/Weather_Icon.html",
+      "香港天文台（HKO）天氣圖示代碼表：https://xml-demo.weather.gov.hk/V3/codelists/weather_icon_code_list.xml",
+      "WMO Manual on Codes, code table 4677（ww=03 overcast）：https://old.wmo.int/extranet/pages/prog/www/WMOCodes/WMO306_vI1/Publications/2012update/Sel9.pdf",
+      "気象庁 予報用語（天気）：https://www.jma.go.jp/jma/kishou/know/yougo_hp/tenki.html",
+      "AEMET 預報用語與圖示說明：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda"
+    ]
+  },
+  "fog": {
+    "meaning": "雾（能见度低于 1 km）",
+    "zh-Hans": "雾",
+    "zh-Hant": "霧",
+    "en": "Fog",
+    "ja": "霧",
+    "ko": "안개",
+    "de": "Nebel",
+    "fr": "Brouillard",
+    "es": "Niebla",
+    "notes": "WMO 定義能見度 <1 km；HKO 同用「霧」。Météo-France 明確定義 brouillard 為能見度 <1 km。AEMET「Niebla」。ja 気象庁 15 種天気之一「霧」。",
+    "sources": [
+      "香港天文台（HKO）天氣術語：https://www.hko.gov.hk/tc/wxinfo/currwx/flw_description/flw.htm",
+      "WMO Manual on Codes, code table 4677（ww=40–49 fog）：https://old.wmo.int/extranet/pages/prog/www/WMOCodes/WMO306_vI1/Publications/2012update/Sel9.pdf",
+      "気象庁 予報用語（天気）：https://www.jma.go.jp/jma/kishou/know/yougo_hp/tenki.html",
+      "Météo-France Glossaire（Brouillard）：https://meteofrance.com/meteo-a-z/glossaire",
+      "AEMET 預報用語與圖示說明：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda"
+    ]
+  },
+  "haze": {
+    "meaning": "霾（悬浮颗粒物造成的能见度下降）",
+    "zh-Hans": "霾",
+    "zh-Hant": "霾",
+    "en": "Haze",
+    "ja": "煙霧",
+    "ko": "연무",
+    "de": "Dunst",
+    "fr": "Brume sèche",
+    "es": "Calima",
+    "notes": "zh-Hant CWA 用「霾」，HKO 稱「煙霞」（大陸舊稱灰霾）。ja 気象庁 15 種天気之「煙霧」。ko 기상청「연무」。de DWD「Dunst」（分 trockener／feuchter Dunst，卡片取總稱）；fr WMO 對應詞為「brume sèche」（潮濕輕霧才是 brume）。es AEMET 以「Calima」指懸浮塵霾、「Bruma」指一般輕霧。",
+    "sources": [
+      "香港天文台（HKO）天氣術語（煙霞）：https://www.hko.gov.hk/tc/wxinfo/currwx/flw_description/flw.htm",
+      "気象庁 予報用語（天気，煙霧）：https://www.jma.go.jp/jma/kishou/know/yougo_hp/tenki.html",
+      "WMO Manual on Codes, code table 4677（ww=05 haze）：https://old.wmo.int/extranet/pages/prog/www/WMOCodes/WMO306_vI1/Publications/2012update/Sel9.pdf",
+      "DWD Wetterlexikon „Dunst“：https://www.dwd.de/DE/service/lexikon/begriffe/D/Dunst.html",
+      "AEMET 預報用語與圖示說明（Calima / Bruma）：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda"
+    ]
+  },
+  "dust": {
+    "meaning": "沙尘天气总称",
+    "zh-Hans": "沙尘",
+    "zh-Hant": "沙塵",
+    "en": "Dust",
+    "ja": "砂じん",
+    "ko": "황사",
+    "de": "Staub",
+    "fr": "Poussière",
+    "es": "Polvo",
+    "notes": "沙尘总称，各語言取氣象部門通用詞。ja 気象庁以「黄砂」稱亞洲沙塵（總稱亦可用「砂じん」）。ko 기상청「황사」。de DWD「Staub」。es AEMET「Polvo」（浮塵細分見 floatingDust）。 [Claude review: ja → 砂じん]",
+    "sources": [
+      "気象庁 予報用語（天気，黄砂・砂じん嵐）：https://www.jma.go.jp/jma/kishou/know/yougo_hp/tenki.html",
+      "기상청 날씨 아이콘 설명（황사）：http://www.kma.go.kr/weather/icon_info.html",
+      "WMO Manual on Codes, code table 4677（ww=06–09 dust/sand）：https://old.wmo.int/extranet/pages/prog/www/WMOCodes/WMO306_vI1/Publications/2012update/Sel9.pdf",
+      "DWD Wetter- und Klimalexikon：https://www.dwd.de/DE/service/lexikon/lexikon_node.html",
+      "AEMET 預報用語與圖示說明：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda"
+    ]
+  },
+  "drizzle": {
+    "meaning": "毛毛雨（雨滴细小、强度低）",
+    "zh-Hans": "毛毛雨",
+    "zh-Hant": "毛毛雨",
+    "en": "Drizzle",
+    "ja": "霧雨",
+    "ko": "이슬비",
+    "de": "Sprühregen",
+    "fr": "Bruine",
+    "es": "Llovizna",
+    "notes": "WMO 毛毛雨雨滴直徑 <0.5 mm。zh-Hant CWA 及 HKO 均用「毛毛雨」。ja 気象庁「霧雨」。ko 기상청「이슬비」。de DWD「Nieselregen」。fr MF「bruine」（俗稱 crachin）。es AEMET「Llovizna」。 [Claude review: de → Sprühregen]",
+    "sources": [
+      "香港天文台（HKO）天氣術語：https://www.hko.gov.hk/tc/wxinfo/currwx/flw_description/flw.htm",
+      "WMO Manual on Codes, code table 4677（ww=50–59 drizzle）：https://old.wmo.int/extranet/pages/prog/www/WMOCodes/WMO306_vI1/Publications/2012update/Sel9.pdf",
+      "気象庁 予報用語（天気）：https://www.jma.go.jp/jma/kishou/know/yougo_hp/tenki.html",
+      "Météo-France Glossaire（Bruine）：https://meteofrance.com/meteo-a-z/glossaire",
+      "AEMET 預報用語與圖示說明：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda"
+    ]
+  },
+  "shower": {
+    "meaning": "阵雨（短时、骤起骤止的降水）",
+    "zh-Hans": "阵雨",
+    "zh-Hant": "陣雨",
+    "en": "Showers",
+    "ja": "にわか雨",
+    "ko": "소나기",
+    "de": "Schauer",
+    "fr": "Averses",
+    "es": "Chubascos",
+    "notes": "zh-Hant CWA「陣雨」，HKO 用「驟雨」（HKO 亦接受「陣雨」）。en WMO 用 shower(s)。ja 気象庁「にわか雨」。ko 기상청「소나기」。de DWD「Schauer」。fr MF「averse」。es AEMET「chubascos」。",
+    "sources": [
+      "香港天文台（HKO）天氣術語（驟雨或陣雨）：https://www.hko.gov.hk/tc/wxinfo/currwx/flw_description/flw.htm",
+      "WMO Manual on Codes, code table 4677（ww=80–90 showers）：https://old.wmo.int/extranet/pages/prog/www/WMOCodes/WMO306_vI1/Publications/2012update/Sel9.pdf",
+      "気象庁 予報用語（天気）：https://www.jma.go.jp/jma/kishou/know/yougo_hp/tenki.html",
+      "DWD Wetter- und Klimalexikon：https://www.dwd.de/DE/service/lexikon/lexikon_node.html",
+      "Météo-France Glossaire（Averse）：https://meteofrance.com/meteo-a-z/glossaire",
+      "AEMET 預報用語與圖示說明：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda"
+    ]
+  },
+  "lightRain": {
+    "meaning": "小雨（24 小时降雨 10 mm 以下）",
+    "zh-Hans": "小雨",
+    "zh-Hant": "小雨",
+    "en": "Light rain",
+    "ja": "小雨",
+    "ko": "약한 비",
+    "de": "Leichter Regen",
+    "fr": "Pluie faible",
+    "es": "Lluvia débil",
+    "notes": "WMO 61 連續性小雨。HKO 圖示把小雨稱「微雨」。ko 기상청 強度分級「약한 비」。es AEMET「lluvia débil」。de DWD「leichter Regen」。",
+    "sources": [
+      "香港天文台（HKO）天氣圖示代碼表（Light Rain 微雨）：https://xml-demo.weather.gov.hk/V3/codelists/weather_icon_code_list.xml",
+      "WMO Manual on Codes, code table 4677（ww=61 rain, slight）：https://old.wmo.int/extranet/pages/prog/www/WMOCodes/WMO306_vI1/Publications/2012update/Sel9.pdf",
+      "気象庁 予報用語（天気）：https://www.jma.go.jp/jma/kishou/know/yougo_hp/tenki.html",
+      "DWD Wetter- und Klimalexikon：https://www.dwd.de/DE/service/lexikon/lexikon_node.html",
+      "AEMET 預報用語與圖示說明：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda"
+    ]
+  },
+  "rain": {
+    "meaning": "中雨（24 小时降雨 10–25 mm）",
+    "zh-Hans": "中雨",
+    "zh-Hant": "中雨",
+    "en": "Moderate rain",
+    "ja": "雨",
+    "ko": "비",
+    "de": "Mäßiger Regen",
+    "fr": "Pluie modérée",
+    "es": "Lluvia moderada",
+    "notes": "WMO 62 = moderate rain，日常預報多簡作 Rain。ja 気象庁不分中雨，預報用「雨」。de DWD 預報多作「Regen」，卡片用「Mäßiger Regen」與小/大雨區別。es AEMET 預報多作「Lluvia」。",
+    "sources": [
+      "WMO Manual on Codes, code table 4677（ww=62 rain, moderate）：https://old.wmo.int/extranet/pages/prog/www/WMOCodes/WMO306_vI1/Publications/2012update/Sel9.pdf",
+      "気象庁 予報用語（天気）：https://www.jma.go.jp/jma/kishou/know/yougo_hp/tenki.html",
+      "DWD Wetter- und Klimalexikon：https://www.dwd.de/DE/service/lexikon/lexikon_node.html",
+      "Météo-France Glossaire：https://meteofrance.com/meteo-a-z/glossaire",
+      "AEMET 預報用語與圖示說明：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda"
+    ]
+  },
+  "heavyRain": {
+    "meaning": "大雨（24 小时降雨 25–50 mm）",
+    "zh-Hans": "大雨",
+    "zh-Hant": "大雨",
+    "en": "Heavy rain",
+    "ja": "大雨",
+    "ko": "강한 비",
+    "de": "Starker Regen",
+    "fr": "Forte pluie",
+    "es": "Lluvia fuerte",
+    "notes": "WMO 63 = heavy rain。ja 気象庁「大雨」。ko 기상청「강한 비」。de DWD「starker Regen」。fr MF「forte pluie」。es AEMET「lluvia fuerte」。",
+    "sources": [
+      "WMO Manual on Codes, code table 4677（ww=63 rain, heavy）：https://old.wmo.int/extranet/pages/prog/www/WMOCodes/WMO306_vI1/Publications/2012update/Sel9.pdf",
+      "気象庁 予報用語（天気）：https://www.jma.go.jp/jma/kishou/know/yougo_hp/tenki.html",
+      "DWD Wetter- und Klimalexikon：https://www.dwd.de/DE/service/lexikon/lexikon_node.html",
+      "Météo-France Glossaire：https://meteofrance.com/meteo-a-z/glossaire",
+      "AEMET 預報用語與圖示說明：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda"
+    ]
+  },
+  "storm": {
+    "meaning": "暴雨（中国气象用语：24 小时降雨 50 mm 以上）",
+    "zh-Hans": "暴雨",
+    "zh-Hant": "豪雨",
+    "en": "Very heavy rain",
+    "ja": "激しい雨",
+    "ko": "호우",
+    "de": "Starkregen",
+    "fr": "Pluies intenses",
+    "es": "Lluvias intensas",
+    "notes": "依指示 en 不用 storm；WMO/Met Office 無「24h 50 mm」單詞，取 Very heavy rain，NWS 會說 Heavy rain。zh-Hant 依 CWA 用「豪雨」，但 CWA 豪雨特報門檻為 24h 200 mm，與大陸 50 mm 不同；HKO 的「暴雨」指 1 小時雨量。ja 気象庁 1 小時強度「激しい雨」(30–50 mm/h)，與 24h 分級不可直接換算。de DWD「Starkregen」。fr MF 警報「pluies intenses」。es AEMET「lluvias intensas」。",
+    "sources": [
+      "中央氣象署（CWA）雨量分級 FAQ：https://www.cwa.gov.tw/V8/C/K/CommonFaq/rain_list.html",
+      "香港天文台（HKO）天氣術語（大暴雨／特大暴雨）：https://www.hko.gov.hk/tc/wxinfo/currwx/flw_description/flw.htm",
+      "気象庁 予報用語（天気）：https://www.jma.go.jp/jma/kishou/know/yougo_hp/tenki.html",
+      "DWD Wetterlexikon „Starkregen“：https://www.dwd.de/DE/service/lexikon/begriffe/S/Starkregen.html",
+      "Météo-France Glossaire：https://meteofrance.com/meteo-a-z/glossaire",
+      "AEMET 預報用語與圖示說明：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda"
+    ]
+  },
+  "thunder": {
+    "meaning": "雷阵雨（伴有雷电的阵性降水）",
+    "zh-Hans": "雷阵雨",
+    "zh-Hant": "雷陣雨",
+    "en": "Thunderstorm",
+    "ja": "雷雨",
+    "ko": "뇌우",
+    "de": "Gewitter",
+    "fr": "Orage",
+    "es": "Tormenta",
+    "notes": "zh-Hant CWA「雷陣雨」；HKO 預報用「雷雨」、圖示用「雷暴」。WMO 對應 thunderstorm。ja 気象庁「雷雨」。ko 기상청「뇌우」。de DWD「Gewitter」。fr MF「orage」。es AEMET「tormenta」。",
+    "sources": [
+      "香港天文台（HKO）天氣術語（雷雨／雷暴）：https://www.hko.gov.hk/tc/wxinfo/currwx/flw_description/flw.htm",
+      "WMO Manual on Codes, code table 4677（ww=95–99 thunderstorm）：https://old.wmo.int/extranet/pages/prog/www/WMOCodes/WMO306_vI1/Publications/2012update/Sel9.pdf",
+      "気象庁 予報用語（天気）：https://www.jma.go.jp/jma/kishou/know/yougo_hp/tenki.html",
+      "DWD Wetter- und Klimalexikon：https://www.dwd.de/DE/service/lexikon/lexikon_node.html",
+      "AEMET 預報用語與圖示說明：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda"
+    ]
+  },
+  "freezing": {
+    "meaning": "冻雨（过冷雨滴落地结冰）",
+    "zh-Hans": "冻雨",
+    "zh-Hant": "凍雨",
+    "en": "Freezing rain",
+    "ja": "凍雨",
+    "ko": "어는 비",
+    "de": "Gefrierender Regen",
+    "fr": "Pluie verglaçante",
+    "es": "Lluvia engelante",
+    "notes": "WMO 27/66/67。ja 気象庁「凍雨」（着氷性の雨）。ko 기상청「어는 비」。de DWD「gefrierender Regen」。fr MF「pluie verglaçante」。es AEMET「lluvia engelante」。",
+    "sources": [
+      "WMO Manual on Codes, code table 4677（ww=27, 66, 67）：https://old.wmo.int/extranet/pages/prog/www/WMOCodes/WMO306_vI1/Publications/2012update/Sel9.pdf",
+      "気象庁 予報用語（天気）：https://www.jma.go.jp/jma/kishou/know/yougo_hp/tenki.html",
+      "DWD Wetter- und Klimalexikon：https://www.dwd.de/DE/service/lexikon/lexikon_node.html",
+      "Météo-France Glossaire（Brouillard givrant / pluie verglaçante）：https://meteofrance.com/meteo-a-z/glossaire",
+      "AEMET 預報用語與圖示說明：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda"
+    ]
+  },
+  "sleet": {
+    "meaning": "雨夹雪（雨雪混合下降）",
+    "zh-Hans": "雨夹雪",
+    "zh-Hant": "雨夾雪",
+    "en": "Sleet",
+    "ja": "みぞれ",
+    "ko": "진눈깨비",
+    "de": "Schneeregen",
+    "fr": "Pluie et neige mêlées",
+    "es": "Aguanieve",
+    "notes": "Met Office 的 sleet = 雨雪混合；NWS 的 sleet 指 ice pellets（冰粒），同名異義，卡片依英式/ WMO 用法。ja 気象庁「みぞれ」。ko 기상청「진눈깨비」。de DWD「Schneeregen」。fr MF「pluie et neige mêlées」。es AEMET「aguanieve」。",
+    "sources": [
+      "WMO Manual on Codes, code table 4677（ww=68–69, 83–84 rain/snow mixed）：https://old.wmo.int/extranet/pages/prog/www/WMOCodes/WMO306_vI1/Publications/2012update/Sel9.pdf",
+      "気象庁 予報用語（天気）：https://www.jma.go.jp/jma/kishou/know/yougo_hp/tenki.html",
+      "DWD Wetter- und Klimalexikon：https://www.dwd.de/DE/service/lexikon/lexikon_node.html",
+      "Météo-France Glossaire：https://meteofrance.com/meteo-a-z/glossaire",
+      "AEMET 預報用語與圖示說明：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda"
+    ]
+  },
+  "lightSnow": {
+    "meaning": "小雪（24 小时降雪量 2.5 mm 以下）",
+    "zh-Hans": "小雪",
+    "zh-Hant": "小雪",
+    "en": "Light snow",
+    "ja": "小雪",
+    "ko": "약한 눈",
+    "de": "Leichter Schneefall",
+    "fr": "Neige faible",
+    "es": "Nieve débil",
+    "notes": "WMO 71。ja 気象庁「小雪」。ko 기상청 強度「약한 눈」。de DWD「leichter Schneefall」。es AEMET「nieve débil」。",
+    "sources": [
+      "WMO Manual on Codes, code table 4677（ww=71 snow, slight）：https://old.wmo.int/extranet/pages/prog/www/WMOCodes/WMO306_vI1/Publications/2012update/Sel9.pdf",
+      "気象庁 予報用語（天気）：https://www.jma.go.jp/jma/kishou/know/yougo_hp/tenki.html",
+      "DWD Wetter- und Klimalexikon：https://www.dwd.de/DE/service/lexikon/lexikon_node.html",
+      "AEMET 預報用語與圖示說明：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda"
+    ]
+  },
+  "snow": {
+    "meaning": "中雪（24 小时降雪量 2.5–5 mm）",
+    "zh-Hans": "中雪",
+    "zh-Hant": "中雪",
+    "en": "Moderate snow",
+    "ja": "雪",
+    "ko": "눈",
+    "de": "Mäßiger Schneefall",
+    "fr": "Neige modérée",
+    "es": "Nieve moderada",
+    "notes": "WMO 72 = moderate snow。ja 気象庁不分中雪，預報用「雪」。de DWD 預報多作「Schneefall」。es AEMET 預報多作「Nieve」。",
+    "sources": [
+      "WMO Manual on Codes, code table 4677（ww=72 snow, moderate）：https://old.wmo.int/extranet/pages/prog/www/WMOCodes/WMO306_vI1/Publications/2012update/Sel9.pdf",
+      "気象庁 予報用語（天気）：https://www.jma.go.jp/jma/kishou/know/yougo_hp/tenki.html",
+      "DWD Wetter- und Klimalexikon：https://www.dwd.de/DE/service/lexikon/lexikon_node.html",
+      "AEMET 預報用語與圖示說明：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda"
+    ]
+  },
+  "heavySnow": {
+    "meaning": "大雪（24 小时降雪量 5 mm 以上）",
+    "zh-Hans": "大雪",
+    "zh-Hant": "大雪",
+    "en": "Heavy snow",
+    "ja": "大雪",
+    "ko": "대설",
+    "de": "Starker Schneefall",
+    "fr": "Forte neige",
+    "es": "Nieve fuerte",
+    "notes": "WMO 73 = heavy snow。ja 気象庁「大雪」。ko 기상청「대설」。de DWD「starker Schneefall」。fr MF「forte neige」。es AEMET「nieve fuerte」。",
+    "sources": [
+      "WMO Manual on Codes, code table 4677（ww=73 snow, heavy）：https://old.wmo.int/extranet/pages/prog/www/WMOCodes/WMO306_vI1/Publications/2012update/Sel9.pdf",
+      "気象庁 予報用語（天気）：https://www.jma.go.jp/jma/kishou/know/yougo_hp/tenki.html",
+      "DWD Wetter- und Klimalexikon：https://www.dwd.de/DE/service/lexikon/lexikon_node.html",
+      "AEMET 預報用語與圖示說明：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda"
+    ]
+  },
+  "blizzard": {
+    "meaning": "暴雪（中国气象用语：很强的降雪，不一定有大风）",
+    "zh-Hans": "暴雪",
+    "zh-Hant": "暴雪",
+    "en": "Very heavy snow",
+    "ja": "非常に強い雪",
+    "ko": "폭설",
+    "de": "Extremer Schneefall",
+    "fr": "Très forte neige",
+    "es": "Nieve muy fuerte",
+    "notes": "中國「暴雪」只指降雪很強，不要求大風；zh-Hant CWA 亦無「暴雪」分級，沿用此詞。en 依指示避開 Blizzard（NWS 定義為降雪＋持續風 ≥35 mph、能見度 <1/4 mile），改用 Very heavy snow。ja 気象庁「暴風雪」含強風，無風時宜作「大雪」。de「Schneesturm」、fr「tempête de neige」、es「ventisca」均含大風，故分別用 Extremer Schneefall / Très forte neige / Nieve muy fuerte。ko「폭설」不強調風。 [Claude review: ja → 非常に強い雪]",
+    "sources": [
+      "WMO Manual on Codes, code table 4677（ww=73–75, 85–86）：https://old.wmo.int/extranet/pages/prog/www/WMOCodes/WMO306_vI1/Publications/2012update/Sel9.pdf",
+      "気象庁 予報用語（天気）：https://www.jma.go.jp/jma/kishou/know/yougo_hp/tenki.html",
+      "DWD Wetter- und Klimalexikon：https://www.dwd.de/DE/service/lexikon/lexikon_node.html",
+      "Météo-France Glossaire：https://meteofrance.com/meteo-a-z/glossaire",
+      "AEMET 預報用語與圖示說明：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda",
+      "NWS Blizzard definition（sustained wind ≥35 mph, visibility <1/4 mi）"
+    ]
+  },
+  "mist": {
+    "meaning": "薄雾（能见度 1–10 km 的轻雾）",
+    "zh-Hans": "薄雾",
+    "zh-Hant": "薄霧",
+    "en": "Mist",
+    "ja": "もや",
+    "ko": "박무",
+    "de": "Feuchter Dunst",
+    "fr": "Brume",
+    "es": "Bruma",
+    "notes": "WMO mist = 能見度 1–10 km；HKO 圖示「薄霧」、並定義 1 km 以上為薄霧。ja 気象庁「もや」(1–10 km)。ko 기상청「박무」。de DWD 的「Dunst」兼指乾/濕霾，薄霧（濕性）用「Feuchter Dunst」；能見度 <1 km 才是 Nebel。fr MF 定義 brume 為能見度 1–5 km。es AEMET「Bruma」。",
+    "sources": [
+      "香港天文台（HKO）天氣術語（霧／薄霧／煙霞）：https://www.hko.gov.hk/tc/wxinfo/currwx/flw_description/flw.htm",
+      "WMO Manual on Codes, code table 4677（ww=10 mist）：https://old.wmo.int/extranet/pages/prog/www/WMOCodes/WMO306_vI1/Publications/2012update/Sel9.pdf",
+      "気象庁 予報用語（天気）：https://www.jma.go.jp/jma/kishou/know/yougo_hp/tenki.html",
+      "DWD Wetterlexikon „Dunst“：https://www.dwd.de/DE/service/lexikon/begriffe/D/Dunst.html",
+      "Météo-France Glossaire（Brume）：https://meteofrance.com/meteo-a-z/glossaire",
+      "AEMET 預報用語與圖示說明（Bruma）：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda"
+    ]
+  },
+  "denseFog": {
+    "meaning": "浓雾（能见度低于 500 m）",
+    "zh-Hans": "浓雾",
+    "zh-Hant": "濃霧",
+    "en": "Dense fog",
+    "ja": "濃霧",
+    "ko": "짙은 안개",
+    "de": "Dichter Nebel",
+    "fr": "Brouillard dense",
+    "es": "Niebla densa",
+    "notes": "中國分級：濃霧能見度 <500 m（強濃霧 <50 m）。WMO 只有 fog（<1 km），「dense fog」為各國預報慣用強度詞。ja 気象庁「濃霧」。ko 기상청「짙은 안개」。de DWD「dichter Nebel」。fr MF「brouillard dense」。es AEMET「niebla densa」。",
+    "sources": [
+      "WMO Manual on Codes, code table 4677（ww=40–49 fog）：https://old.wmo.int/extranet/pages/prog/www/WMOCodes/WMO306_vI1/Publications/2012update/Sel9.pdf",
+      "気象庁 予報用語（天気）：https://www.jma.go.jp/jma/kishou/know/yougo_hp/tenki.html",
+      "DWD Wetter- und Klimalexikon：https://www.dwd.de/DE/service/lexikon/lexikon_node.html",
+      "Météo-France Glossaire（Brouillard）：https://meteofrance.com/meteo-a-z/glossaire",
+      "AEMET 預報用語與圖示說明：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda"
+    ]
+  },
+  "severeFog": {
+    "meaning": "强浓雾（能见度很低的浓雾，中国分级 <50 m）",
+    "zh-Hans": "强浓雾",
+    "zh-Hant": "強濃霧",
+    "en": "Very dense fog",
+    "ja": "強濃霧",
+    "ko": "매우 짙은 안개",
+    "de": "Sehr dichter Nebel",
+    "fr": "Brouillard très dense",
+    "es": "Niebla muy densa",
+    "notes": "中國氣象分級「強濃霧」= 能見度 <50 m；WMO 無此級。ja 気象庁 只用「濃霧」，卡片借用中國分級的「強濃霧」。de/fr/es 以「sehr dicht／très dense／muy densa」加程度。ko「매우 짙은 안개」。",
+    "sources": [
+      "WMO Manual on Codes, code table 4677（fog 強度）：https://old.wmo.int/extranet/pages/prog/www/WMOCodes/WMO306_vI1/Publications/2012update/Sel9.pdf",
+      "気象庁 予報用語（天気）：https://www.jma.go.jp/jma/kishou/know/yougo_hp/tenki.html",
+      "DWD Wetter- und Klimalexikon：https://www.dwd.de/DE/service/lexikon/lexikon_node.html",
+      "Météo-France Glossaire：https://meteofrance.com/meteo-a-z/glossaire",
+      "AEMET 預報用語與圖示說明：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda"
+    ]
+  },
+  "freezingFog": {
+    "meaning": "冻雾（雾滴过冷，形成雾凇；WMO 48）",
+    "zh-Hans": "冻雾",
+    "zh-Hant": "凍霧",
+    "en": "Freezing fog",
+    "ja": "着氷性の霧",
+    "ko": "착빙 안개",
+    "de": "Gefrierender Nebel",
+    "fr": "Brouillard givrant",
+    "es": "Niebla engelante",
+    "notes": "WMO 48 = fog depositing rime（凍霧）。ja 気象庁「着氷性の霧」（6 字）。ko 기상청「착빙안개」。de DWD「gefrierender Nebel」。fr MF 明確定義「brouillard givrant」為過冷霧滴。es AEMET「niebla engelante」。",
+    "sources": [
+      "WMO Manual on Codes, code table 4677（ww=48 fog depositing rime）：https://old.wmo.int/extranet/pages/prog/www/WMOCodes/WMO306_vI1/Publications/2012update/Sel9.pdf",
+      "気象庁 予報用語（天気）：https://www.jma.go.jp/jma/kishou/know/yougo_hp/tenki.html",
+      "DWD Wetter- und Klimalexikon：https://www.dwd.de/DE/service/lexikon/lexikon_node.html",
+      "Météo-France Glossaire（Brouillard givrant）：https://meteofrance.com/meteo-a-z/glossaire",
+      "AEMET 預報用語與圖示說明：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda"
+    ]
+  },
+  "moderateHaze": {
+    "meaning": "中度霾（中国霾分级）",
+    "zh-Hans": "中度霾",
+    "zh-Hant": "中度霾",
+    "en": "Moderate haze",
+    "ja": "中程度の煙霧",
+    "ko": "중간 연무",
+    "de": "Mäßiger Dunst",
+    "fr": "Brume sèche modérée",
+    "es": "Calima moderada",
+    "notes": "中國霾分級（輕度／中度／重度／嚴重），各國氣象局多無此細分，故以官方「霾／煙霧／Dunst／brume sèche／calima」加程度詞。ja「中程度の煙霧」6 字、ko「중간 연무」非固定術語。",
+    "sources": [
+      "香港天文台（HKO）天氣術語（煙霞）：https://www.hko.gov.hk/tc/wxinfo/currwx/flw_description/flw.htm",
+      "気象庁 予報用語（天気，煙霧）：https://www.jma.go.jp/jma/kishou/know/yougo_hp/tenki.html",
+      "DWD Wetter- und Klimalexikon：https://www.dwd.de/DE/service/lexikon/lexikon_node.html",
+      "AEMET 預報用語與圖示說明（Calima）：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda"
+    ]
+  },
+  "heavyHaze": {
+    "meaning": "重度霾（中国霾分级）",
+    "zh-Hans": "重度霾",
+    "zh-Hant": "重度霾",
+    "en": "Heavy haze",
+    "ja": "濃い煙霧",
+    "ko": "짙은 연무",
+    "de": "Starker Dunst",
+    "fr": "Brume sèche dense",
+    "es": "Calima densa",
+    "notes": "同上，為中國霾分級的第三級；各語言以官方霾詞加「濃／強」義。ja「濃い煙霧」、ko「짙은 연무」為描述性組合，非気象庁／기상청固定分級。",
+    "sources": [
+      "香港天文台（HKO）天氣術語（煙霞）：https://www.hko.gov.hk/tc/wxinfo/currwx/flw_description/flw.htm",
+      "気象庁 予報用語（天気，煙霧）：https://www.jma.go.jp/jma/kishou/know/yougo_hp/tenki.html",
+      "DWD Wetter- und Klimalexikon：https://www.dwd.de/DE/service/lexikon/lexikon_node.html",
+      "AEMET 預報用語與圖示說明（Calima）：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda"
+    ]
+  },
+  "severeHaze": {
+    "meaning": "严重霾（中国霾分级最高级）",
+    "zh-Hans": "严重霾",
+    "zh-Hant": "嚴重霾",
+    "en": "Severe haze",
+    "ja": "非常に濃い煙霧",
+    "ko": "극심한 연무",
+    "de": "Sehr starker Dunst",
+    "fr": "Brume sèche très dense",
+    "es": "Calima muy densa",
+    "notes": "中國霾分級最高級。ja「非常に濃い煙霧」7 字，略超 6 字上限，因無更短的正式組合；ko「극심한 연무」。fr「Brume sèche très dense」恰 22 字。",
+    "sources": [
+      "香港天文台（HKO）天氣術語（煙霞）：https://www.hko.gov.hk/tc/wxinfo/currwx/flw_description/flw.htm",
+      "気象庁 予報用語（天気，煙霧）：https://www.jma.go.jp/jma/kishou/know/yougo_hp/tenki.html",
+      "DWD Wetter- und Klimalexikon：https://www.dwd.de/DE/service/lexikon/lexikon_node.html",
+      "AEMET 預報用語與圖示說明（Calima）：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda"
+    ]
+  },
+  "floatingDust": {
+    "meaning": "浮尘（悬浮在空中的沙尘）",
+    "zh-Hans": "浮尘",
+    "zh-Hant": "浮塵",
+    "en": "Floating dust",
+    "ja": "ちり煙霧",
+    "ko": "부유먼지",
+    "de": "Schwebstaub",
+    "fr": "Poussières en suspens",
+    "es": "Polvo en suspensión",
+    "notes": "WMO 06 為 widespread dust in suspension；en 卡片短作 Floating dust（中國氣象局英譯亦用 floating dust）。de DWD「Schwebstaub」。fr 正式語「poussières en suspension」24 字，卡片縮為「poussières en suspens」20 字（en suspens 即「懸浮中」）。es AEMET「polvo en suspensión」。ja「浮遊塵」、ko「부유먼지」為描述性標準詞。 [Claude review: ja → ちり煙霧]",
+    "sources": [
+      "WMO Manual on Codes, code table 4677（ww=06 dust in suspension）：https://old.wmo.int/extranet/pages/prog/www/WMOCodes/WMO306_vI1/Publications/2012update/Sel9.pdf",
+      "DWD Wetter- und Klimalexikon：https://www.dwd.de/DE/service/lexikon/lexikon_node.html",
+      "AEMET 預報用語與圖示說明：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda",
+      "気象庁 予報用語（天気，砂じん）：https://www.jma.go.jp/jma/kishou/know/yougo_hp/tenki.html"
+    ]
+  },
+  "blowingSand": {
+    "meaning": "扬沙（风把沙粒卷到空中）",
+    "zh-Hans": "扬沙",
+    "zh-Hant": "揚沙",
+    "en": "Blowing sand",
+    "ja": "高い砂じん",
+    "ko": "날린모래",
+    "de": "Sandtreiben",
+    "fr": "Sable soulevé",
+    "es": "Arena en suspensión",
+    "notes": "WMO 07 = dust or sand raised by wind。ja 気象庁「砂じん」（風で砂・ちりが舞う現象）。ko「날림먼지」為 기상청 用語。de「Sandtreiben」為德文氣象慣用詞（DWD 另有 Sandsturm）。fr 取「sable soulevé」描述 WMO 07；es AEMET 無單獨揚沙圖示，用「arena en suspensión」。 [Claude review: ja → 高い砂じん] [Claude review: ko → 날린모래]",
+    "sources": [
+      "WMO Manual on Codes, code table 4677（ww=07 dust or sand raised by wind）：https://old.wmo.int/extranet/pages/prog/www/WMOCodes/WMO306_vI1/Publications/2012update/Sel9.pdf",
+      "気象庁 予報用語（天気，砂じん）：https://www.jma.go.jp/jma/kishou/know/yougo_hp/tenki.html",
+      "DWD Wetter- und Klimalexikon：https://www.dwd.de/DE/service/lexikon/lexikon_node.html",
+      "AEMET 預報用語與圖示說明：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda"
+    ]
+  },
+  "sandstorm": {
+    "meaning": "沙尘暴（沙尘被强风卷起，能见度显著下降）",
+    "zh-Hans": "沙尘暴",
+    "zh-Hant": "沙塵暴",
+    "en": "Sandstorm",
+    "ja": "砂じん嵐",
+    "ko": "모래폭풍",
+    "de": "Sandsturm",
+    "fr": "Tempête de sable",
+    "es": "Tormenta de arena",
+    "notes": "WMO 30–35。ja 気象庁 15 種天気之「砂じん嵐」（4 字）。ko 기상청「모래폭풍」。de DWD「Sandsturm」。fr MF「tempête de sable」。es AEMET「tormenta de arena」。",
+    "sources": [
+      "WMO Manual on Codes, code table 4677（ww=30–35 sandstorm）：https://old.wmo.int/extranet/pages/prog/www/WMOCodes/WMO306_vI1/Publications/2012update/Sel9.pdf",
+      "気象庁 予報用語（天気，砂じん嵐）：https://www.jma.go.jp/jma/kishou/know/yougo_hp/tenki.html",
+      "DWD Wetter- und Klimalexikon：https://www.dwd.de/DE/service/lexikon/lexikon_node.html",
+      "Météo-France Glossaire：https://meteofrance.com/meteo-a-z/glossaire",
+      "AEMET 預報用語與圖示說明：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda"
+    ]
+  },
+  "severeSandstorm": {
+    "meaning": "强沙尘暴（WMO severe sandstorm）",
+    "zh-Hans": "强沙尘暴",
+    "zh-Hant": "強沙塵暴",
+    "en": "Severe sandstorm",
+    "ja": "強い砂じん嵐",
+    "ko": "강한 모래폭풍",
+    "de": "Schwerer Sandsturm",
+    "fr": "Forte tempête de sable",
+    "es": "Tempestad de arena",
+    "notes": "WMO 33–35 稱 severe sandstorm；en 直接採用。ja「強い砂じん嵐」6 字。ko「강한 모래폭풍」。de「schwerer Sandsturm」。es AEMET 無「severe」固定級，用較強的「tempestad de arena」區別於「tormenta de arena」。fr「forte tempête de sable」22 字。",
+    "sources": [
+      "WMO Manual on Codes, code table 4677（ww=33–35 severe sandstorm）：https://old.wmo.int/extranet/pages/prog/www/WMOCodes/WMO306_vI1/Publications/2012update/Sel9.pdf",
+      "気象庁 予報用語（天気，砂じん嵐）：https://www.jma.go.jp/jma/kishou/know/yougo_hp/tenki.html",
+      "DWD Wetter- und Klimalexikon：https://www.dwd.de/DE/service/lexikon/lexikon_node.html",
+      "AEMET 預報用語與圖示說明：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda"
+    ]
+  },
+  "lightShower": {
+    "meaning": "小阵雨（弱的阵性降雨）",
+    "zh-Hans": "小阵雨",
+    "zh-Hant": "小陣雨",
+    "en": "Light showers",
+    "ja": "弱いにわか雨",
+    "ko": "약한 소나기",
+    "de": "Leichte Schauer",
+    "fr": "Averses faibles",
+    "es": "Chubascos débiles",
+    "notes": "WMO 80 = slight rain showers。ja 気象庁「弱いにわか雨」（6 字）。ko「약한 소나기」。de「leichte Schauer」。fr「averses faibles」。es「chubascos débiles」。",
+    "sources": [
+      "WMO Manual on Codes, code table 4677（ww=80 slight rain showers）：https://old.wmo.int/extranet/pages/prog/www/WMOCodes/WMO306_vI1/Publications/2012update/Sel9.pdf",
+      "気象庁 予報用語（天気）：https://www.jma.go.jp/jma/kishou/know/yougo_hp/tenki.html",
+      "DWD Wetter- und Klimalexikon：https://www.dwd.de/DE/service/lexikon/lexikon_node.html",
+      "AEMET 預報用語與圖示說明：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda"
+    ]
+  },
+  "heavyShower": {
+    "meaning": "强阵雨（强的阵性降雨）",
+    "zh-Hans": "强阵雨",
+    "zh-Hant": "強陣雨",
+    "en": "Heavy showers",
+    "ja": "強いにわか雨",
+    "ko": "강한 소나기",
+    "de": "Starke Schauer",
+    "fr": "Averses fortes",
+    "es": "Chubascos fuertes",
+    "notes": "WMO 81–82 = moderate/violent rain showers。ja「強いにわか雨」。ko「강한 소나기」。de「starke Schauer」。fr「averses fortes」。es「chubascos fuertes」。",
+    "sources": [
+      "WMO Manual on Codes, code table 4677（ww=81–82 rain showers）：https://old.wmo.int/extranet/pages/prog/www/WMOCodes/WMO306_vI1/Publications/2012update/Sel9.pdf",
+      "気象庁 予報用語（天気）：https://www.jma.go.jp/jma/kishou/know/yougo_hp/tenki.html",
+      "DWD Wetter- und Klimalexikon：https://www.dwd.de/DE/service/lexikon/lexikon_node.html",
+      "AEMET 預報用語與圖示說明：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda"
+    ]
+  },
+  "heavyStorm": {
+    "meaning": "大暴雨（中国气象用语：24 小时降雨 100 mm 以上）",
+    "zh-Hans": "大暴雨",
+    "zh-Hant": "大豪雨",
+    "en": "Torrential rain",
+    "ja": "非常に激しい雨",
+    "ko": "강한 호우",
+    "de": "Heftiger Starkregen",
+    "fr": "Pluies très intenses",
+    "es": "Lluvias muy intensas",
+    "notes": "中國大暴雨 = 24h 100–250 mm。zh-Hant 依 CWA 用「大豪雨」，但 CWA 門檻為 24h 350 mm；HKO「大暴雨」指 1h >100 mm，三者基準不同。en「Torrential rain」。ja 気象庁「非常に激しい雨」(50–80 mm/h)。de DWD 警告級「heftiger Starkregen」(25–40 l/m²/h)。fr MF「pluies très intenses」。es AEMET「lluvias muy intensas」。",
+    "sources": [
+      "中央氣象署（CWA）雨量分級 FAQ：https://www.cwa.gov.tw/V8/C/K/CommonFaq/rain_list.html",
+      "香港天文台（HKO）天氣術語（大暴雨：1h >100 mm）：https://www.hko.gov.hk/tc/wxinfo/currwx/flw_description/flw.htm",
+      "気象庁 予報用語（天気）：https://www.jma.go.jp/jma/kishou/know/yougo_hp/tenki.html",
+      "DWD Wetterlexikon „Starkregen“：https://www.dwd.de/DE/service/lexikon/begriffe/S/Starkregen.html",
+      "Météo-France Glossaire：https://meteofrance.com/meteo-a-z/glossaire",
+      "AEMET 預報用語與圖示說明：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda"
+    ]
+  },
+  "severeStorm": {
+    "meaning": "特大暴雨（中国气象用语：24 小时降雨 250 mm 以上）",
+    "zh-Hans": "特大暴雨",
+    "zh-Hant": "超大豪雨",
+    "en": "Extremely heavy rain",
+    "ja": "猛烈な雨",
+    "ko": "매우 강한 호우",
+    "de": "Extremer Starkregen",
+    "fr": "Pluies torrentielles",
+    "es": "Lluvias torrenciales",
+    "notes": "中國特大暴雨 = 24h ≥250 mm；CWA「超大豪雨」= 24h ≥500 mm；HKO「特大暴雨」= 1h >140 mm。en「Extremely heavy rain」19 字，符合 20 字上限。ja 気象庁「猛烈な雨」(80 mm/h 以上)。de「extremer Starkregen」。fr「pluies torrentielles」。es AEMET「lluvias torrenciales」。",
+    "sources": [
+      "中央氣象署（CWA）雨量分級 FAQ：https://www.cwa.gov.tw/V8/C/K/CommonFaq/rain_list.html",
+      "香港天文台（HKO）天氣術語（特大暴雨：1h >140 mm）：https://www.hko.gov.hk/tc/wxinfo/currwx/flw_description/flw.htm",
+      "気象庁 予報用語（天気）：https://www.jma.go.jp/jma/kishou/know/yougo_hp/tenki.html",
+      "DWD Wetterlexikon „Starkregen“：https://www.dwd.de/DE/service/lexikon/begriffe/S/Starkregen.html",
+      "Météo-France Glossaire：https://meteofrance.com/meteo-a-z/glossaire",
+      "AEMET 預報用語與圖示說明：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda"
+    ]
+  },
+  "extremeRain": {
+    "meaning": "极端降雨（破纪录或远超常态的降雨事件）",
+    "zh-Hans": "极端降雨",
+    "zh-Hant": "極端降雨",
+    "en": "Extreme rainfall",
+    "ja": "記録的な大雨",
+    "ko": "극한 호우",
+    "de": "Extremregen",
+    "fr": "Pluies extrêmes",
+    "es": "Lluvia extrema",
+    "notes": "泛指極端降雨事件，不是中國 24h 雨量分級的一級。ja 気象庁「記録的な大雨」(6 字)。ko 기상청 近年使用「극한 호우」。de「Extremregen」。fr「pluies extrêmes」。es「lluvia extrema」。",
+    "sources": [
+      "WMO Manual on Codes, code table 4677：https://old.wmo.int/extranet/pages/prog/www/WMOCodes/WMO306_vI1/Publications/2012update/Sel9.pdf",
+      "気象庁 予報用語（天気）：https://www.jma.go.jp/jma/kishou/know/yougo_hp/tenki.html",
+      "DWD Wetter- und Klimalexikon：https://www.dwd.de/DE/service/lexikon/lexikon_node.html",
+      "AEMET 預報用語與圖示說明：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda"
+    ]
+  },
+  "freezingDrizzle": {
+    "meaning": "冻毛毛雨（过冷毛毛雨，落地结冰）",
+    "zh-Hans": "冻毛毛雨",
+    "zh-Hant": "凍毛毛雨",
+    "en": "Freezing drizzle",
+    "ja": "着氷性の霧雨",
+    "ko": "어는 이슬비",
+    "de": "Gefrierender Sprühregen",
+    "fr": "Bruine verglaçante",
+    "es": "Llovizna engelante",
+    "notes": "WMO 26/56/57。de 全稱「gefrierender Nieselregen」24 字，略超 22 字上限，卡片縮為「Gefrierender Niesel」。ja 気象庁「着氷性の霧雨」（6 字）。ko「어는 이슬비」。fr「bruine verglaçante」。es「llovizna engelante」。 [Claude review: de → Gefrierender Sprühregen]",
+    "sources": [
+      "WMO Manual on Codes, code table 4677（ww=26, 56, 57）：https://old.wmo.int/extranet/pages/prog/www/WMOCodes/WMO306_vI1/Publications/2012update/Sel9.pdf",
+      "気象庁 予報用語（天気）：https://www.jma.go.jp/jma/kishou/know/yougo_hp/tenki.html",
+      "DWD Wetter- und Klimalexikon：https://www.dwd.de/DE/service/lexikon/lexikon_node.html",
+      "Météo-France Glossaire（Bruine）：https://meteofrance.com/meteo-a-z/glossaire",
+      "AEMET 預報用語與圖示說明：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda"
+    ]
+  },
+  "heavyThunder": {
+    "meaning": "强雷阵雨（强雷雨）",
+    "zh-Hans": "强雷阵雨",
+    "zh-Hant": "強雷陣雨",
+    "en": "Strong thunderstorms",
+    "ja": "激しい雷雨",
+    "ko": "강한 뇌우",
+    "de": "Schwere Gewitter",
+    "fr": "Orages violents",
+    "es": "Tormenta fuerte",
+    "notes": "WMO 無「強雷陣雨」專名，各語言用「強／激しい」加雷雨。en「Strong thunderstorms」恰 20 字。ja「激しい雷雨」。ko「강한 뇌우」。de「schwere Gewitter」。fr「orages violents」。es AEMET「tormenta fuerte」。",
+    "sources": [
+      "WMO Manual on Codes, code table 4677（ww=95–99）：https://old.wmo.int/extranet/pages/prog/www/WMOCodes/WMO306_vI1/Publications/2012update/Sel9.pdf",
+      "気象庁 予報用語（天気）：https://www.jma.go.jp/jma/kishou/know/yougo_hp/tenki.html",
+      "DWD Wetter- und Klimalexikon：https://www.dwd.de/DE/service/lexikon/lexikon_node.html",
+      "AEMET 預報用語與圖示說明：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda"
+    ]
+  },
+  "thunderHail": {
+    "meaning": "雷阵雨伴有冰雹",
+    "zh-Hans": "雷阵雨伴有冰雹",
+    "zh-Hant": "雷陣雨伴冰雹",
+    "en": "Thunderstorm with hail",
+    "ja": "雷雨とひょう",
+    "ko": "우박 동반 뇌우",
+    "de": "Gewitter mit Hagel",
+    "fr": "Orage avec grêle",
+    "es": "Tormenta con granizo",
+    "notes": "WMO 96/99 作 thunderstorm with hail（21 字），超 en 20 字上限，卡片縮為「Thunder with hail」。zh-Hant 正式作「雷陣雨伴有冰雹」，卡片縮為「雷陣雨伴冰雹」6 字。ja 気象庁「ひょう」。ko「우박 동반 뇌우」。de「Gewitter mit Hagel」。fr「orage avec grêle」。es「tormenta con granizo」。 [Claude review: en → Thunderstorm with hail]",
+    "sources": [
+      "WMO Manual on Codes, code table 4677（ww=96, 99 thunderstorm with hail）：https://old.wmo.int/extranet/pages/prog/www/WMOCodes/WMO306_vI1/Publications/2012update/Sel9.pdf",
+      "気象庁 予報用語（天気，ひょう）：https://www.jma.go.jp/jma/kishou/know/yougo_hp/tenki.html",
+      "DWD Wetter- und Klimalexikon：https://www.dwd.de/DE/service/lexikon/lexikon_node.html",
+      "AEMET 預報用語與圖示說明：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda"
+    ]
+  },
+  "snowShower": {
+    "meaning": "阵雪（阵性降雪）",
+    "zh-Hans": "阵雪",
+    "zh-Hant": "陣雪",
+    "en": "Snow showers",
+    "ja": "にわか雪",
+    "ko": "소낙눈",
+    "de": "Schneeschauer",
+    "fr": "Averses de neige",
+    "es": "Chubascos de nieve",
+    "notes": "WMO 85/86 = snow showers。ja 気象庁「にわか雪」。ko 기상청「소낙눈」。de「Schneeschauer」。fr「averses de neige」。es「chubascos de nieve」。",
+    "sources": [
+      "WMO Manual on Codes, code table 4677（ww=85–86 snow showers）：https://old.wmo.int/extranet/pages/prog/www/WMOCodes/WMO306_vI1/Publications/2012update/Sel9.pdf",
+      "気象庁 予報用語（天気）：https://www.jma.go.jp/jma/kishou/know/yougo_hp/tenki.html",
+      "DWD Wetter- und Klimalexikon：https://www.dwd.de/DE/service/lexikon/lexikon_node.html",
+      "AEMET 預報用語與圖示說明：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda"
+    ]
+  },
+  "snowGrains": {
+    "meaning": "米雪（细小、不透明的雪粒；WMO snow grains）",
+    "zh-Hans": "米雪",
+    "zh-Hant": "米雪",
+    "en": "Snow grains",
+    "ja": "霧雪",
+    "ko": "가루눈",
+    "de": "Schneegriesel",
+    "fr": "Grains de neige",
+    "es": "Granos de nieve",
+    "notes": "WMO 77 = snow grains；中文「米雪」為 WMO 對應詞。ja 気象庁「霧雪」（むせつ，snow grains），不要與「米雪／あられ」混淆。ko 기상청「가루눈」（粒徑 <1 mm）；「싸락눈」是雪丸/graupel（2–5 mm），不可混用。de DWD「Schneegriesel」。fr「grains de neige」。es「granos de nieve」。",
+    "sources": [
+      "WMO Manual on Codes, code table 4677（ww=77 snow grains）：https://old.wmo.int/extranet/pages/prog/www/WMOCodes/WMO306_vI1/Publications/2012update/Sel9.pdf",
+      "気象庁 予報用語（天気，霧雪）：https://www.jma.go.jp/jma/kishou/know/yougo_hp/tenki.html",
+      "기상청『지상기상관측지침』（가루눈＝snow grains，싸락눈＝snow pellets）",
+      "DWD Wetter- und Klimalexikon：https://www.dwd.de/DE/service/lexikon/lexikon_node.html",
+      "AEMET 預報用語與圖示說明：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda"
+    ]
+  },
+  "sleetShower": {
+    "meaning": "阵雨夹雪（阵性的雨雪混合降水）",
+    "zh-Hans": "阵雨夹雪",
+    "zh-Hant": "陣雨夾雪",
+    "en": "Sleet showers",
+    "ja": "にわかみぞれ",
+    "ko": "진눈깨비 소나기",
+    "de": "Schneeregenschauer",
+    "fr": "Averses de pluie/neige",
+    "es": "Chubascos de aguanieve",
+    "notes": "WMO 83/84 = rain and snow showers。ja 無固定複合詞，取「にわか」＋「みぞれ」；ko「진눈깨비 소나기」同為組合詞。de 作一字「Schneeregenschauer」。fr 正式說法「averses de pluie et neige」24 字，卡片縮為「averses de pluie/neige」22 字。es「chubascos de aguanieve」22 字。",
+    "sources": [
+      "WMO Manual on Codes, code table 4677（ww=83–84 rain and snow showers）：https://old.wmo.int/extranet/pages/prog/www/WMOCodes/WMO306_vI1/Publications/2012update/Sel9.pdf",
+      "気象庁 予報用語（天気，みぞれ）：https://www.jma.go.jp/jma/kishou/know/yougo_hp/tenki.html",
+      "DWD Wetter- und Klimalexikon：https://www.dwd.de/DE/service/lexikon/lexikon_node.html",
+      "AEMET 預報用語與圖示說明：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda"
+    ]
+  },
+  "wind.n": {
+    "meaning": "北风（完整风向写法）",
+    "zh-Hans": "北风",
+    "zh-Hant": "北風",
+    "en": "N wind",
+    "ja": "北風",
+    "ko": "북풍",
+    "de": "Nordwind",
+    "fr": "Vent de nord",
+    "es": "Viento del norte",
+    "notes": "en 用方位縮寫＋wind（Met Office/NWS App 常見「N wind」或單寫「N」）；因卡片要完整「X 風」寫法，選 N wind。ja 気象庁預報文作「北の風」，卡片用「北風」。ko 기상청「북풍」。es AEMET 圖示標「Del norte (N)」，完整作「viento del norte」。",
+    "sources": [
+      "気象庁 予報用語：https://www.jma.go.jp/jma/kishou/know/yougo_hp/tenki.html",
+      "기상청 날씨 아이콘 설명：http://www.kma.go.kr/weather/icon_info.html",
+      "DWD Wetter- und Klimalexikon：https://www.dwd.de/DE/service/lexikon/lexikon_node.html",
+      "AEMET 預報用語與圖示說明（Viento）：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda"
+    ]
+  },
+  "wind.ne": {
+    "meaning": "东北风（完整风向写法）",
+    "zh-Hans": "东北风",
+    "zh-Hant": "東北風",
+    "en": "NE wind",
+    "ja": "北東風",
+    "ko": "북동풍",
+    "de": "Nordostwind",
+    "fr": "Vent de nord-est",
+    "es": "Viento del nordeste",
+    "notes": "ja 気象庁作「北東の風」，卡片「北東風」。de「Nordostwind」。fr「vent de nord-est」。es AEMET「viento del nordeste」。",
+    "sources": [
+      "気象庁 予報用語：https://www.jma.go.jp/jma/kishou/know/yougo_hp/tenki.html",
+      "기상청 날씨 아이콘 설명：http://www.kma.go.kr/weather/icon_info.html",
+      "DWD Wetter- und Klimalexikon：https://www.dwd.de/DE/service/lexikon/lexikon_node.html",
+      "AEMET 預報用語與圖示說明（Viento）：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda"
+    ]
+  },
+  "wind.e": {
+    "meaning": "东风（完整风向写法）",
+    "zh-Hans": "东风",
+    "zh-Hant": "東風",
+    "en": "E wind",
+    "ja": "東風",
+    "ko": "동풍",
+    "de": "Ostwind",
+    "fr": "Vent d'est",
+    "es": "Viento del este",
+    "notes": "ja 気象庁「東の風」，卡片「東風」。de「Ostwind」。fr「vent d'est」。es AEMET「viento del este」。",
+    "sources": [
+      "気象庁 予報用語：https://www.jma.go.jp/jma/kishou/know/yougo_hp/tenki.html",
+      "기상청 날씨 아이콘 설명：http://www.kma.go.kr/weather/icon_info.html",
+      "DWD Wetter- und Klimalexikon：https://www.dwd.de/DE/service/lexikon/lexikon_node.html",
+      "AEMET 預報用語與圖示說明（Viento）：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda"
+    ]
+  },
+  "wind.se": {
+    "meaning": "东南风（完整风向写法）",
+    "zh-Hans": "东南风",
+    "zh-Hant": "東南風",
+    "en": "SE wind",
+    "ja": "南東風",
+    "ko": "남동풍",
+    "de": "Südostwind",
+    "fr": "Vent de sud-est",
+    "es": "Viento del sudeste",
+    "notes": "ja 気象庁「南東の風」，卡片「南東風」。de「Südostwind」。fr「vent de sud-est」。es AEMET「viento del sudeste」（AEMET 用 sudeste，不用 sureste）。",
+    "sources": [
+      "気象庁 予報用語：https://www.jma.go.jp/jma/kishou/know/yougo_hp/tenki.html",
+      "기상청 날씨 아이콘 설명：http://www.kma.go.kr/weather/icon_info.html",
+      "DWD Wetter- und Klimalexikon：https://www.dwd.de/DE/service/lexikon/lexikon_node.html",
+      "AEMET 預報用語與圖示說明（Viento）：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda"
+    ]
+  },
+  "wind.sw": {
+    "meaning": "西南风（完整风向写法）",
+    "zh-Hans": "西南风",
+    "zh-Hant": "西南風",
+    "en": "SW wind",
+    "ja": "南西風",
+    "ko": "남서풍",
+    "de": "Südwestwind",
+    "fr": "Vent de sud-ouest",
+    "es": "Viento del suroeste",
+    "notes": "ja 気象庁「南西の風」，卡片「南西風」。de「Südwestwind」。fr「vent de sud-ouest」。es AEMET「viento del suroeste」。",
+    "sources": [
+      "気象庁 予報用語：https://www.jma.go.jp/jma/kishou/know/yougo_hp/tenki.html",
+      "기상청 날씨 아이콘 설명：http://www.kma.go.kr/weather/icon_info.html",
+      "DWD Wetter- und Klimalexikon：https://www.dwd.de/DE/service/lexikon/lexikon_node.html",
+      "AEMET 預報用語與圖示說明（Viento）：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda"
+    ]
+  },
+  "wind.s": {
+    "meaning": "南风（完整风向写法）",
+    "zh-Hans": "南风",
+    "zh-Hant": "南風",
+    "en": "S wind",
+    "ja": "南風",
+    "ko": "남풍",
+    "de": "Südwind",
+    "fr": "Vent de sud",
+    "es": "Viento del sur",
+    "notes": "ja 気象庁「南の風」，卡片「南風」。de「Südwind」。fr「vent de sud」。es AEMET「viento del sur」。",
+    "sources": [
+      "気象庁 予報用語：https://www.jma.go.jp/jma/kishou/know/yougo_hp/tenki.html",
+      "기상청 날씨 아이콘 설명：http://www.kma.go.kr/weather/icon_info.html",
+      "DWD Wetter- und Klimalexikon：https://www.dwd.de/DE/service/lexikon/lexikon_node.html",
+      "AEMET 預報用語與圖示說明（Viento）：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda"
+    ]
+  },
+  "wind.w": {
+    "meaning": "西风（完整风向写法）",
+    "zh-Hans": "西风",
+    "zh-Hant": "西風",
+    "en": "W wind",
+    "ja": "西風",
+    "ko": "서풍",
+    "de": "Westwind",
+    "fr": "Vent d'ouest",
+    "es": "Viento del oeste",
+    "notes": "ja 気象庁「西の風」，卡片「西風」。de「Westwind」。fr「vent d'ouest」。es AEMET「viento del oeste」。",
+    "sources": [
+      "気象庁 予報用語：https://www.jma.go.jp/jma/kishou/know/yougo_hp/tenki.html",
+      "기상청 날씨 아이콘 설명：http://www.kma.go.kr/weather/icon_info.html",
+      "DWD Wetter- und Klimalexikon：https://www.dwd.de/DE/service/lexikon/lexikon_node.html",
+      "AEMET 預報用語與圖示說明（Viento）：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda"
+    ]
+  },
+  "wind.nw": {
+    "meaning": "西北风（完整风向写法）",
+    "zh-Hans": "西北风",
+    "zh-Hant": "西北風",
+    "en": "NW wind",
+    "ja": "北西風",
+    "ko": "북서풍",
+    "de": "Nordwestwind",
+    "fr": "Vent de nord-ouest",
+    "es": "Viento del noroeste",
+    "notes": "ja 気象庁「北西の風」，卡片「北西風」。de「Nordwestwind」。fr「vent de nord-ouest」（18 字）。es AEMET「viento del noroeste」（19 字）。",
+    "sources": [
+      "気象庁 予報用語：https://www.jma.go.jp/jma/kishou/know/yougo_hp/tenki.html",
+      "기상청 날씨 아이콘 설명：http://www.kma.go.kr/weather/icon_info.html",
+      "DWD Wetter- und Klimalexikon：https://www.dwd.de/DE/service/lexikon/lexikon_node.html",
+      "AEMET 預報用語與圖示說明（Viento）：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda"
+    ]
+  },
+  "aqi.1": {
+    "meaning": "空气质量指数（中国 AQI）一级：优",
+    "zh-Hans": "优",
+    "zh-Hant": "良好",
+    "en": "Good",
+    "ja": "良い",
+    "ko": "좋음",
+    "de": "Gut",
+    "fr": "Bon",
+    "es": "Buena",
+    "notes": "中國 AQI 六級（HJ 633-2012）；en 用中國官方英譯 Excellent/Good/Lightly polluted/Moderately polluted/Heavily polluted/Severely polluted。其他語言取通用空氣品質說法，非當地法定分級（如韓國 AQI 只分 좋음/보통/나쁨/매우 나쁨）。 [Claude review: en → Good]",
+    "sources": [
+      "HJ 633-2012《環境空氣質量指數（AQI）技術規定》（中國生態環境部）"
+    ],
+    "note": "Non-Chinese languages follow the US EPA wording (same breakpoints); zh-Hant follows Taiwan MOENV."
+  },
+  "aqi.2": {
+    "meaning": "空气质量指数（中国 AQI）二级：良",
+    "zh-Hans": "良",
+    "zh-Hant": "普通",
+    "en": "Moderate",
+    "ja": "普通",
+    "ko": "보통",
+    "de": "Mäßig",
+    "fr": "Modéré",
+    "es": "Moderada",
+    "notes": "同 AQI 一級說明；en 為中國官方英譯 Good，切勿與 WHO 空氣品質指南的「good」混淆。 [Claude review: en → Moderate]",
+    "sources": [
+      "HJ 633-2012《環境空氣質量指數（AQI）技術規定》（中國生態環境部）"
+    ],
+    "note": "Non-Chinese languages follow the US EPA wording (same breakpoints); zh-Hant follows Taiwan MOENV."
+  },
+  "aqi.3": {
+    "meaning": "空气质量指数（中国 AQI）三级：轻度污染",
+    "zh-Hans": "轻度污染",
+    "zh-Hant": "對敏感族群不健康",
+    "en": "Unhealthy for some",
+    "ja": "敏感な人に不健康",
+    "ko": "민감군 나쁨",
+    "de": "Ungesund für Empfindliche",
+    "fr": "Mauvais pour les sensibles",
+    "es": "Dañina para sensibles",
+    "notes": "中國 AQI 三級。ja「軽度汚染」、ko「약간 나쁨」為對應說法；韓國官方 AQI 無此級。de「leicht belastet」為德國空氣品質常用負荷級。 [Claude review: en → Unhealthy for some]",
+    "sources": [
+      "HJ 633-2012《環境空氣質量指數（AQI）技術規定》（中國生態環境部）"
+    ],
+    "note": "Non-Chinese languages follow the US EPA wording (same breakpoints); zh-Hant follows Taiwan MOENV."
+  },
+  "aqi.4": {
+    "meaning": "空气质量指数（中国 AQI）四级：中度污染",
+    "zh-Hans": "中度污染",
+    "zh-Hant": "對所有族群不健康",
+    "en": "Unhealthy",
+    "ja": "不健康",
+    "ko": "나쁨",
+    "de": "Ungesund",
+    "fr": "Mauvais",
+    "es": "Dañina",
+    "notes": "中國 AQI 四級。en 為中國官方英譯（19 字）。ko 對應 기상청/에어코리아 的「나쁨」。es「contaminación moderada」恰 22 字。 [Claude review: en → Unhealthy]",
+    "sources": [
+      "HJ 633-2012《環境空氣質量指數（AQI）技術規定》（中國生態環境部）"
+    ],
+    "note": "Non-Chinese languages follow the US EPA wording (same breakpoints); zh-Hant follows Taiwan MOENV."
+  },
+  "aqi.5": {
+    "meaning": "空气质量指数（中国 AQI）五级：重度污染",
+    "zh-Hans": "重度污染",
+    "zh-Hant": "非常不健康",
+    "en": "Very unhealthy",
+    "ja": "非常に不健康",
+    "ko": "매우 나쁨",
+    "de": "Sehr ungesund",
+    "fr": "Très mauvais",
+    "es": "Muy dañina",
+    "notes": "中國 AQI 五級。ko 對應「매우 나쁨」。de「stark belastet」。es 用「contaminación alta」避免與「grave」的法律含義混淆。 [Claude review: en → Very unhealthy]",
+    "sources": [
+      "HJ 633-2012《環境空氣質量指數（AQI）技術規定》（中國生態環境部）"
+    ],
+    "note": "Non-Chinese languages follow the US EPA wording (same breakpoints); zh-Hant follows Taiwan MOENV."
+  },
+  "aqi.6": {
+    "meaning": "空气质量指数（中国 AQI）六级：严重污染",
+    "zh-Hans": "严重污染",
+    "zh-Hant": "危害",
+    "en": "Hazardous",
+    "ja": "危険",
+    "ko": "위험",
+    "de": "Gefährlich",
+    "fr": "Dangereux",
+    "es": "Peligrosa",
+    "notes": "中國 AQI 最高級。ja「深刻な汚染」、ko「심각한 오염」、fr「pollution très forte」、es「contaminación muy alta」（22 字）均為通用對應說法。 [Claude review: en → Hazardous]",
+    "sources": [
+      "HJ 633-2012《環境空氣質量指數（AQI）技術規定》（中國生態環境部）"
+    ],
+    "note": "Non-Chinese languages follow the US EPA wording (same breakpoints); zh-Hant follows Taiwan MOENV."
+  },
+  "uv.low": {
+    "meaning": "紫外线指数 0–2（WHO：低）",
+    "zh-Hans": "弱",
+    "zh-Hant": "低量級",
+    "en": "Low",
+    "ja": "弱い",
+    "ko": "약함",
+    "de": "Niedrig",
+    "fr": "Faible",
+    "es": "Bajo",
+    "notes": "WHO UV Index 四級制（low/moderate/high/very high）。zh-Hant 依 CWA 紫外線分級用「低量級」；CWA 另有「危險級」(≥11)，本表四級制將其併入 uv.veryHigh。de DWD 用「niedrig」，fr MF 用「faible」，es AEMET 用「bajo」。",
+    "sources": [
+      "WHO Global Solar UV Index: A Practical Guide (2002)",
+      "中央氣象署紫外線指數（UVI，低量級 0–2）：https://www.cwa.gov.tw/V8/assets/pdf/fcst/data/MFC_uviknowledge.pdf",
+      "気象庁・環境省「UVインデックス」5 段階区分（弱い／中程度／強い／非常に強い／極端に強い）",
+      "AEMET 預報用語與圖示說明（Índice UV bajo）：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda"
+    ]
+  },
+  "uv.moderate": {
+    "meaning": "紫外线指数 3–5（WHO：中等）",
+    "zh-Hans": "中等",
+    "zh-Hant": "中量級",
+    "en": "Moderate",
+    "ja": "中程度",
+    "ko": "보통",
+    "de": "Mittel",
+    "fr": "Modéré",
+    "es": "Moderado",
+    "notes": "CWA「中量級」(3–5)；ja 気象庁・環境省「中程度」；ko 기상청「보통」；de DWD「mittel」；fr MF「modéré」；es AEMET「moderado」。",
+    "sources": [
+      "WHO Global Solar UV Index: A Practical Guide (2002)",
+      "中央氣象署紫外線指數（UVI，中量級 3–5）：https://www.cwa.gov.tw/V8/assets/pdf/fcst/data/MFC_uviknowledge.pdf",
+      "気象庁・環境省「UVインデックス」5 段階区分（弱い／中程度／強い／非常に強い／極端に強い）",
+      "AEMET 預報用語與圖示說明（Índice UV moderado）：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda"
+    ]
+  },
+  "uv.high": {
+    "meaning": "紫外线指数 6–7（WHO：高）",
+    "zh-Hans": "强",
+    "zh-Hant": "高量級",
+    "en": "High",
+    "ja": "強い",
+    "ko": "강함",
+    "de": "Hoch",
+    "fr": "Élevé",
+    "es": "Alto",
+    "notes": "CWA「高量級」(6–7)；ja「強い」；ko「강함」；de DWD「hoch」；fr MF「élevé」；es AEMET「alto」。",
+    "sources": [
+      "WHO Global Solar UV Index: A Practical Guide (2002)",
+      "中央氣象署紫外線指數（UVI，高量級 6–7）：https://www.cwa.gov.tw/V8/assets/pdf/fcst/data/MFC_uviknowledge.pdf",
+      "気象庁・環境省「UVインデックス」5 段階区分（弱い／中程度／強い／非常に強い／極端に強い）",
+      "AEMET 預報用語與圖示說明（Índice UV alto）：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda"
+    ]
+  },
+  "uv.veryHigh": {
+    "meaning": "紫外线指数 8 及以上（WHO：很高／极高，本表不区分）",
+    "zh-Hans": "很强",
+    "zh-Hant": "過量級",
+    "en": "Very high",
+    "ja": "非常に強い",
+    "ko": "매우 강함",
+    "de": "Sehr hoch",
+    "fr": "Très élevé",
+    "es": "Muy alto",
+    "notes": "WHO 將 8–10 稱 very high、11+ 稱 extreme，本表合併。zh-Hant 依 CWA 用「過量級」(8–10)，CWA 的「危險級」(11+) 併入此級。ja「非常に強い」（「極端に強い」併入）；de DWD「sehr hoch」（extrem 併入）；fr「très élevé」（extrême 併入）；es AEMET「muy alto」。",
+    "sources": [
+      "WHO Global Solar UV Index: A Practical Guide (2002)",
+      "中央氣象署紫外線指數（UVI，過量級 8–10、危險級 11+）：https://www.cwa.gov.tw/V8/assets/pdf/fcst/data/MFC_uviknowledge.pdf",
+      "気象庁・環境省「UVインデックス」5 段階区分（弱い／中程度／強い／非常に強い／極端に強い）",
+      "AEMET 預報用語與圖示說明（Índice UV muy alto）：https://www.aemet.es/es/eltiempo/prediccion/municipios/ayuda"
+    ]
+  }
+}

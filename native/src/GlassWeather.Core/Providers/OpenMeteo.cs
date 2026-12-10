@@ -1,3 +1,4 @@
+using GlassWeather.Core.Text;
 using System.Text.Json;
 using static GlassWeather.Core.WeatherCodes;
 using static GlassWeather.Core.WeatherJson;
@@ -71,7 +72,7 @@ public sealed class OpenMeteo(IWeatherHttp http)
             time = now, temp, feels = Lerp("feels"), humidity = Lerp("humidity"), wind = Lerp("wind"),
             gust = Lerp("gust"), pressure = Lerp("pressure")
         });
-        foreach (var field in new[] { "windDeg", "precip", "cat", "isDay" })
+        foreach (var field in new[] { "windDeg", "precip", "cat", "detail", "isDay" })
         {
             var value = near.Get(field);
             if (value.ValueKind != JsonValueKind.Undefined) current = current.With((field, value));
@@ -109,6 +110,7 @@ public sealed class OpenMeteo(IWeatherHttp http)
             {
                 t, temp, humidity = Number("relative_humidity_2m"), feels = Number("apparent_temperature"),
                 cat = code.HasValue() ? FromWmo(code.Num(allowEmpty: true)) : null,
+                detail = code.HasValue() ? DetailFromWmo(code.Num(allowEmpty: true)) : null,
                 pop = Number("precipitation_probability"), precip = Number("precipitation"), pressure = Number("pressure_msl"),
                 wind = Number("wind_speed_10m"), windDeg = Number("wind_direction_10m"), gust = Number("wind_gusts_10m"),
                 isDay = day.HasValue() ? day.Truthy() : (bool?)null
@@ -123,12 +125,14 @@ public sealed class OpenMeteo(IWeatherHttp http)
             var max = Number("temperature_2m_max");
             if (max == null || hoursPerDate.GetValueOrDefault(date) < 20) return Null;
             var code = Column(d, "weather_code", i);
+            var fromHours = DailyCategory(hourly, date, tzOffset);
             return ToJson(new
             {
                 // daytime median of this model's own hours (backtest #4); Open-Meteo's daily code (the day's worst hour)
-                // only when the hours are missing
+                // only when the hours are missing (and then also gives the detail)
                 date, max, min = Number("temperature_2m_min"),
-                cat = DailyCategory(hourly, date, tzOffset) ?? (code.HasValue() ? FromWmo(code.Num(allowEmpty: true)) : null),
+                cat = fromHours ?? (code.HasValue() ? FromWmo(code.Num(allowEmpty: true)) : null),
+                detail = fromHours == null && code.HasValue() ? DetailFromWmo(code.Num(allowEmpty: true)) : null,
                 pop = Number("precipitation_probability_max"), sunrise = ToEpoch(Column(d, "sunrise", i).Text()),
                 sunset = ToEpoch(Column(d, "sunset", i).Text()), uv = Number("uv_index_max")
             });
@@ -178,7 +182,7 @@ public sealed class OpenMeteo(IWeatherHttp http)
     public async Task<IReadOnlyList<SearchPlace>> SearchAsync(string name, CancellationToken token)
     {
         var body = await GetAsync("https://geocoding-api.open-meteo.com/v1/search?" +
-            Query(("name", name), ("count", "10"), ("language", "zh"), ("format", "json")), token).ConfigureAwait(false);
+            Query(("name", name), ("count", "10"), ("language", RequestLanguage.OpenMeteo(Tr.Current.Code)), ("format", "json")), token).ConfigureAwait(false);
         return body.Get("results").Rows().Where(r => r.Num("latitude") != null && r.Num("longitude") != null)
             .Select(r => new SearchPlace(r.Text("name") ?? "", r.Num("latitude")!.Value, r.Num("longitude")!.Value,
                 string.Join(" · ", new[] { r.NonEmpty("admin2"), r.NonEmpty("admin1"), r.NonEmpty("country") }.OfType<string>()),

@@ -92,7 +92,7 @@ public static class PlaceRanking
         return result;
     }
 
-    // OpenStreetMap feature (Nominatim category/type, Photon osm_key/osm_value) → a short Chinese label, or null
+    // OpenStreetMap feature (Nominatim category/type, Photon osm_key/osm_value) → a place-kind code (shown as `place.kind.{code}`), or null
     public static string? OsmKind(string? key, string? value)
     {
         value ??= "";
@@ -100,57 +100,57 @@ public static class PlaceRanking
         {
             "amenity" => value switch
             {
-                "university" => "大学", "college" => "学院", "school" => "学校", "kindergarten" => "幼儿园",
-                "hospital" => "医院", "clinic" or "doctors" => "诊所", "library" => "图书馆", "townhall" => "政府机构",
-                "police" => "派出所", "bus_station" => "汽车站", "ferry_terminal" => "码头", "marketplace" => "市场",
-                "place_of_worship" => "宗教场所", "restaurant" or "fast_food" or "cafe" => "餐饮", "bank" => "银行",
-                "parking" => "停车场", "community_centre" => "社区中心", _ => "设施"
+                "university" => "university", "college" => "college", "school" => "school", "kindergarten" => "kindergarten",
+                "hospital" => "hospital", "clinic" or "doctors" => "clinic", "library" => "library", "townhall" => "government",
+                "police" => "police", "bus_station" => "busStation", "ferry_terminal" => "ferry", "marketplace" => "market",
+                "place_of_worship" => "worship", "restaurant" or "fast_food" or "cafe" => "food", "bank" => "bank",
+                "parking" => "parking", "community_centre" => "communityCentre", _ => "facility"
             },
             "building" => value switch
             {
-                "university" => "大学", "college" => "学院", "school" => "学校", "hospital" => "医院",
-                "residential" or "apartments" or "house" or "dormitory" => "住宅楼", "train_station" => "车站",
-                "commercial" or "office" or "retail" => "商业楼", _ => "建筑"
+                "university" => "university", "college" => "college", "school" => "school", "hospital" => "hospital",
+                "residential" or "apartments" or "house" or "dormitory" => "residentialBuilding", "train_station" => "station",
+                "commercial" or "office" or "retail" => "commercialBuilding", _ => "building"
             },
-            "landuse" when value == "residential" => "小区",
+            "landuse" when value == "residential" => "housingEstate",
             "place" => value switch
             {
-                "city" => "城市", "town" => "城镇", "village" or "hamlet" => "村", "suburb" or "quarter" => "街区",
-                "neighbourhood" or "residential" => "社区", "county" or "district" or "municipality" => "区县",
-                "state" or "province" or "region" => "省/州", "country" => "国家", "island" or "islet" => "岛",
-                _ => "地点"
+                "city" => "city", "town" => "town", "village" or "hamlet" => "village", "suburb" or "quarter" => "suburb",
+                "neighbourhood" or "residential" => "neighbourhood", "county" or "district" or "municipality" => "county",
+                "state" or "province" or "region" => "state", "country" => "country", "island" or "islet" => "island",
+                _ => "place"
             },
-            "boundary" when value == "administrative" => "行政区",
-            "railway" => value is "station" or "halt" or "stop" or "subway_entrance" or "tram_stop" ? "车站" : null,
-            "public_transport" => value is "station" or "stop_position" or "platform" ? "车站" : null,
-            "aeroway" => value is "aerodrome" or "terminal" ? "机场" : null,
+            "boundary" when value == "administrative" => "admin",
+            "railway" => value is "station" or "halt" or "stop" or "subway_entrance" or "tram_stop" ? "station" : null,
+            "public_transport" => value is "station" or "stop_position" or "platform" ? "station" : null,
+            "aeroway" => value is "aerodrome" or "terminal" ? "airport" : null,
             "tourism" => value switch
             {
-                "hotel" or "hostel" or "guest_house" or "apartment" => "酒店", "museum" => "博物馆",
-                "attraction" or "viewpoint" or "theme_park" or "zoo" => "景点", _ => "旅游"
+                "hotel" or "hostel" or "guest_house" or "apartment" => "hotel", "museum" => "museum",
+                "attraction" or "viewpoint" or "theme_park" or "zoo" => "attraction", _ => "tourism"
             },
             "leisure" => value switch
             {
-                "park" or "garden" => "公园", "stadium" or "sports_centre" => "体育场馆", _ => "休闲场所"
+                "park" or "garden" => "park", "stadium" or "sports_centre" => "sports", _ => "leisure"
             },
-            "shop" => "商店",
-            "office" => "办公",
-            "man_made" => value is "tower" ? "塔" : "建筑",
-            "historic" => "古迹",
-            "natural" => value switch { "peak" or "volcano" => "山峰", "water" or "bay" => "水域", "beach" => "海滩", _ => "自然地物" },
-            "highway" => "道路",
-            "waterway" => "水道",
+            "shop" => "shop",
+            "office" => "office",
+            "man_made" => value is "tower" ? "tower" : "building",
+            "historic" => "historic",
+            "natural" => value switch { "peak" or "volcano" => "peak", "water" or "bay" => "water", "beach" => "beach", _ => "natural" },
+            "highway" => "road",
+            "waterway" => "waterway",
             _ => null
         };
     }
 
-    // Open-Meteo (GeoNames) feature code → label
+    // Open-Meteo (GeoNames) feature code → place-kind code
     public static string? GeoNamesKind(string? code) => code switch
     {
         null or "" => null,
-        "PPLC" or "PPLA" or "PPLA2" => "城市",
-        _ when code.StartsWith("PPL", StringComparison.Ordinal) => "城镇",
-        _ when code.StartsWith("ADM", StringComparison.Ordinal) => "行政区",
-        _ => "地点"
+        "PPLC" or "PPLA" or "PPLA2" => "city",
+        _ when code.StartsWith("PPL", StringComparison.Ordinal) => "town",
+        _ when code.StartsWith("ADM", StringComparison.Ordinal) => "admin",
+        _ => "place"
     };
 }

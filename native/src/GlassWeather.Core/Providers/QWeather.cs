@@ -1,3 +1,4 @@
+using GlassWeather.Core.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using static GlassWeather.Core.WeatherCodes;
@@ -31,6 +32,7 @@ public sealed class QWeather(IWeatherHttp http)
     private static double? Percent(double? value) => value <= 1 ? value * 100 : value;
     private static string Category(JsonElement condition) =>
         FromQWeather(condition.Get("code").Num(allowEmpty: true), condition.Text("text"));
+    private static string? Detail(JsonElement condition) => DetailFromQWeather(condition.Get("code").Num(allowEmpty: true));
 
     private async Task<JsonElement> CallAsync(QWeatherCredentials cfg, string path, CancellationToken token)
     {
@@ -66,11 +68,13 @@ public sealed class QWeather(IWeatherHttp http)
             temp = Value(cur.Get("temperature")), feels = Value(cur.Get("feelsLike")), humidity = Percent(cur.Num("humidity")),
             wind = Kmh(wind.Get("speed")), windDeg = wind.Get("direction").Num("degree"), windScale = wind.Num("scale"),
             gust = Kmh(cur.Get("windGust")), pressure = Value(cur.Get("pressure")), precip = Value(cur.Get("precipitation").Get("amount")),
-            visibility = Value(cur.Get("visibility")), uv = cur.Num("uvIndex"), cat = Category(condition), text = condition.NonEmpty("text")
+            visibility = Value(cur.Get("visibility")), uv = cur.Num("uvIndex"), cat = Category(condition), detail = Detail(condition),
+            text = condition.NonEmpty("text")
         });
         var hourly = hr.Get("hours").Rows().Select(h => new
         {
             t = ParseTime(h.Text("forecastTime")), temp = Value(h.Get("temperature")), cat = Category(h.Get("condition")),
+            detail = Detail(h.Get("condition")),
             pop = Percent(h.Get("precipitation").Num("probability")), precip = Value(h.Get("precipitation").Get("amount"))
         }).Where(x => x.t != null && x.temp != null).ToArray();
         var daily = dy.Get("days").Rows().Select(d =>
@@ -85,7 +89,7 @@ public sealed class QWeather(IWeatherHttp http)
             {
                 date = t is { } ts ? LocalDate(ts, tzOffset) : null,
                 max = Value(d.Get("temperatureMax")), min = Value(d.Get("temperatureMin")),
-                cat = Category(dayCondition), text = dayCondition.NonEmpty("text"), pop = Percent(pops.Max()),
+                cat = Category(dayCondition), detail = Detail(dayCondition), text = dayCondition.NonEmpty("text"), pop = Percent(pops.Max()),
                 sunrise = ParseTime(astro.Text("sunrise")), sunset = ParseTime(astro.Text("sunset")), uv = d.Num("uvIndexMax")
             };
         }).Where(x => x.max != null && x.date != null).ToArray();
@@ -137,7 +141,7 @@ public sealed class QWeather(IWeatherHttp http)
     public async Task<IReadOnlyList<SearchPlace>> SearchAsync(QWeatherCredentials cfg, string name, CancellationToken token)
     {
         var json = await CallAsync(cfg, "/geo/v2/city/lookup?" +
-            Query(("location", name), ("number", "10"), ("lang", "zh")), token).ConfigureAwait(false);
+            Query(("location", name), ("number", "10"), ("lang", RequestLanguage.QWeather(Tr.Current.Code))), token).ConfigureAwait(false);
         return json.Get("location").Rows().Where(l => l.Num("lat") != null && l.Num("lon") != null).Select(l =>
         {
             var place = l.Text("name") ?? "";
@@ -145,14 +149,15 @@ public sealed class QWeather(IWeatherHttp http)
             var adm2 = l.NonEmpty("adm2");
             var country = l.NonEmpty("country");
             return new SearchPlace(place, l.Num("lat")!.Value, l.Num("lon")!.Value,
-                string.Join(" · ", new[] { adm2 == place ? null : adm2, adm1, country }.OfType<string>()), Kind: "行政区");
+                string.Join(" · ", new[] { adm2 == place ? null : adm2, adm1, country }.OfType<string>()), Kind: "admin");
         }).ToArray();
     }
 
     public async Task<string> TestAsync(QWeatherCredentials cfg, CancellationToken token)
     {
-        var json = await CallAsync(cfg, "/weather/v1/current/39.90/116.40?lang=zh", token).ConfigureAwait(false);
+        var json = await CallAsync(cfg, "/weather/v1/current/39.90/116.40?lang=" + RequestLanguage.QWeather(Tr.Current.Code), token)
+            .ConfigureAwait(false);
         var temp = Value(json.Get("temperature"));
-        return $"北京 {temp?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "null"}° {json.Get("condition").Text("text")}";
+        return $"39.90, 116.40 · {temp?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "null"}° {json.Get("condition").Text("text")}";
     }
 }

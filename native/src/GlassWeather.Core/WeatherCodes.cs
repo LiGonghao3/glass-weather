@@ -41,6 +41,29 @@ public static class WeatherCodes
         >= 95 => "thunder", _ => "overcast"
     };
 
+    // codes.js DETAIL_ORDER / detailFromWmo / detailFromQWeather: finer words under the categories, display only
+    // (docs/settings-i18n.md 6.1). Each comes with its category from the same code; ordered mild → severe for tie-breaks.
+    public static IReadOnlyList<string> DetailOrder { get; } =
+    [
+        "mist", "moderateHaze", "floatingDust", "lightShower", "snowGrains", "freezingDrizzle", "denseFog", "freezingFog",
+        "heavyHaze", "blowingSand", "sleetShower", "snowShower", "heavyShower", "severeFog", "severeHaze", "sandstorm",
+        "heavyThunder", "thunderHail", "severeSandstorm", "heavyStorm", "severeStorm", "extremeRain"
+    ];
+
+    public static string? DetailFromWmo(double? code) => code switch
+    {
+        48 => "freezingFog", 56 or 57 => "freezingDrizzle", 77 => "snowGrains", 80 => "lightShower", 82 => "heavyShower",
+        85 or 86 => "snowShower", 96 or 99 => "thunderHail", _ => null
+    };
+
+    public static string? DetailFromQWeather(double? code) => code switch
+    {
+        301 or 351 => "heavyShower", 303 => "heavyThunder", 304 => "thunderHail", 308 => "extremeRain", 311 => "heavyStorm",
+        312 => "severeStorm", 406 or 456 => "sleetShower", 407 or 457 => "snowShower", 500 => "mist", 509 => "denseFog",
+        510 or 515 => "severeFog", 511 => "moderateHaze", 512 => "heavyHaze", 513 => "severeHaze", 503 => "blowingSand",
+        504 => "floatingDust", 507 => "sandstorm", 508 => "severeSandstorm", _ => null
+    };
+
     public static string FromQWeather(double? code, string? text) => code switch
     {
         100 or 150 or 900 or 901 => "clear",

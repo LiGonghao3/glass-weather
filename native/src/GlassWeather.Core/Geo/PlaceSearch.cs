@@ -1,3 +1,4 @@
+using GlassWeather.Core.Text;
 using System.Text.Json;
 using GlassWeather.Core.Providers;
 using static GlassWeather.Core.Providers.ProviderData;
@@ -40,7 +41,7 @@ public sealed class PlaceSearch(IWeatherHttp http, TimeProvider? clock = null)
 
         var json = await GetAsync("https://nominatim.openstreetmap.org/search?" +
             Query(("q", q), ("format", "jsonv2"), ("limit", "8"), ("addressdetails", "1"),
-                ("accept-language", "zh-CN,zh,en")), token).ConfigureAwait(false);
+                ("accept-language", RequestLanguage.Accept(Tr.Current.Code))), token).ConfigureAwait(false);
         return json.Rows().Where(r => r.Num("lat") != null && r.Num("lon") != null).Select(r =>
         {
             var a = r.Get("address");
@@ -57,7 +58,9 @@ public sealed class PlaceSearch(IWeatherHttp http, TimeProvider? clock = null)
 
     private async Task<IReadOnlyList<SearchPlace>> Photon(string q, CancellationToken token)
     {
-        var json = await GetAsync("https://photon.komoot.io/api/?" + Query(("q", q), ("limit", "8")), token).ConfigureAwait(false);
+        var lang = RequestLanguage.Photon(Tr.Current.Code);
+        var json = await GetAsync("https://photon.komoot.io/api/?" + Query(("q", q), ("limit", "8")) +
+            (lang == null ? "" : "&lang=" + lang), token).ConfigureAwait(false);
         var results = new List<SearchPlace>();
         foreach (var f in json.Get("features").Rows())
         {

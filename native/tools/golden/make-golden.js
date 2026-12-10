@@ -18,8 +18,8 @@ class FixedDate extends Date {
 }
 
 const modules = {
-  'fusion/fuse': ['fuse', 'fuseNumber', 'staleFactor', 'fuseCategory'],
-  codes: ['dailyCat', 'fromWmo'],
+  'fusion/fuse': ['fuse', 'fuseNumber', 'staleFactor', 'fuseCategory', 'fuseDetail'],
+  codes: ['dailyCat', 'fromWmo', 'detailFromWmo', 'detailFromQWeather'],
   'fusion/nowcast': ['applyNowcast'],
   'providers/hko': ['parseRhrread', 'parseFnd', 'hkoIconToCat', 'psrToPop'],
   'providers/nws': ['parseHourly', 'aggregateDaily', 'parseStations', 'parseLatest', 'compassToDeg',

@@ -13,7 +13,7 @@ public sealed class ConfigStore : IDisposable
 {
     public const int SchemaVersion = 3;
     private const string FileName = "config.json";
-    private static readonly HashSet<string> NestedMerge = ["qweather", "weights", "glass", "providers"];
+    private static readonly HashSet<string> NestedMerge = ["qweather", "weights", "glass", "providers", "units"];
     private static readonly JsonElement Defaults = JsonDocument.Parse("""
         {
           "schemaVersion": 3,
@@ -31,7 +31,9 @@ public sealed class ConfigStore : IDisposable
           "position": null,
           "autostart": false,
           "layer": "desktop",
-          "trayHintShown": false
+          "trayHintShown": false,
+          "language": "auto",
+          "units": { "temp": "auto", "wind": "auto", "pressure": "auto" }
         }
         """).RootElement;
     private static readonly JsonSerializerOptions Pretty = new(WeatherJson.Options) { WriteIndented = true };

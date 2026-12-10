@@ -5,6 +5,7 @@ using Vortice.Direct2D1;
 using Vortice.DirectWrite;
 using Vortice.Mathematics;
 using static GlassWeather.Widget.Native;
+using GlassWeather.Core.Text;
 using D2DFactoryType = Vortice.Direct2D1.FactoryType;
 using DWFactoryType = Vortice.DirectWrite.FactoryType;
 
@@ -325,7 +326,7 @@ internal sealed class ContextMenu
     private void Text(string text, float x, float y, float w, float h, float size, Color4 color, ID2D1SolidColorBrush brush,
         string family = "Segoe UI Variable Text", TextAlignment align = TextAlignment.Leading)
     {
-        using var format = Write.Value.CreateTextFormat(family, null!, FontWeight.Normal, FontStyle.Normal, FontStretch.Normal, size, "zh-CN");
+        using var format = Write.Value.CreateTextFormat(family, null!, FontWeight.Normal, FontStyle.Normal, FontStretch.Normal, size, Tr.Current.Culture);
         format.TextAlignment = align;
         format.ParagraphAlignment = ParagraphAlignment.Center;
         format.WordWrapping = WordWrapping.NoWrap;
@@ -335,7 +336,7 @@ internal sealed class ContextMenu
 
     private static float Measure(string text, float size)
     {
-        using var format = Write.Value.CreateTextFormat("Segoe UI Variable Text", null!, FontWeight.Normal, FontStyle.Normal, FontStretch.Normal, size, "zh-CN");
+        using var format = Write.Value.CreateTextFormat("Segoe UI Variable Text", null!, FontWeight.Normal, FontStyle.Normal, FontStretch.Normal, size, Tr.Current.Culture);
         using var layout = Write.Value.CreateTextLayout(text, format, 1000, 100);
         return layout.Metrics.WidthIncludingTrailingWhitespace;
     }

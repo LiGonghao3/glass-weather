@@ -12,7 +12,7 @@ public sealed record FusionOptions(long Now, int TzOffset = 0, JsonElement UserW
 public sealed record FusedWeather(JsonElement Current, IReadOnlyList<FusedHour> Hourly, IReadOnlyList<JsonElement> Daily,
     int TzOffset, IReadOnlyList<SourceReport> Sources, bool TestWeights);
 
-public sealed record FusedHour(long T, double? Temp, double? Pop, string? Cat, bool IsDay);
+public sealed record FusedHour(long T, double? Temp, double? Pop, string? Cat, string? Detail, bool IsDay);
 public sealed record ObservationReport(string? Station, double DistKm, double Dz, double AgeMin);
 public sealed record ForecastShares(double H48, double D37);
 public sealed record SourceReport(string Source, string? Label, string Status, bool Ok, string? Error, double? Temp,
@@ -105,6 +105,36 @@ public sealed class WeatherFusion(FusionPriors priors)
             .OrderByDescending(g => g.Sum(v => v.W)).ThenByDescending(g => Categories[g.Key].Severity).First().Key;
     }
 
+    // fuse.js fuseDetail: the finer word only when most of the weight that voted for `cat` also gives it; sources
+    // without one count as plain, plain wins ties (one source alone never adds 大暴雨), detail ties go to the more severe.
+    public static string? FuseDetail(IEnumerable<(string? Cat, string? Detail, double W)> items, string? cat)
+    {
+        if (cat == null) return null;
+        var plain = 0.0;
+        var score = new Dictionary<string, double>();
+        foreach (var (c, d, w) in items)
+        {
+            if (c != cat || !(w > 0)) continue;
+            if (string.IsNullOrEmpty(d)) plain += w;
+            else score[d] = score.GetValueOrDefault(d) + w;
+        }
+        string? best = null;
+        foreach (var (d, w) in score)
+        {
+            var b = best == null ? plain : score[best];
+            if (w > b + 1e-9 || (best != null && Math.Abs(w - b) <= 1e-9 && Rank(d) > Rank(best))) best = d;
+        }
+        return best;
+        static int Rank(string d) => DetailOrder.ToList().IndexOf(d);
+    }
+
+    private static (string? Cat, string? Detail) CatAndDetail(IEnumerable<(string? Cat, string? Detail, double W)> items, double wetShare)
+    {
+        var list = items.ToArray();
+        var cat = FuseCategory(list.Select(v => (v.Cat, v.W)), wetShare);
+        return (cat, FuseDetail(list, cat));
+    }
+
     private sealed class Source(JsonElement data)
     {
         public JsonElement Current { get; } = data.Get("current");
@@ -152,11 +182,11 @@ public sealed class WeatherFusion(FusionPriors priors)
                 var om = group.FirstOrDefault(v => v.Source.Id == "om_best").Data;
                 if (!om.HasValue()) om = group.First().Data;
                 var qw = group.FirstOrDefault(v => v.Source.Id == "qw").Data;
+                var (cat, detail) = CatAndDetail(group.Select(v => (v.Data.Text("cat"), v.Data.NonEmpty("detail"),
+                    BaseWeight(v.Source, false))), priors.PrecipCall.DailyWetShare);
                 var day = ToJson(new
                 {
-                    date = group.Key, max = Pick("max"), min = Pick("min"), pop = Pick("pop"),
-                    cat = FuseCategory(group.Select(v => (v.Data.Text("cat"), BaseWeight(v.Source, false))),
-                        priors.PrecipCall.DailyWetShare),
+                    date = group.Key, max = Pick("max"), min = Pick("min"), pop = Pick("pop"), cat, detail,
                     uv = Pick("uv")
                 });
                 foreach (var field in new[] { "sunrise", "sunset" })
@@ -185,9 +215,9 @@ public sealed class WeatherFusion(FusionPriors priors)
                 double? Pick(string field) => FuseNumber(group.Select(v =>
                     new NumberVote(v.Data.Num(field), BaseWeight(v.Source, false) *
                         (field == "temp" ? v.Data.Num("lw") ?? 1 : 1), v.Source.Id)), field).Value;
-                return new FusedHour(group.Key, Pick("temp"), Pick("pop"),
-                    FuseCategory(group.Select(v => (v.Data.Text("cat"), BaseWeight(v.Source, false))),
-                        priors.PrecipCall.HourlyWetShare), IsDay(group.Key));
+                var (cat, detail) = CatAndDetail(group.Select(v => (v.Data.Text("cat"), v.Data.NonEmpty("detail"),
+                    BaseWeight(v.Source, false))), priors.PrecipCall.HourlyWetShare);
+                return new FusedHour(group.Key, Pick("temp"), Pick("pop"), cat, detail, IsDay(group.Key));
             }).ToArray();
 
         // only a source that carries its own station position is an observation; every other "now" is one model-like vote
@@ -242,7 +272,10 @@ public sealed class WeatherFusion(FusionPriors priors)
         var temp = FuseNumber(Field("temp"), "temp");
         var rejected = temp.Rejected.ToHashSet();
         var kept = temp.Kept.ToHashSet();
-        var cat = FuseCategory(currentSources.Where(s => !rejected.Contains(s.Id)).Select(s => (s.Current.Text("cat"), Weight(s))));
+        var votes = currentSources.Where(s => !rejected.Contains(s.Id))
+            .Select(s => (s.Current.Text("cat"), s.Current.NonEmpty("detail"), Weight(s))).ToArray();
+        var cat = FuseCategory(votes.Select(v => (v.Item1, v.Item3)));
+        var detail = FuseDetail(votes, cat);
         var qwc = currentSources.FirstOrDefault(s => s.Id == "qw" && s.Age is null or 0)?.Current ?? default;
         var wind = FuseNumber(Field("wind"), "wind").Value;
         var windDeg = FuseAngle(Field("windDeg"));
@@ -252,7 +285,7 @@ public sealed class WeatherFusion(FusionPriors priors)
             feels = FuseNumber(Field("feels"), "feels").Value,
             humidity = FuseNumber(Field("humidity"), "humidity").Value,
             pressure = FuseNumber(Field("pressure"), "pressure").Value,
-            wind, windDeg, windDir = WindDirection(windDeg), windScale = Beaufort(wind), cat,
+            wind, windDeg, windDir = WindDirection(windDeg), windScale = Beaufort(wind), cat, detail,
             catZh = cat == null ? "" : (qwc.Text("cat") == cat ? qwc.NonEmpty("text") : null) ?? Categories[cat].Zh,
             uv = qwc.Num("uv") ?? daily.FirstOrDefault().Num("uv"), visibility = qwc.Num("visibility"),
             isDay = IsDay(options.Now)

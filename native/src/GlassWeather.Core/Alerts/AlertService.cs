@@ -1,3 +1,4 @@
+using GlassWeather.Core.Text;
 using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -10,7 +11,7 @@ namespace GlassWeather.Core.Alerts;
 /// </summary>
 public sealed record WeatherAlert(string Id, string Source, string SourceName, string Title, string? Level, string? Event,
     string? Severity, string? Headline, string? Description, string? Instruction, string? Issuer, string? Area,
-    long? Sent, long? Onset, long? Expires);
+    long? Sent, long? Onset, long? Expires, string? Language = null, string? Type = null);
 
 public sealed record AlertResult(IReadOnlyList<WeatherAlert> Alerts, IReadOnlyList<string> Sources,
     IReadOnlyList<string> FailedSources, IReadOnlyList<string> Errors);
@@ -236,20 +237,48 @@ public sealed class AlertService
         "Extreme" => "red", "Severe" => "orange", "Moderate" => "yellow", "Minor" => "blue", _ => null
     };
 
-    private static CapInfo? Best(IReadOnlyList<CapInfo> infos) =>
-        infos.FirstOrDefault(i => i.Language is { } l && (l.Equals("zh-CN", StringComparison.OrdinalIgnoreCase) || l.Equals("zh", StringComparison.OrdinalIgnoreCase)))
-        ?? infos.FirstOrDefault(i => i.Language?.StartsWith("zh", StringComparison.OrdinalIgnoreCase) == true)
-        ?? infos.FirstOrDefault(i => i.Language?.StartsWith("en", StringComparison.OrdinalIgnoreCase) == true)
-        ?? infos.FirstOrDefault();
+    // The official text in the interface language when the alert has it, else English, else the issuer's own
+    // (docs/settings-i18n.md 7). Chinese: the right script first, then the other one, before English.
+    internal static CapInfo? Best(IReadOnlyList<CapInfo> infos, string ui)
+    {
+        static bool Is(CapInfo i, params string[] tags) => i.Language is { } l &&
+            tags.Any(t => l.Equals(t, StringComparison.OrdinalIgnoreCase) || l.StartsWith(t + "-", StringComparison.OrdinalIgnoreCase));
+        var mine = ui switch
+        {
+            "zh-Hans" => infos.FirstOrDefault(i => Is(i, "zh-CN", "zh-SG", "zh-Hans") || string.Equals(i.Language, "zh", StringComparison.OrdinalIgnoreCase)),
+            "zh-Hant" => infos.FirstOrDefault(i => Is(i, "zh-TW", "zh-HK", "zh-MO", "zh-Hant")),
+            _ => infos.FirstOrDefault(i => Is(i, ui))
+        };
+        if (ui.StartsWith("zh", StringComparison.Ordinal)) mine ??= infos.FirstOrDefault(i => Is(i, "zh"));
+        return mine ?? infos.FirstOrDefault(i => Is(i, "en")) ?? infos.FirstOrDefault();
+    }
+
+    // China Meteorological Administration warning types (GB/T 27962), read from the Chinese text: shown translated in
+    // other languages as "{type} · {level}" (docs/settings-i18n.md 7.4). Longer names first (雷雨大风 before 大风).
+    private static readonly (string Zh, string Code)[] CmaTypes =
+    [
+        ("雷雨大风", "thunderGust"), ("持续低温", "prolongedCold"), ("道路结冰", "roadIcing"), ("电线积冰", "wireIcing"),
+        ("森林火险", "forestFire"), ("森林(草原)火险", "forestFire"), ("森林（草原）火险", "forestFire"), ("草原火险", "grasslandFire"),
+        ("强对流", "severeConvection"), ("沙尘暴", "sandstorm"), ("台风", "typhoon"), ("暴雨", "rainstorm"), ("暴雪", "snowstorm"),
+        ("寒潮", "coldWave"), ("大风", "gale"), ("高温", "heat"), ("干旱", "drought"), ("雷电", "lightning"), ("冰雹", "hail"),
+        ("霜冻", "frost"), ("大雾", "fog"), ("霾", "haze"), ("低温", "lowTemp"), ("寒冷", "cold"), ("臭氧", "ozone"), ("冰冻", "freeze"),
+    ];
+
+    internal static string? CmaType(string? zhEvent)
+    {
+        if (string.IsNullOrEmpty(zhEvent)) return null;
+        var e = Regex.Replace(zhEvent, "(红色|橙色|黄色|蓝色)?(预警|預警)(信号|信號)?$", "");
+        return CmaTypes.FirstOrDefault(t => e == t.Zh).Code ?? CmaTypes.FirstOrDefault(t => e.StartsWith(t.Zh, StringComparison.Ordinal)).Code;
+    }
 
     // "右玉县气象台发布道路结冰橙色预警[Ⅱ级/严重]": issuer 右玉县气象台, signal 道路结冰橙色预警
     private static readonly Regex ChineseIssuer = new(@"^(.{2,20}?(?:气象台|氣象台|气象局|氣象局|天文台|气象中心|氣象中心))");
     private static readonly Regex ChineseVerb = new(@"^(?:继续|繼續|将|已)?(?:发布|發布|发出|發出|更新|升级|升級|降级|降級|变更|變更|改发|改發)");
     private static readonly Regex ChineseSignal = new(@"^(.{1,16}?(?:预警|預警|警告)(?:信号|信號)?)");
 
-    internal static WeatherAlert Describe(AlertSource source, CapAlert alert)
+    internal static WeatherAlert Describe(AlertSource source, CapAlert alert, string? ui = null)
     {
-        var info = Best(alert.Infos);
+        var info = Best(alert.Infos, ui ?? Tr.Current.Code);
         var headline = info?.Headline;
         string? issuer = null, signal = null;
         if (headline != null && Regex.IsMatch(headline, @"\p{IsCJKUnifiedIdeographs}"))
@@ -263,11 +292,12 @@ public sealed class AlertService
         var parameterLevel = info?.Parameters.Where(p => Regex.IsMatch(p.Name, "awareness_level|colou?r|level", RegexOptions.IgnoreCase))
             .Select(p => LevelOf(p.Value)).FirstOrDefault(l => l != null);
         var level = LevelOf(signal) ?? parameterLevel ?? SeverityLevel(info?.Severity);
-        var title = signal ?? (info?.Event is { Length: > 0 } e ? char.ToUpperInvariant(e[0]) + e[1..] : headline ?? "天气预警");
+        var title = signal ?? (info?.Event is { Length: > 0 } e ? char.ToUpperInvariant(e[0]) + e[1..] : headline ?? "");
         long? expires = alert.Infos.Any(i => i.Expires != null) ? Expiry(alert) : null;
         return new(alert.Identifier, source.Id, source.Name, title, level, info?.Event, info?.Severity, headline,
             info?.Description, info?.Instruction, issuer ?? info?.SenderName ?? source.Name,
-            info?.Areas.FirstOrDefault()?.Desc, alert.Sent, info?.Onset ?? info?.Effective, expires);
+            info?.Areas.FirstOrDefault()?.Desc, alert.Sent, info?.Onset ?? info?.Effective, expires, info?.Language,
+            CmaType(alert.Infos.FirstOrDefault(i => i.Language?.StartsWith("zh", StringComparison.OrdinalIgnoreCase) == true)?.Event));
     }
 
     // ---- US: the NWS answers for a point ----
@@ -296,7 +326,7 @@ public sealed class AlertService
                     SeverityLevel(p.Text("severity")), p.Text("event"), p.Text("severity"), p.Text("headline"),
                     p.Text("description"), p.Text("instruction"), p.Text("senderName") ?? source.Name, p.Text("areaDesc"),
                     WeatherJson.ParseTime(p.Text("sent")), WeatherJson.ParseTime(p.Text("onset")) ?? WeatherJson.ParseTime(p.Text("effective")),
-                    expires);
+                    expires, "en-US");
             })
             .Where(a => (a.Expires ?? long.MaxValue) > now).ToArray();
 }
