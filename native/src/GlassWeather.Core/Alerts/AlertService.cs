@@ -28,6 +28,7 @@ public sealed class AlertService
     private const long NoExpiryKeep = 24 * Hour;         // CAP without <expires>: in force until updated, cancelled or a day old
     private const long OldItem = 14 * 24 * Hour;         // feed entries older than this are history, not warnings in force
     private const long RetryFailed = 30 * Minute;
+    private const long RetryTransientFailed = 5 * Minute;
     private const int MaxNewDocuments = 150;             // per feed and refresh: the first visit of a big national feed
     private const int Parallel = 4;
 
@@ -143,12 +144,20 @@ public sealed class AlertService
                 try
                 {
                     var response = await http.GetAsync(doc, null, token).ConfigureAwait(false);
-                    if (!response.Ok) throw new InvalidOperationException($"HTTP {(int)response.Status}");
+                    if (!response.Ok)
+                    {
+                        failed[doc] = now + (WeatherHttp.IsTransientStatus(response.Status) ? RetryTransientFailed : RetryFailed);
+                        return;
+                    }
                     var alert = Cap.ParseAlert(response.Body);
                     documents[doc] = new(alert, url, now);
                     lock (alerts) alerts.Add(alert);
                 }
                 catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+                catch (Exception ex) when (ex is HttpRequestException or TimeoutException or IOException)
+                {
+                    failed[doc] = now + RetryTransientFailed;
+                }
                 catch (Exception) { failed[doc] = now + RetryFailed; }
                 finally { slots.Release(); }
             })).ConfigureAwait(false);
