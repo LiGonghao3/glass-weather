@@ -253,7 +253,7 @@ public sealed class ServiceBiasTests : IDisposable
             """{"schemaVersion":2,"locations":[{"id":"a","name":"A","lat":39.9,"lon":116.4,"region":"CN","kind":"coord"}],"homeId":"a"}""");
         using var config = await ConfigStore.OpenAsync(profile);
         var location = Assert.Single(config.WeatherPreferences().Locations);
-        Assert.Equal(new WeatherLocation("a", "A", 39.9, 116.4), location);
+        Assert.Equal(new WeatherLocation("a", "A", 39.9, 116.4, Kind: "coord"), location);
         await config.SetAsync(ToJson(new { refreshMinutes = 30 }));
         var saved = ReadJson("config.json").Get("locations").At(0);
         Assert.Equal("CN", saved.Text("region"));

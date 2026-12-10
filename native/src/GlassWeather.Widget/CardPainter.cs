@@ -45,6 +45,7 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
     private int scrollCity = -1;
     private readonly Dictionary<int, float> dotScale = new();
     private bool animated;
+    public List<string>? Overflows { get; set; }
 
     private sealed record Texture(ID2D1Bitmap1 Bitmap, float Width, float Height, float Scale) : IDisposable
     {
@@ -171,14 +172,14 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
             left += 17;
         }
         var tagWidth = tag == null ? 0 : MathF.Min(116, Measure(tag, 10.5f, 300, FontWeight.SemiBold).Width) + 12;
-        var name = Text(page.Location.Location.Name, left, 14, MathF.Max(1, right - left - tagWidth - (tag == null ? 0 : 5)),
-            20, 13.5f, FontWeight.SemiBold, White);
+        var name = Text(page.Location.Location.DisplayName(), left, 14, MathF.Max(1, right - left - tagWidth - (tag == null ? 0 : 5)),
+            20, 13.5f, FontWeight.SemiBold, White, checkOverflow: false);
         var after = left + name.Width;
         if (tag != null && right - tagWidth >= 18)
         {
             var tagLeft = MathF.Min(left + name.Width + 5, right - tagWidth);
             RoundRect(tagLeft, 15.5f, tagWidth, 17, 8, Color(0xff9f0a, .35f));
-            Text(tag, tagLeft + 6, 15.5f, tagWidth - 12, 17, 10.5f, FontWeight.SemiBold, White);
+            Text(tag, tagLeft + 6, 15.5f, tagWidth - 12, 17, 10.5f, FontWeight.SemiBold, White, checkOverflow: false);
             after = tagLeft + tagWidth;
         }
         // nothing in force: the header stays as it was
@@ -188,13 +189,13 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
             var label = System.Text.RegularExpressions.Regex.Replace(AlertTitle(worst), "(?<=色)(预警|預警|警告)(信号|信號)?$", "");
             var pillWidth = MathF.Min(right - after - 5, Measure(label, 10.5f, 300, FontWeight.SemiBold).Width + 12);
             RoundRect(after + 5, 15.5f, pillWidth, 17, 8, WarningColor(worst.Text("level"), .85f));
-            Text(label, after + 11, 15.5f, pillWidth - 12, 17, 10.5f, FontWeight.SemiBold, White);
+            Text(label, after + 11, 15.5f, pillWidth - 12, 17, 10.5f, FontWeight.SemiBold, White, checkOverflow: false);
         }
         if (!c.HasValue())
         {
             var loading = page.Location.Loading;
             Text(loading ? Tr.T("card.loading") : Tr.T("card.noData"), 18, 65, 304, 21, 15, FontWeight.SemiBold, White, TextAlignment.Center);
-            Text(r.Text("lastError"), 18, 91, 304, 19, 12, FontWeight.Normal, Fg2, TextAlignment.Center);
+            Text(r.Text("lastError"), 18, 91, 304, 19, 12, FontWeight.Normal, Fg2, TextAlignment.Center, checkOverflow: false);
             return;
         }
 
@@ -267,7 +268,7 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
             var timeWidth = time.Length == 0 ? 0 : MathF.Min(110, Measure(time, 10.5f, 200).Width) + 6;
             Text(AlertTitle(w), InnerX + 12, row, InnerWidth - 12 - timeWidth, 18, 13, FontWeight.SemiBold, White);
             if (time.Length > 0) Text(time, InnerX + InnerWidth - timeWidth, row, timeWidth, 18, 10.5f, FontWeight.Normal, Fg3, TextAlignment.Trailing);
-            Text(WarningSource(w), InnerX + 12, row + 18, InnerWidth - 12, 15, 10.5f, FontWeight.Normal, Fg2);
+            Text(WarningSource(w), InnerX + 12, row + 18, InnerWidth - 12, 15, 10.5f, FontWeight.Normal, Fg2, checkOverflow: false);
         }
         if (warnings.Length > WarningRows)
             Text(Tr.Plural("card.warnings.more", warnings.Length - WarningRows), InnerX + 12,
@@ -573,7 +574,7 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
     }
 
     private (float Width, float Height) Text(string? text, float x, float y, float w, float h, float size, FontWeight weight,
-        Color4 color, TextAlignment align = TextAlignment.Leading, bool wrap = false, float tracking = 0, bool tabular = false)
+        Color4 color, TextAlignment align = TextAlignment.Leading, bool wrap = false, float tracking = 0, bool tabular = false, bool checkOverflow = true)
     {
         if (string.IsNullOrEmpty(text) || w <= 0) return (0, wrap ? 14 : h);
         // h is the CSS line-height: the line is centred in it, but glyphs taller than it are NOT clipped (CSS overflow is
@@ -592,6 +593,12 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
             styled.SetCharacterSpacing(0, tracking, 0, new TextRange(0, (uint)text.Length));
         }
         var metrics = layout.Metrics;
+        if (Overflows != null && checkOverflow && !wrap)
+        {
+            var fullWidth = Measure(text, size, 4096, weight, wrap: false).Width;
+            if (fullWidth > w + 0.5f)
+                Overflows.Add($"[{Tr.Current.Code}] {text} ({fullWidth:F1} > {w:F1})");
+        }
         var lineY = y + (h > 0 ? (h - metrics.Height) / 2 : 0);
         brush.Color = new Color4(0, 0, 0, Shadow.A * color.A);
         context.DrawTextLayout(new Vector2(x, lineY + 1), layout, brush, DrawTextOptions.None);

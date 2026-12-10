@@ -91,4 +91,13 @@ public static class WeatherJson
         foreach (var (key, field) in fields) result[key] = field;
         return ToJson(result);
     }
+
+    public static JsonElement Without(this JsonElement value, params string[] keys)
+    {
+        var result = new Dictionary<string, object?>();
+        if (value.ValueKind == JsonValueKind.Object)
+            foreach (var property in value.EnumerateObject())
+                if (!keys.Contains(property.Name, StringComparer.Ordinal)) result[property.Name] = property.Value;
+        return ToJson(result);
+    }
 }

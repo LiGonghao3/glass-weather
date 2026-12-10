@@ -139,20 +139,39 @@ public sealed class WeatherClient
     public async Task<IReadOnlyList<SearchPlace>> SearchAsync(string query, QWeatherCredentials? credentials = null,
         CancellationToken token = default)
     {
+        using var qCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+        using var oCts = CancellationTokenSource.CreateLinkedTokenSource(token);
         var q = credentials == null ? Task.FromResult<IReadOnlyList<SearchPlace>>([])
-            : PlaceSearch.Optional(() => qweather.SearchAsync(credentials, query, token), [], token);
-        var o = PlaceSearch.Optional(() => places.SearchOsmAsync(query, token), [], token);
+            : PlaceSearch.Optional(() => qweather.SearchAsync(credentials, query, qCts.Token), [], token);
+        var o = PlaceSearch.Optional(() => places.SearchOsmAsync(query, oCts.Token), [], token);
+        if (credentials != null)
+        {
+            var first = await Task.WhenAny(q, o).ConfigureAwait(false);
+            var other = first == q ? o : q;
+            var otherCts = first == q ? oCts : qCts;
+            if (first.Result.Count > 0 && !other.IsCompleted)
+            {
+                using var delayCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+                var done = await Task.WhenAny(other, Task.Delay(TimeSpan.FromMilliseconds(1500), delayCts.Token)).ConfigureAwait(false);
+                if (done != other) otherCts.Cancel();
+                else delayCts.Cancel();
+            }
+        }
         var results = await Task.WhenAll(q, o).ConfigureAwait(false);
         // rank by how well each name matches the query (PlaceRanking), then drop the same place found twice
         IEnumerable<SearchPlace> list = PlaceRanking.Dedupe(PlaceRanking.Rank(query,
             results[0].Select(p => p with { Source = "和风" }).Concat(results[1])));
         if (!list.Any()) list = PlaceRanking.Rank(query, (await PlaceSearch.Optional(() => models.SearchAsync(query, token), [], token)
             .ConfigureAwait(false)).Select(p => p with { Source = "Open-Meteo" }));
-        var first = list.Take(12).ToArray();
-        if (first.Length == 0 && credentials == null && results[1].Count == 0)
+        var firstResults = list.Take(12).ToArray();
+        if (firstResults.Length == 0 && credentials == null && results[1].Count == 0)
             throw new InvalidOperationException("搜索服务暂时连不上，请检查网络，或直接输入经纬度");
-        return first;
+        return firstResults;
     }
+
+    public Task<IReadOnlyDictionary<string, string>?> ResolvePlaceNamesAsync(double lat, double lon, string name,
+        string? osmId, CancellationToken token = default) =>
+        places.ResolveNamesAsync(lat, lon, name, osmId, token);
 
     public Task<string> TestQWeatherAsync(QWeatherCredentials credentials, CancellationToken token = default) =>
         qweather.TestAsync(credentials, token);

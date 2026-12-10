@@ -35,6 +35,8 @@ public static class PlaceRanking
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { return text; }
     }
 
+    internal static string SimplifyChinese(string text) => Simplified(text);
+
     // 4 same name · 3.5 name starts with the query · 3.3/3.1 several words, the name holds the main one and the address
     // the rest ("上海 万科城市花园") · 3.2 the query is the name plus words of its address · 3 name contains the query ·
     // 2.5 the query's characters appear in the name in order ("东京塔" in "东京铁塔") · 1–2 the name is only part of the
@@ -42,24 +44,37 @@ public static class PlaceRanking
     public static double Score(string query, SearchPlace place)
     {
         var q = Normalize(query);
-        var n = Normalize(place.Name);
-        if (q.Length == 0 || n.Length == 0) return 0;
+        if (q.Length == 0) return 0;
+        var desc = Normalize(place.Desc);
+        var words = Regex.Split(query.Trim(), @"\s+").Select(Normalize).Where(w => w.Length > 0).ToArray();
+        var best = ScoreName(q, place.Name, desc, words);
+        if (place.Names != null)
+            foreach (var alt in place.Names.Values)
+                best = Math.Max(best, ScoreName(q, alt, desc, words));
+        if (place.Aliases != null)
+            foreach (var alt in place.Aliases)
+                best = Math.Max(best, ScoreName(q, alt, desc, words));
+        return best;
+    }
+
+    private static double ScoreName(string q, string rawName, string desc, string[] words)
+    {
+        var n = Normalize(rawName);
+        if (n.Length == 0) return 0;
         if (n == q) return 4;
         if (n.StartsWith(q, StringComparison.Ordinal)) return 3.5;
         if (n.Contains(q, StringComparison.Ordinal)) return 3;
         // several words ("上海 万科城市花园"): the name holds the longest word and the address or name holds the others
-        var words = Regex.Split(query.Trim(), @"\s+").Select(Normalize).Where(w => w.Length > 0).ToArray();
         if (words.Length > 1)
         {
             var main = words.OrderByDescending(w => w.Length).First();
-            var all = n + Normalize(place.Desc);
+            var all = n + desc;
             if (n.Contains(main, StringComparison.Ordinal) && words.All(w => all.Contains(w, StringComparison.Ordinal)))
                 return n == main ? 3.3 : 3.1;
         }
         if (q.Contains(n, StringComparison.Ordinal))
         {
             var rest = q.Replace(n, "", StringComparison.Ordinal);
-            var desc = Normalize(place.Desc);
             return rest.Length > 0 && desc.Contains(rest, StringComparison.Ordinal) ? 3.2 : 1 + (double)n.Length / q.Length;
         }
         var at = 0;
@@ -77,17 +92,73 @@ public static class PlaceRanking
     public static IReadOnlyList<SearchPlace> Rank(string query, IEnumerable<SearchPlace> places) =>
         places.Select((p, i) => (p, i, s: Score(query, p))).OrderByDescending(x => x.s).ThenBy(x => x.i).Select(x => x.p).ToArray();
 
-    // The same place from two services: within ~300 m and one name contains the other ("海珠" / "海珠区"). Different
-    // places close together (a tower and its metro station) are kept. The first one (the better ranked) stays.
+    private static string[] AllNormalized(SearchPlace p)
+    {
+        var list = new List<string>();
+        void Add(string? s)
+        {
+            var norm = Normalize(s);
+            if (norm.Length > 0 && !list.Contains(norm, StringComparer.Ordinal)) list.Add(norm);
+        }
+        Add(p.Name);
+        if (p.Names != null) foreach (var v in p.Names.Values) Add(v);
+        if (p.Aliases != null) foreach (var v in p.Aliases) Add(v);
+        return list.ToArray();
+    }
+
+    private static SearchPlace MergeMeta(SearchPlace kept, SearchPlace dropped)
+    {
+        Dictionary<string, string>? names = null;
+        if (dropped.Names is { Count: > 0 })
+        {
+            names = kept.Names != null ? new Dictionary<string, string>(kept.Names, StringComparer.Ordinal) : new(StringComparer.Ordinal);
+            foreach (var (k, v) in dropped.Names)
+                if (!names.ContainsKey(k) && v.Length > 0) names[k] = v;
+        }
+        var osmId = kept.OsmId ?? dropped.OsmId;
+        IReadOnlyList<string>? aliases = kept.Aliases;
+        if (dropped.Aliases is { Count: > 0 })
+        {
+            var merged = (kept.Aliases ?? []).ToList();
+            foreach (var a in dropped.Aliases)
+                if (!merged.Contains(a, StringComparer.Ordinal)) merged.Add(a);
+            aliases = merged.ToArray();
+        }
+        return ReferenceEquals(names, null) && osmId == kept.OsmId && ReferenceEquals(aliases, kept.Aliases)
+            ? kept : kept with { Names = names ?? kept.Names, OsmId = osmId, Aliases = aliases };
+    }
+
+    // The same place from two services: same OSM id, or within ~300 m and one normalized name (across any language/alias)
+    // contains the other ("Beijing" / "北京市", "海珠" / "海珠区"). Different places close together stay distinct.
     public static IReadOnlyList<SearchPlace> Dedupe(IEnumerable<SearchPlace> places)
     {
         var result = new List<SearchPlace>();
+        var norms = new List<string[]>();
         foreach (var place in places)
         {
-            var n = Normalize(place.Name);
-            if (!result.Any(other => Math.Abs(other.Lat - place.Lat) < 0.003 && Math.Abs(other.Lon - place.Lon) < 0.003 &&
-                    (Normalize(other.Name) is var o && (o.Contains(n, StringComparison.Ordinal) || n.Contains(o, StringComparison.Ordinal)))))
+            var mine = AllNormalized(place);
+            var hit = -1;
+            for (var i = 0; i < result.Count; i++)
+            {
+                var other = result[i];
+                if ((other.OsmId != null && other.OsmId == place.OsmId) ||
+                    (Math.Abs(other.Lat - place.Lat) < 0.003 && Math.Abs(other.Lon - place.Lon) < 0.003 &&
+                     norms[i].Any(o => mine.Any(n => o.Contains(n, StringComparison.Ordinal) || n.Contains(o, StringComparison.Ordinal)))))
+                {
+                    hit = i;
+                    break;
+                }
+            }
+            if (hit < 0)
+            {
                 result.Add(place);
+                norms.Add(mine);
+            }
+            else
+            {
+                result[hit] = MergeMeta(result[hit], place);
+                norms[hit] = AllNormalized(result[hit]);
+            }
         }
         return result;
     }

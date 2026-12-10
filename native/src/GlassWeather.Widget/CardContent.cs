@@ -214,14 +214,11 @@ internal static class CardContent
         var snowy = items.Where(m => m.Num("precip") > 0).Count(m => m.Text("type") == "snow") * 2 > items.Count(m => m.Num("precip") > 0);
         var what = snowy ? Tr.T("card.what.snow") : Tr.T("card.what.rain");
         long Minutes(JsonElement m) => Math.Max(5, (long)Math.Round(((m.Epoch("t") ?? now) - now) / 300_000d) * 5);
-        string Text(string key, params (string, object?)[] args)
-        {
-            var text = Tr.T(key, [("what", what), .. args]);
-            return text.Length > 0 ? char.ToUpper(text[0], Tr.Culture) + text[1..] : text;
-        }
-        if (first > 0) return (Text("card.nowcast.starts", ("m", Minutes(items[first]))), true);
+        string Cap(string text) => text.Length > 0 ? char.ToUpper(text[0], Tr.Culture) + text[1..] : text;
+        if (first > 0) return (Cap(Tr.T("card.nowcast.starts", ("what", what), ("m", Minutes(items[first])))), true);
         var stop = Array.FindIndex(items, m => !(m.Num("precip") > 0));
-        return stop < 0 ? (Text("card.nowcast.continues"), true) : (Text("card.nowcast.stops", ("m", Minutes(items[stop]))), true);
+        return stop < 0 ? (Cap(Tr.T("card.nowcast.continues", ("what", what))), true)
+            : (Cap(Tr.T("card.nowcast.stops", ("what", what), ("m", Minutes(items[stop])))), true);
     }
 
     // ---- official weather warnings (WeatherService "alerts"): shown only while one is in force ----
@@ -251,8 +248,11 @@ internal static class CardContent
     {
         if (!Tr.Current.Code.StartsWith("zh", StringComparison.Ordinal) && alert.NonEmpty("type") is { } type &&
             Tr.Maybe("alert.type." + type) is { } name)
+        {
+            if (type.StartsWith("hko.", StringComparison.Ordinal)) return name;
             return alert.NonEmpty("level") is { } level && Tr.Maybe("alert.level." + level) is { } colour
                 ? Tr.T("alert.title", ("type", name), ("level", colour)) : name;
+        }
         return alert.NonEmpty("title") ?? Tr.T("card.warning.defaultTitle");
     }
 

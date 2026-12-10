@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
 using GlassWeather.Core;
+using GlassWeather.Core.Geo;
 using GlassWeather.Core.Providers;
 using GlassWeather.Core.Text;
 using static GlassWeather.Settings.Ui;
@@ -111,7 +112,7 @@ internal sealed class SourcesPage(SettingsContext ctx) : Page(ctx)
     private void RenderTable()
     {
         var home = Ctx.HomeId();
-        var states = Cfg.Get("locations").Rows().Select(l => (Id: l.Text("id") ?? "", Name: l.Text("name") ?? "", Home: l.Text("id") == home)).ToList();
+        var states = Cfg.Get("locations").Rows().Select(l => (Id: l.Text("id") ?? "", Name: PlaceNames.Display(l), Home: l.Text("id") == home)).ToList();
         Quiet(() =>
         {
             horizonTabs.Children.Clear();
@@ -291,7 +292,7 @@ internal sealed class SourcesPage(SettingsContext ctx) : Page(ctx)
         foreach (var p in Ctx.Weather.PublicProviderInfo(Cfg.Get("providers")))
         {
             var here = locations.Where(l => p.Bbox.Any(b => l.Num("lat") is { } la && l.Num("lon") is { } lo && la >= b[0] && la <= b[1] && lo >= b[2] && lo <= b[3]))
-                .Select(l => l.Text("name")).ToArray();
+                .Select(l => PlaceNames.Display(l)).ToArray();
             var toggle = Toggle(Owner);
             toggle.IsChecked = p.Enabled;
             var id = p.Id;

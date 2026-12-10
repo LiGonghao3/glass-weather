@@ -45,6 +45,8 @@ internal sealed class GraphicsHost(WidgetWindow window, CardState card, WidgetOp
         var rect = window.Rect;
         using var adapter = FindAdapter(AtCard(rect));
         using var renderer = new GlassRenderer(adapter?.Adapter, window.Hwnd, rect.Width, rect.Height);
+        var overflows = new List<string>();
+        renderer.Overflows = overflows;
         foreach (var expanded in new[] { false, true })
         {
             card.SetExpanded(expanded, immediate: true);
@@ -54,6 +56,7 @@ internal sealed class GraphicsHost(WidgetWindow window, CardState card, WidgetOp
                 renderer.Render(card, window.View with { Vertical = panel.MaxVertical }, rect, null, 1, window.Style,
                     Stopwatch.GetTimestamp(), 1, Path.Combine(path, "expanded-scrolled.bmp"), out _);
         }
+        File.WriteAllLines(Path.Combine(path, "overflows.txt"), overflows.Distinct());
     }
 
     private void RenderWindow()

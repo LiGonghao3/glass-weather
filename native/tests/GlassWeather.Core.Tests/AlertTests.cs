@@ -2,10 +2,12 @@ using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using GlassWeather.Core.Alerts;
+using GlassWeather.Core.Text;
 using Xunit;
 
 namespace GlassWeather.Core.Tests;
 
+[Collection("Tr")]
 public sealed class AlertTests
 {
     private static readonly DateTimeOffset FetchTime = new(2026, 12, 10, 9, 30, 0, TimeSpan.Zero);
@@ -202,6 +204,43 @@ public sealed class AlertTests
     [InlineData("不知道", null)]
     public void CmaTypes(string zh, string? code) => Assert.Equal(code, AlertService.CmaType(zh));
 
+    [Theory]
+    [InlineData("一號戒備信號", null, "hko.tc1")]
+    [InlineData("三號強風信號", null, "hko.tc3")]
+    [InlineData("八號東南烈風或暴風信號", null, "hko.tc8")]
+    [InlineData("九號烈風或暴風風力增強信號", null, "hko.tc9")]
+    [InlineData("十號颶風信號", null, "hko.tc10")]
+    [InlineData("黃色暴雨警告信號", null, "hko.rainAmber")]
+    [InlineData("紅色暴雨警告信號", null, "hko.rainRed")]
+    [InlineData("黑色暴雨警告信號", null, "hko.rainBlack")]
+    [InlineData("雷暴警告", null, "hko.thunderstorm")]
+    [InlineData("強烈季候風信號", null, "hko.monsoon")]
+    [InlineData("寒冷天氣警告", null, "hko.cold")]
+    [InlineData("酷熱天氣警告", null, "hko.veryHot")]
+    [InlineData("霜凍警告", null, "hko.frost")]
+    [InlineData("黃色火災危險警告", null, "hko.fireYellow")]
+    [InlineData("紅色火災危險警告", null, "hko.fireRed")]
+    [InlineData("山泥傾瀉警告", null, "hko.landslip")]
+    [InlineData("新界北部水浸特別報告", null, "hko.floodingNT")]
+    [InlineData("海嘯警告", null, "hko.tsunami")]
+    [InlineData(null, "No. 8 Northeast Gale or Storm Signal", "hko.tc8")]
+    [InlineData(null, "Red Rainstorm Warning Signal", "hko.rainRed")]
+    [InlineData(null, "Unknown Alert", null)]
+    public void HkoTypes(string? zh, string? en, string? code) => Assert.Equal(code, AlertService.HkoType(zh, en));
+
+    [Fact]
+    public void DescribeSetsHkoTypeAcrossLanguages()
+    {
+        var hko = AlertSources.All.Single(s => s.Id == "hk-hko-xx");
+        var cap = new CapAlert("hko-1", "HKO", FetchTime.ToUnixTimeMilliseconds(), "Actual", "Alert", "Public", [], [
+            Info("zh-TW", "八號東北烈風或暴風信號", "Severe"),
+            Info("en-US", "No. 8 Northeast Gale or Storm Signal", "Severe"),
+        ]);
+        Assert.Equal("hko.tc8", AlertService.Describe(hko, cap, "ja").Type);
+        Assert.Equal("en-US", AlertService.Describe(hko, cap, "ja").Language);
+        Assert.Equal("zh-TW", AlertService.Describe(hko, cap, "zh-Hant").Language);
+    }
+
     // ---- 10 ----
 
     [Fact]
@@ -276,26 +315,32 @@ public sealed class AlertTests
     [Fact]
     public async Task FetchChina()
     {
-        var http = new FakeAlertHttp();
-        var service = new AlertService(http, null, new FixedClock(FetchTime), AlertSources.All);
+        var before = Tr.Current.Code;
+        try
+        {
+            Tr.Use("zh-Hans");
+            var http = new FakeAlertHttp();
+            var service = new AlertService(http, null, new FixedClock(FetchTime), AlertSources.All);
 
-        var youyu = await service.FetchAsync(39.99, 112.47);
-        var alert = Assert.Single(youyu.Alerts);
-        Assert.Equal("道路结冰橙色预警", alert.Title);
-        Assert.Empty(youyu.Errors);
-        Assert.Equal(["cn-cma-xx"], youyu.Sources);
-        Assert.Equal(1, http.Count("cn-cma-xx/rss.xml"));
-        Assert.Equal(1, http.Count("6c266f7aa296c6be81ede774edbd7df5"));
+            var youyu = await service.FetchAsync(39.99, 112.47);
+            var alert = Assert.Single(youyu.Alerts);
+            Assert.Equal("道路结冰橙色预警", alert.Title);
+            Assert.Empty(youyu.Errors);
+            Assert.Equal(["cn-cma-xx"], youyu.Sources);
+            Assert.Equal(1, http.Count("cn-cma-xx/rss.xml"));
+            Assert.Equal(1, http.Count("6c266f7aa296c6be81ede774edbd7df5"));
 
-        // Dongtou: the only document fetched for it is a cancel
-        Assert.Empty((await service.FetchAsync(27.84, 121.15)).Alerts);
+            // Dongtou: the only document fetched for it is a cancel
+            Assert.Empty((await service.FetchAsync(27.84, 121.15)).Alerts);
 
-        // the feed is reused for four minutes and the CAP document is cached
-        var requests = http.Requests.Count;
-        Assert.Equal("道路结冰橙色预警", Assert.Single((await service.FetchAsync(39.99, 112.47)).Alerts).Title);
-        Assert.Equal(requests, http.Requests.Count);
-        Assert.Equal(1, http.Count("cn-cma-xx/rss.xml"));
-        Assert.Equal(1, http.Count("6c266f7aa296c6be81ede774edbd7df5"));
+            // the feed is reused for four minutes and the CAP document is cached
+            var requests = http.Requests.Count;
+            Assert.Equal("道路结冰橙色预警", Assert.Single((await service.FetchAsync(39.99, 112.47)).Alerts).Title);
+            Assert.Equal(requests, http.Requests.Count);
+            Assert.Equal(1, http.Count("cn-cma-xx/rss.xml"));
+            Assert.Equal(1, http.Count("6c266f7aa296c6be81ede774edbd7df5"));
+        }
+        finally { Tr.Use(before); }
     }
 
     // ---- 14 ----

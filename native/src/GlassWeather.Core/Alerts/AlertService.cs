@@ -271,6 +271,48 @@ public sealed class AlertService
         return CmaTypes.FirstOrDefault(t => e == t.Zh).Code ?? CmaTypes.FirstOrDefault(t => e.StartsWith(t.Zh, StringComparison.Ordinal)).Code;
     }
 
+    // Hong Kong Observatory signals (matched from either Chinese or English CAP `<event>`).
+    private static readonly (string Pattern, string Code)[] HkoZhTypes =
+    [
+        ("十號", "hko.tc10"), ("十号", "hko.tc10"),
+        ("九號", "hko.tc9"), ("九号", "hko.tc9"),
+        ("八號", "hko.tc8"), ("八号", "hko.tc8"),
+        ("三號", "hko.tc3"), ("三号", "hko.tc3"),
+        ("一號", "hko.tc1"), ("一号", "hko.tc1"),
+        ("黑色暴雨", "hko.rainBlack"), ("紅色暴雨", "hko.rainRed"), ("红色暴雨", "hko.rainRed"), ("黃色暴雨", "hko.rainAmber"), ("黄色暴雨", "hko.rainAmber"),
+        ("雷暴", "hko.thunderstorm"), ("強烈季候風", "hko.monsoon"), ("强烈季候风", "hko.monsoon"),
+        ("寒冷天氣", "hko.cold"), ("寒冷天气", "hko.cold"), ("酷熱天氣", "hko.veryHot"), ("酷热天气", "hko.veryHot"),
+        ("霜凍", "hko.frost"), ("霜冻", "hko.frost"),
+        ("紅色火災", "hko.fireRed"), ("红色火灾", "hko.fireRed"), ("黃色火災", "hko.fireYellow"), ("黄色火灾", "hko.fireYellow"),
+        ("山泥傾瀉", "hko.landslip"), ("山泥倾泻", "hko.landslip"),
+        ("新界北部水浸", "hko.floodingNT"), ("海嘯", "hko.tsunami"), ("海啸", "hko.tsunami"),
+    ];
+
+    private static readonly (string Pattern, string Code)[] HkoEnTypes =
+    [
+        ("No. 10", "hko.tc10"), ("No.10", "hko.tc10"), ("Hurricane Signal", "hko.tc10"),
+        ("No. 9", "hko.tc9"), ("No.9", "hko.tc9"),
+        ("No. 8", "hko.tc8"), ("No.8", "hko.tc8"),
+        ("No. 3", "hko.tc3"), ("No.3", "hko.tc3"),
+        ("No. 1", "hko.tc1"), ("No.1", "hko.tc1"), ("Standby Signal", "hko.tc1"),
+        ("Black Rainstorm", "hko.rainBlack"), ("Red Rainstorm", "hko.rainRed"), ("Amber Rainstorm", "hko.rainAmber"),
+        ("Thunderstorm", "hko.thunderstorm"), ("Strong Monsoon", "hko.monsoon"),
+        ("Cold Weather", "hko.cold"), ("Very Hot Weather", "hko.veryHot"), ("Frost", "hko.frost"),
+        ("Red Fire Danger", "hko.fireRed"), ("Yellow Fire Danger", "hko.fireYellow"),
+        ("Landslip", "hko.landslip"), ("Flooding in the northern New Territories", "hko.floodingNT"), ("Tsunami", "hko.tsunami"),
+    ];
+
+    internal static string? HkoType(string? zhEvent, string? enEvent)
+    {
+        if (!string.IsNullOrEmpty(zhEvent))
+            foreach (var (p, code) in HkoZhTypes)
+                if (zhEvent.Contains(p, StringComparison.Ordinal)) return code;
+        if (!string.IsNullOrEmpty(enEvent))
+            foreach (var (p, code) in HkoEnTypes)
+                if (enEvent.Contains(p, StringComparison.OrdinalIgnoreCase)) return code;
+        return null;
+    }
+
     // "右玉县气象台发布道路结冰橙色预警[Ⅱ级/严重]": issuer 右玉县气象台, signal 道路结冰橙色预警
     private static readonly Regex ChineseIssuer = new(@"^(.{2,20}?(?:气象台|氣象台|气象局|氣象局|天文台|气象中心|氣象中心))");
     private static readonly Regex ChineseVerb = new(@"^(?:继续|繼續|将|已)?(?:发布|發布|发出|發出|更新|升级|升級|降级|降級|变更|變更|改发|改發)");
@@ -294,10 +336,12 @@ public sealed class AlertService
         var level = LevelOf(signal) ?? parameterLevel ?? SeverityLevel(info?.Severity);
         var title = signal ?? (info?.Event is { Length: > 0 } e ? char.ToUpperInvariant(e[0]) + e[1..] : headline ?? "");
         long? expires = alert.Infos.Any(i => i.Expires != null) ? Expiry(alert) : null;
+        var zhEvent = alert.Infos.FirstOrDefault(i => i.Language?.StartsWith("zh", StringComparison.OrdinalIgnoreCase) == true)?.Event;
+        var enEvent = alert.Infos.FirstOrDefault(i => i.Language?.StartsWith("en", StringComparison.OrdinalIgnoreCase) == true)?.Event;
+        var type = source.Id == "hk-hko-xx" ? HkoType(zhEvent ?? info?.Event, enEvent ?? info?.Event) : CmaType(zhEvent);
         return new(alert.Identifier, source.Id, source.Name, title, level, info?.Event, info?.Severity, headline,
             info?.Description, info?.Instruction, issuer ?? info?.SenderName ?? source.Name,
-            info?.Areas.FirstOrDefault()?.Desc, alert.Sent, info?.Onset ?? info?.Effective, expires, info?.Language,
-            CmaType(alert.Infos.FirstOrDefault(i => i.Language?.StartsWith("zh", StringComparison.OrdinalIgnoreCase) == true)?.Event));
+            info?.Areas.FirstOrDefault()?.Desc, alert.Sent, info?.Onset ?? info?.Effective, expires, info?.Language, type);
     }
 
     // ---- US: the NWS answers for a point ----

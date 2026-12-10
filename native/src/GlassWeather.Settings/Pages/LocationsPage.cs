@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.IO;
 using System.Net.Http;
 using System.Text.Json;
 using System.Windows;
@@ -21,6 +22,8 @@ internal sealed class LocationsPage(SettingsContext ctx) : Page(ctx)
     private readonly TextBox cName = Input(Tr.T("loc.coord.namePlaceholder")), cPair = Input("23.1291, 113.2644");
     private readonly TextBlock cPreview = StatusLine();
     private string? renaming;
+    private CancellationTokenSource? searchCts;
+    private readonly HashSet<string> resolving = [];
 
     protected override void Build(StackPanel page)
     {
@@ -59,6 +62,7 @@ internal sealed class LocationsPage(SettingsContext ctx) : Page(ctx)
         }
         var home = Ctx.HomeId();
         for (var i = 0; i < rows.Length; i++) Add(group, Item(rows[i], i, rows.Length, home), new(10, 8, 12, 8));
+        if (!Ctx.Offscreen) BackfillMissingNames(rows);
     }
 
     private Grid Item(JsonElement l, int index, int count, string? home)
@@ -73,10 +77,11 @@ internal sealed class LocationsPage(SettingsContext ctx) : Page(ctx)
         if (isHome) star.SetResourceReference(Control.ForegroundProperty, "StarOn");
         Put(grid, star, 0, new(0, 0, 8, 0));
 
+        var shownName = PlaceNames.Display(l);
         var main = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         if (renaming == id)
         {
-            var box = new TextBox { Text = l.Text("name") ?? "", MaxLength = 24, Padding = new(6, 2, 6, 2), MinWidth = 80 };
+            var box = new TextBox { Text = shownName, MaxLength = 24, Padding = new(6, 2, 6, 2), MinWidth = 80 };
             box.Loaded += (_, _) => { box.Focus(); box.SelectAll(); };
             box.KeyDown += async (_, e) =>
             {
@@ -86,7 +91,7 @@ internal sealed class LocationsPage(SettingsContext ctx) : Page(ctx)
             box.LostKeyboardFocus += async (_, _) => { if (renaming == id) await Ctx.Safe(() => CommitRename(id, box.Text)); };
             main.Children.Add(box);
         }
-        else main.Children.Add(new TextBlock { Text = l.Text("name") ?? "", FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
+        else main.Children.Add(new TextBlock { Text = shownName, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
         var desc = l.Text("desc") ?? "";
         var lat = l.Num("lat") ?? 0; var lon = l.Num("lon") ?? 0;
         main.Children.Add(Small($"{desc}{(desc.Length > 0 ? " · " : "")}{CoordinateParser.ToDms(lat, CoordinateAxis.Latitude)} {CoordinateParser.ToDms(lon, CoordinateAxis.Longitude)}"));
@@ -116,7 +121,9 @@ internal sealed class LocationsPage(SettingsContext ctx) : Page(ctx)
         renaming = null;
         var name = text.Trim();
         if (name.Length == 0) { Render(); return Task.CompletedTask; }
-        return Ctx.Save(new { locations = Cfg.Get("locations").Rows().Select(l => l.Text("id") == id ? l.With(("name", name)) : l).ToArray() });
+        // User-renamed locations become custom names and stop translating automatically.
+        return Ctx.Save(new { locations = Cfg.Get("locations").Rows().Select(l => l.Text("id") == id
+            ? l.With(("name", name), ("customName", true)).Without("names", "osmId") : l).ToArray() });
     }
 
     private Task Move(int i, int step)
@@ -137,10 +144,14 @@ internal sealed class LocationsPage(SettingsContext ctx) : Page(ctx)
     {
         var q = search.Text.Trim();
         if (q.Length == 0) return;
+        searchCts?.Cancel();
+        searchCts?.Dispose();
+        var cts = searchCts = CancellationTokenSource.CreateLinkedTokenSource(Ctx.Token);
         results.Children.Clear();
         results.Children.Add(Hint(Tr.T("loc.searching")));
         IReadOnlyList<SearchPlace> found;
-        try { found = await Ctx.Weather.SearchAsync(q, Ctx.Config.QWeatherCredentials(), Ctx.Token); }
+        try { found = await Ctx.Weather.SearchAsync(q, Ctx.Config.QWeatherCredentials(), cts.Token); }
+        catch (OperationCanceledException) when (!Ctx.Token.IsCancellationRequested) { return; }
         catch (Exception e) when (e is HttpRequestException or TimeoutException or QWeatherException or InvalidOperationException or TaskCanceledException)
         {
             results.Children.Clear();
@@ -149,6 +160,7 @@ internal sealed class LocationsPage(SettingsContext ctx) : Page(ctx)
             results.Children.Add(line);
             return;
         }
+        if (cts.IsCancellationRequested) return;
         results.Children.Clear();
         if (found.Count == 0) { results.Children.Add(Hint(Tr.T("loc.notFound"))); return; }
         foreach (var x in found)
@@ -166,7 +178,13 @@ internal sealed class LocationsPage(SettingsContext ctx) : Page(ctx)
             var place = x;
             row.Click += async (_, _) => await Ctx.Safe(async () =>
             {
-                await AddLocation(new { name = place.Name, lat = place.Lat, lon = place.Lon, desc = place.Desc, kind = "search" });
+                var payload = new Dictionary<string, object?>
+                {
+                    ["name"] = place.Name, ["lat"] = place.Lat, ["lon"] = place.Lon, ["desc"] = place.Desc, ["kind"] = "search"
+                };
+                if (place.Names is { Count: > 0 }) payload["names"] = place.Names;
+                if (place.OsmId is { Length: > 0 }) payload["osmId"] = place.OsmId;
+                await AddLocation(payload);
                 results.Children.Clear();
                 var line = StatusLine();
                 Status(line, Tr.T("loc.added", ("name", place.Name)), "Ok");
@@ -175,6 +193,39 @@ internal sealed class LocationsPage(SettingsContext ctx) : Page(ctx)
             });
             results.Children.Add(row);
         }
+    }
+
+    private void BackfillMissingNames(JsonElement[] rows)
+    {
+        foreach (var row in rows)
+        {
+            if (!PlaceNames.NeedsLookup(row) || row.Text("id") is not { Length: > 0 } id || !resolving.Add(id)) continue;
+            var lat = row.Num("lat"); var lon = row.Num("lon");
+            var name = row.Text("name") ?? ""; var osmId = row.Text("osmId");
+            if (lat is not { } la || lon is not { } lo) continue;
+            _ = BackfillOneAsync(id, la, lo, name, osmId);
+        }
+    }
+
+    private async Task BackfillOneAsync(string id, double lat, double lon, string name, string? osmId)
+    {
+        try
+        {
+            var resolved = await Ctx.Weather.ResolvePlaceNamesAsync(lat, lon, name, osmId, Ctx.Token);
+            if (resolved is not { Count: > 0 } || Ctx.Token.IsCancellationRequested) return;
+            await Ctx.Save(new
+            {
+                locations = Cfg.Get("locations").Rows().Select(l =>
+                {
+                    if (l.Text("id") != id || l.Flag("customName")) return l;
+                    var merged = new Dictionary<string, string>(PlaceNames.ReadNames(l.Get("names")) ?? new Dictionary<string, string>());
+                    foreach (var (k, v) in resolved) merged[k] = v;
+                    return l.With(("names", merged));
+                }).ToArray()
+            });
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception e) when (e is HttpRequestException or TimeoutException or JsonException or IOException or UnauthorizedAccessException) { }
     }
 
     private (double Lat, double Lon)? Preview()

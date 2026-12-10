@@ -181,12 +181,35 @@ public sealed class OpenMeteo(IWeatherHttp http)
 
     public async Task<IReadOnlyList<SearchPlace>> SearchAsync(string name, CancellationToken token)
     {
+        var primary = RequestLanguage.OpenMeteo(Tr.Current.Code);
+        var results = await QuerySearchAsync(name, primary, token).ConfigureAwait(false);
+        if (results.Length == 0 && ScriptLanguage(name) is { } fallback && fallback != primary)
+            results = await QuerySearchAsync(name, fallback, token).ConfigureAwait(false);
+        return results;
+    }
+
+    private async Task<SearchPlace[]> QuerySearchAsync(string name, string language, CancellationToken token)
+    {
         var body = await GetAsync("https://geocoding-api.open-meteo.com/v1/search?" +
-            Query(("name", name), ("count", "10"), ("language", RequestLanguage.OpenMeteo(Tr.Current.Code)), ("format", "json")), token).ConfigureAwait(false);
+            Query(("name", name), ("count", "10"), ("language", language), ("format", "json")), token).ConfigureAwait(false);
         return body.Get("results").Rows().Where(r => r.Num("latitude") != null && r.Num("longitude") != null)
             .Select(r => new SearchPlace(r.Text("name") ?? "", r.Num("latitude")!.Value, r.Num("longitude")!.Value,
                 string.Join(" · ", new[] { r.NonEmpty("admin2"), r.NonEmpty("admin1"), r.NonEmpty("country") }.OfType<string>()),
                 Kind: PlaceRanking.GeoNamesKind(r.Text("feature_code"))))
             .ToArray();
+    }
+
+    private static string? ScriptLanguage(string text)
+    {
+        var hasCjk = false;
+        var hasLatin = false;
+        foreach (var ch in text)
+        {
+            if (ch is >= '\u3040' and <= '\u30FF') return "ja";
+            if (ch is >= '\uAC00' and <= '\uD7AF') return "ko";
+            if (ch is >= '\u4E00' and <= '\u9FFF') hasCjk = true;
+            else if (ch is (>= 'A' and <= 'Z') or (>= 'a' and <= 'z')) hasLatin = true;
+        }
+        return hasCjk ? "zh" : hasLatin ? "en" : null;
     }
 }

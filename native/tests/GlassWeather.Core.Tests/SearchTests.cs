@@ -3,10 +3,12 @@ using System.Net;
 using System.Text.Json;
 using GlassWeather.Core.Geo;
 using GlassWeather.Core.Providers;
+using GlassWeather.Core.Text;
 using Xunit;
 
 namespace GlassWeather.Core.Tests;
 
+[Collection("Tr")]
 public sealed class SearchTests
 {
     private static readonly QWeatherCredentials Credentials = new("fixtures.invalid", "k");
@@ -280,6 +282,98 @@ public sealed class SearchTests
             url => url.StartsWith("https://geocoding-api.open-meteo.com/v1/search?", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void CrossLanguageScoringAndDedupeMergeNamesAndOsmId()
+    {
+        var names = new Dictionary<string, string> { ["zh-Hans"] = "北京市", ["zh-Hant"] = "北京市", ["en"] = "Beijing", ["ja"] = "北京", ["ko"] = "베이징시" };
+        var osm = new SearchPlace("Beijing", 39.906, 116.391, "China", "OSM", "admin", names, ["Beijing", "北京市", "Peking"], "R912940");
+        var qw = new SearchPlace("Beijing", 39.905, 116.390, "Beijing · China", "和风", "admin");
+
+        Assert.True(PlaceRanking.Score("北京", osm) >= 3.0);
+        Assert.True(PlaceRanking.Score("베이징시", osm) >= 4.0);
+
+        var deduped = PlaceRanking.Dedupe([qw, osm]);
+        var kept = Assert.Single(deduped);
+        Assert.Equal("和风", kept.Source);
+        Assert.Equal("R912940", kept.OsmId);
+        Assert.Equal("北京市", kept.Names!["zh-Hans"]);
+    }
+
+    [Fact]
+    public void SlashNamesAndDisplayRulesRespectSearchVsCustomLocations()
+    {
+        Assert.Equal("东京都", PlaceNames.CleanSlashName("东京都/東京都", "zh-Hans"));
+        Assert.Equal("東京都", PlaceNames.CleanSlashName("东京都/東京都", "zh-Hant"));
+        Assert.Equal("A / B", PlaceNames.CleanSlashName("A / B", "en"));
+
+        var names = new Dictionary<string, string> { ["zh-Hans"] = "东京", ["en"] = "Tokyo", ["ja"] = "東京" };
+        var searchLoc = new WeatherLocation("1", "东京", 35.68, 139.76, Kind: "search", CustomName: false, Names: names);
+        var customLoc = new WeatherLocation("2", "My Spot", 35.68, 139.76, Kind: "search", CustomName: true, Names: names);
+        var coordLoc = new WeatherLocation("3", "东京老家", 35.68, 139.76, Kind: "coord", CustomName: false, Names: names);
+
+        Assert.Equal("Tokyo", searchLoc.DisplayName("en"));
+        Assert.Equal("東京", searchLoc.DisplayName("ja"));
+        Assert.Equal("My Spot", customLoc.DisplayName("ja"));
+        Assert.Equal("东京老家", coordLoc.DisplayName("en"));
+    }
+
+    [Fact]
+    public async Task NominatimExtractsMultilingualNamesAndPhotonTimeoutCoolsDown()
+    {
+        const string nominatimNamed = """
+            [{"osm_type":"relation","osm_id":4247312,"lat":"35.658","lon":"139.745","name":"東京タワー","category":"man_made","type":"tower","address":{"city":"港区","country":"日本"},"namedetails":{"name":"東京タワー","name:zh":"東京鐵塔","alt_name:zh":"东京塔","name:en":"Tokyo Tower","name:ja":"東京タワー","name:ko":"도쿄 타워"}}]
+            """;
+        var photonCalls = 0;
+        var http = new HangingPhotonHttp(url =>
+        {
+            if (url.StartsWith("https://nominatim.openstreetmap.org/search?", StringComparison.Ordinal)) return Ok(nominatimNamed);
+            photonCalls++;
+            return null;
+        });
+
+        var before = Tr.Current.Code;
+        try
+        {
+            Tr.Use("en");
+            var search = new PlaceSearch(http, TimeProvider.System, TimeSpan.FromMilliseconds(150), TimeSpan.FromMilliseconds(80));
+            var first = await search.SearchOsmAsync("东京塔", CancellationToken.None);
+            var hit = Assert.Single(first);
+            Assert.Equal("Tokyo Tower", hit.Name);
+            Assert.Equal("R4247312", hit.OsmId);
+            Assert.Equal("东京铁塔", hit.Names!["zh-Hans"]);
+            Assert.Equal("東京鐵塔", hit.Names["zh-Hant"]);
+            Assert.Equal("도쿄 타워", hit.Names["ko"]);
+
+            var callsAfterFirst = photonCalls;
+            var second = await search.SearchOsmAsync("东京塔", CancellationToken.None);
+            Assert.Single(second);
+            // Photon entered cooldown after timing out, so the second search skips it completely
+            Assert.Equal(callsAfterFirst, photonCalls);
+        }
+        finally { Tr.Use(before); }
+    }
+
+    [Fact]
+    public async Task OpenMeteoRetriesWithQueryScriptLanguageWhenPrimaryLanguageIsEmpty()
+    {
+        var http = new FixtureHttp(url =>
+            url.Contains("language=en", StringComparison.Ordinal) ? Ok("""{"results":[]}""")
+            : url.Contains("language=zh", StringComparison.Ordinal) ? Ok("""{"results":[{"name":"北京","latitude":39.91,"longitude":116.40,"feature_code":"PPLC","admin1":"Beijing","country":"China"}]}""")
+            : Unexpected(url));
+
+        var before = Tr.Current.Code;
+        try
+        {
+            Tr.Use("en");
+            var results = await new OpenMeteo(http).SearchAsync("北京", CancellationToken.None);
+            var hit = Assert.Single(results);
+            Assert.Equal("北京", hit.Name);
+            Assert.Contains(http.Requests, u => u.Contains("language=en", StringComparison.Ordinal));
+            Assert.Contains(http.Requests, u => u.Contains("language=zh", StringComparison.Ordinal));
+        }
+        finally { Tr.Use(before); }
+    }
+
     private static SearchPlace Place(string name, string desc, double lat = 0, double lon = 0) =>
         new(name, lat, lon, desc);
 
@@ -344,6 +438,17 @@ public sealed class SearchTests
             lock (requests) requests.Add(url);
             await Task.Yield();
             return respond(url);
+        }
+    }
+
+    private sealed class HangingPhotonHttp(Func<string, WeatherResponse?> respond) : IWeatherHttp
+    {
+        public async Task<WeatherResponse> GetAsync(string url, CancellationToken cancellationToken,
+            IReadOnlyDictionary<string, string>? headers = null)
+        {
+            if (respond(url) is { } res) return res;
+            await Task.Delay(TimeSpan.FromSeconds(5), cancellationToken);
+            throw new TimeoutException();
         }
     }
 }

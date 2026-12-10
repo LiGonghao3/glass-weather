@@ -53,6 +53,7 @@ internal sealed class GlassRenderer : IDisposable
     readonly ID2D1DeviceContext _d2d;
     ID2D1Bitmap1? _d2dTarget;
     readonly CardPainter _card;
+    public List<string>? Overflows { get => _card.Overflows; set => _card.Overflows = value; }
 
     // The card's text, icons and panels are drawn into this layer only when they change (content, size, jelly,
     // a running animation). Frames caused by the background alone just composite it: a video wallpaper or a game

@@ -386,7 +386,7 @@ public sealed class ConfigStore : IDisposable
             l.Num("lat") is >= -90 and <= 90 && l.Num("lon") is >= -180 and <= 180)
             // an old `region` field stays in the file as it is but is no longer read (plan B: no region option)
             .Select(l => new WeatherLocation(l.Text("id")!, l.Text("name") ?? "", l.Num("lat")!.Value,
-                l.Num("lon")!.Value)).ToArray();
+                l.Num("lon")!.Value, l.Text("kind"), l.Flag("customName"), Geo.PlaceNames.ReadNames(l.Get("names")), l.Text("osmId"))).ToArray();
         return new(locations, data.Text("homeId"), data.Num("refreshMinutes") ?? 15, data.Get("providers"), data.Get("weights"));
     }
 

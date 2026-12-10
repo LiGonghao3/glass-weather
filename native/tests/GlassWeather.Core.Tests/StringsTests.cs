@@ -83,6 +83,30 @@ public sealed class StringsTests
     }
 
     [Fact]
+    public void NoUnusedKeys()
+    {
+        var source = Load("zh-Hans");
+        var used = new HashSet<string>(StringComparer.Ordinal);
+        var prefixes = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "wx.", "src.", "src.short.", "place.kind.", "alert.type.", "alert.level.",
+            "coverage.", "credit.", "aqi.", "err.", "unit.name.", "unit.short.",
+            "unit.wind.", "unit.pressure.", "unit.distance.", "wind.", "uv.",
+        };
+        foreach (var file in Directory.EnumerateFiles(Src, "*.cs", SearchOption.AllDirectories)
+                     .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")))
+            foreach (Match m in KeyUse.Matches(File.ReadAllText(file)))
+            {
+                var key = m.Groups[2].Value;
+                if (key.EndsWith('.')) prefixes.Add(key);
+                else if (m.Groups[1].Value == "Plural") { used.Add(key + ".one"); used.Add(key + ".other"); }
+                else used.Add(key);
+            }
+        var unused = source.Keys.Where(k => !used.Contains(k) && !prefixes.Any(p => k.StartsWith(p, StringComparison.Ordinal))).ToArray();
+        Assert.Empty(unused);
+    }
+
+    [Fact]
     public void InterfaceCodeHasNoChineseText()
     {
         var found = new List<string>();

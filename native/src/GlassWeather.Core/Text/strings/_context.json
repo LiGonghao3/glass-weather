@@ -1,0 +1,2642 @@
+{
+  "about.capture": {
+    "where": "Settings -> About page",
+    "zh": "小组件不会出现在截图和屏幕共享里。",
+    "en": "The widget doesn't appear in screenshots or screen sharing."
+  },
+  "about.group.data": {
+    "where": "Settings -> About page",
+    "zh": "数据来源",
+    "en": "Data sources"
+  },
+  "about.hotkey": {
+    "where": "Settings -> About page",
+    "zh": "显示或隐藏小组件",
+    "en": "Show or hide the widget"
+  },
+  "about.version": {
+    "where": "Settings -> About page",
+    "zh": "版本 {v}",
+    "en": "Version {v}",
+    "placeholders": [
+      "{v}"
+    ]
+  },
+  "alert.level.blue": {
+    "where": "Widget -> Expanded warnings block & compact header badge",
+    "zh": "蓝色",
+    "en": "Blue"
+  },
+  "alert.level.orange": {
+    "where": "Widget -> Expanded warnings block & compact header badge",
+    "zh": "橙色",
+    "en": "Orange"
+  },
+  "alert.level.red": {
+    "where": "Widget -> Expanded warnings block & compact header badge",
+    "zh": "红色",
+    "en": "Red"
+  },
+  "alert.level.yellow": {
+    "where": "Widget -> Expanded warnings block & compact header badge",
+    "zh": "黄色",
+    "en": "Yellow"
+  },
+  "alert.title": {
+    "where": "Widget -> Expanded warnings block & compact header badge",
+    "zh": "{type}{level}",
+    "en": "{type} · {level}",
+    "placeholders": [
+      "{type}",
+      "{level}"
+    ]
+  },
+  "alert.type.cold": {
+    "where": "Widget -> Expanded warnings block & compact header badge",
+    "zh": "寒冷",
+    "en": "Cold"
+  },
+  "alert.type.coldWave": {
+    "where": "Widget -> Expanded warnings block & compact header badge",
+    "zh": "寒潮",
+    "en": "Cold wave"
+  },
+  "alert.type.drought": {
+    "where": "Widget -> Expanded warnings block & compact header badge",
+    "zh": "干旱",
+    "en": "Drought"
+  },
+  "alert.type.fog": {
+    "where": "Widget -> Expanded warnings block & compact header badge",
+    "zh": "大雾",
+    "en": "Dense fog"
+  },
+  "alert.type.forestFire": {
+    "where": "Widget -> Expanded warnings block & compact header badge",
+    "zh": "森林火险",
+    "en": "Forest fire danger"
+  },
+  "alert.type.freeze": {
+    "where": "Widget -> Expanded warnings block & compact header badge",
+    "zh": "冰冻",
+    "en": "Freezing"
+  },
+  "alert.type.frost": {
+    "where": "Widget -> Expanded warnings block & compact header badge",
+    "zh": "霜冻",
+    "en": "Frost"
+  },
+  "alert.type.gale": {
+    "where": "Widget -> Expanded warnings block & compact header badge",
+    "zh": "大风",
+    "en": "Gale"
+  },
+  "alert.type.grasslandFire": {
+    "where": "Widget -> Expanded warnings block & compact header badge",
+    "zh": "草原火险",
+    "en": "Grassland fire danger"
+  },
+  "alert.type.hail": {
+    "where": "Widget -> Expanded warnings block & compact header badge",
+    "zh": "冰雹",
+    "en": "Hail"
+  },
+  "alert.type.haze": {
+    "where": "Widget -> Expanded warnings block & compact header badge",
+    "zh": "霾",
+    "en": "Haze"
+  },
+  "alert.type.heat": {
+    "where": "Widget -> Expanded warnings block & compact header badge",
+    "zh": "高温",
+    "en": "Heat"
+  },
+  "alert.type.hko.cold": {
+    "where": "Widget -> Expanded warnings block & compact header badge",
+    "zh": "寒冷天气警告",
+    "en": "Cold Weather Warning"
+  },
+  "alert.type.hko.fireRed": {
+    "where": "Widget -> Expanded warnings block & compact header badge",
+    "zh": "红色火灾危险警告",
+    "en": "Red Fire Danger Warning"
+  },
+  "alert.type.hko.fireYellow": {
+    "where": "Widget -> Expanded warnings block & compact header badge",
+    "zh": "黄色火灾危险警告",
+    "en": "Yellow Fire Danger Warning"
+  },
+  "alert.type.hko.floodingNT": {
+    "where": "Widget -> Expanded warnings block & compact header badge",
+    "zh": "新界北部水浸特别报告",
+    "en": "Flooding in Northern New Territories"
+  },
+  "alert.type.hko.frost": {
+    "where": "Widget -> Expanded warnings block & compact header badge",
+    "zh": "霜冻警告",
+    "en": "Frost Warning"
+  },
+  "alert.type.hko.landslip": {
+    "where": "Widget -> Expanded warnings block & compact header badge",
+    "zh": "山泥倾泻警告",
+    "en": "Landslip Warning"
+  },
+  "alert.type.hko.monsoon": {
+    "where": "Widget -> Expanded warnings block & compact header badge",
+    "zh": "强烈季候风信号",
+    "en": "Strong Monsoon Signal"
+  },
+  "alert.type.hko.rainAmber": {
+    "where": "Widget -> Expanded warnings block & compact header badge",
+    "zh": "黄色暴雨警告信号",
+    "en": "Amber Rainstorm Warning"
+  },
+  "alert.type.hko.rainBlack": {
+    "where": "Widget -> Expanded warnings block & compact header badge",
+    "zh": "黑色暴雨警告信号",
+    "en": "Black Rainstorm Warning"
+  },
+  "alert.type.hko.rainRed": {
+    "where": "Widget -> Expanded warnings block & compact header badge",
+    "zh": "红色暴雨警告信号",
+    "en": "Red Rainstorm Warning"
+  },
+  "alert.type.hko.tc1": {
+    "where": "Widget -> Expanded warnings block & compact header badge",
+    "zh": "一号戒备信号",
+    "en": "Standby Signal, No. 1"
+  },
+  "alert.type.hko.tc10": {
+    "where": "Widget -> Expanded warnings block & compact header badge",
+    "zh": "十号飓风信号",
+    "en": "Hurricane Signal, No. 10"
+  },
+  "alert.type.hko.tc3": {
+    "where": "Widget -> Expanded warnings block & compact header badge",
+    "zh": "三号强风信号",
+    "en": "Strong Wind Signal, No. 3"
+  },
+  "alert.type.hko.tc8": {
+    "where": "Widget -> Expanded warnings block & compact header badge",
+    "zh": "八号烈风或暴风信号",
+    "en": "No. 8 Gale or Storm Signal"
+  },
+  "alert.type.hko.tc9": {
+    "where": "Widget -> Expanded warnings block & compact header badge",
+    "zh": "九号烈风或暴风风力增强信号",
+    "en": "Increasing Gale/Storm, No. 9"
+  },
+  "alert.type.hko.thunderstorm": {
+    "where": "Widget -> Expanded warnings block & compact header badge",
+    "zh": "雷暴警告",
+    "en": "Thunderstorm Warning"
+  },
+  "alert.type.hko.tsunami": {
+    "where": "Widget -> Expanded warnings block & compact header badge",
+    "zh": "海啸警告",
+    "en": "Tsunami Warning"
+  },
+  "alert.type.hko.veryHot": {
+    "where": "Widget -> Expanded warnings block & compact header badge",
+    "zh": "酷热天气警告",
+    "en": "Very Hot Weather Warning"
+  },
+  "alert.type.lightning": {
+    "where": "Widget -> Expanded warnings block & compact header badge",
+    "zh": "雷电",
+    "en": "Lightning"
+  },
+  "alert.type.lowTemp": {
+    "where": "Widget -> Expanded warnings block & compact header badge",
+    "zh": "低温",
+    "en": "Low temperature"
+  },
+  "alert.type.ozone": {
+    "where": "Widget -> Expanded warnings block & compact header badge",
+    "zh": "臭氧",
+    "en": "Ozone"
+  },
+  "alert.type.prolongedCold": {
+    "where": "Widget -> Expanded warnings block & compact header badge",
+    "zh": "持续低温",
+    "en": "Prolonged cold"
+  },
+  "alert.type.rainstorm": {
+    "where": "Widget -> Expanded warnings block & compact header badge",
+    "zh": "暴雨",
+    "en": "Rainstorm"
+  },
+  "alert.type.roadIcing": {
+    "where": "Widget -> Expanded warnings block & compact header badge",
+    "zh": "道路结冰",
+    "en": "Road icing"
+  },
+  "alert.type.sandstorm": {
+    "where": "Widget -> Expanded warnings block & compact header badge",
+    "zh": "沙尘暴",
+    "en": "Sandstorm"
+  },
+  "alert.type.severeConvection": {
+    "where": "Widget -> Expanded warnings block & compact header badge",
+    "zh": "强对流",
+    "en": "Severe convection"
+  },
+  "alert.type.snowstorm": {
+    "where": "Widget -> Expanded warnings block & compact header badge",
+    "zh": "暴雪",
+    "en": "Snowstorm"
+  },
+  "alert.type.thunderGust": {
+    "where": "Widget -> Expanded warnings block & compact header badge",
+    "zh": "雷雨大风",
+    "en": "Thunderstorm gusts"
+  },
+  "alert.type.typhoon": {
+    "where": "Widget -> Expanded warnings block & compact header badge",
+    "zh": "台风",
+    "en": "Typhoon"
+  },
+  "alert.type.wireIcing": {
+    "where": "Widget -> Expanded warnings block & compact header badge",
+    "zh": "电线积冰",
+    "en": "Wire icing"
+  },
+  "app.description": {
+    "where": "Settings window title & Windows shortcut description",
+    "zh": "Glass Weather 液态玻璃天气小组件",
+    "en": "Glass Weather, a liquid-glass weather widget"
+  },
+  "app.settingsTitle": {
+    "where": "Settings window title & Windows shortcut description",
+    "zh": "Glass Weather 设置",
+    "en": "Glass Weather Settings"
+  },
+  "aqi.1": {
+    "where": "Widget -> Compact AQI metric & Expanded Air Quality tile",
+    "zh": "优",
+    "en": "Good",
+    "maxChars": 24,
+    "note": "空气质量指数（中国 AQI）一级：优"
+  },
+  "aqi.2": {
+    "where": "Widget -> Compact AQI metric & Expanded Air Quality tile",
+    "zh": "良",
+    "en": "Moderate",
+    "maxChars": 24,
+    "note": "空气质量指数（中国 AQI）二级：良"
+  },
+  "aqi.3": {
+    "where": "Widget -> Compact AQI metric & Expanded Air Quality tile",
+    "zh": "轻度污染",
+    "en": "Unhealthy for some",
+    "maxChars": 24,
+    "note": "空气质量指数（中国 AQI）三级：轻度污染"
+  },
+  "aqi.4": {
+    "where": "Widget -> Compact AQI metric & Expanded Air Quality tile",
+    "zh": "中度污染",
+    "en": "Unhealthy",
+    "maxChars": 24,
+    "note": "空气质量指数（中国 AQI）四级：中度污染"
+  },
+  "aqi.5": {
+    "where": "Widget -> Compact AQI metric & Expanded Air Quality tile",
+    "zh": "重度污染",
+    "en": "Very unhealthy",
+    "maxChars": 24,
+    "note": "空气质量指数（中国 AQI）五级：重度污染"
+  },
+  "aqi.6": {
+    "where": "Widget -> Compact AQI metric & Expanded Air Quality tile",
+    "zh": "严重污染",
+    "en": "Hazardous",
+    "maxChars": 24,
+    "note": "空气质量指数（中国 AQI）六级：严重污染"
+  },
+  "banner.backup": {
+    "where": "Settings -> Top config recovery banner",
+    "zh": "配置文件损坏，已从备份恢复。",
+    "en": "The settings file was damaged and has been restored from a backup."
+  },
+  "banner.defaults": {
+    "where": "Settings -> Top config recovery banner",
+    "zh": "配置文件损坏，已恢复默认设置。原文件在数据文件夹里。",
+    "en": "The settings file was damaged, so defaults are in use. The old file is in the data folder."
+  },
+  "card.air.usStandard": {
+    "where": "Widget -> Weather card",
+    "zh": "{text} (美标)",
+    "en": "{text} (US)",
+    "placeholders": [
+      "{text}"
+    ]
+  },
+  "card.aqi.separator": {
+    "where": "Widget -> Weather card",
+    "zh": " · ",
+    "en": " · "
+  },
+  "card.daily.title": {
+    "where": "Widget -> Weather card",
+    "zh": "7 日预报",
+    "en": "7-Day Forecast"
+  },
+  "card.detail.airQuality": {
+    "where": "Widget -> Expanded 3x2 detail tile",
+    "zh": "空气质量",
+    "en": "Air Quality",
+    "maxChars": 18
+  },
+  "card.detail.colder": {
+    "where": "Widget -> Expanded 3x2 detail tile",
+    "zh": "比实际更冷",
+    "en": "Colder",
+    "maxChars": 18
+  },
+  "card.detail.comfortable": {
+    "where": "Widget -> Expanded 3x2 detail tile",
+    "zh": "舒适",
+    "en": "Comfortable",
+    "maxChars": 18
+  },
+  "card.detail.dry": {
+    "where": "Widget -> Expanded 3x2 detail tile",
+    "zh": "干燥",
+    "en": "Dry",
+    "maxChars": 18
+  },
+  "card.detail.feelsLike": {
+    "where": "Widget -> Expanded 3x2 detail tile",
+    "zh": "体感温度",
+    "en": "Feels Like",
+    "maxChars": 18
+  },
+  "card.detail.humid": {
+    "where": "Widget -> Expanded 3x2 detail tile",
+    "zh": "潮湿",
+    "en": "Humid",
+    "maxChars": 18
+  },
+  "card.detail.pressure": {
+    "where": "Widget -> Expanded 3x2 detail tile",
+    "zh": "气压",
+    "en": "Pressure",
+    "maxChars": 18
+  },
+  "card.detail.similar": {
+    "where": "Widget -> Expanded 3x2 detail tile",
+    "zh": "与实际接近",
+    "en": "About right",
+    "maxChars": 18
+  },
+  "card.detail.sun": {
+    "where": "Widget -> Expanded 3x2 detail tile",
+    "zh": "日出 / 日落",
+    "en": "Sunrise / Sunset",
+    "maxChars": 18
+  },
+  "card.detail.uv": {
+    "where": "Widget -> Expanded 3x2 detail tile",
+    "zh": "紫外线",
+    "en": "UV Index",
+    "maxChars": 18
+  },
+  "card.detail.warmer": {
+    "where": "Widget -> Expanded 3x2 detail tile",
+    "zh": "比实际更热",
+    "en": "Warmer",
+    "maxChars": 18
+  },
+  "card.footer.failed": {
+    "where": "Widget -> Expanded footer",
+    "zh": " · 刷新失败",
+    "en": " · Refresh failed"
+  },
+  "card.footer.testWeights": {
+    "where": "Widget -> Expanded footer",
+    "zh": " · 测试权重",
+    "en": " · Test weights"
+  },
+  "card.hour": {
+    "where": "Widget -> Weather card",
+    "zh": "{h}时",
+    "en": "{h}:00",
+    "placeholders": [
+      "{h}"
+    ]
+  },
+  "card.hourly.hint": {
+    "where": "Widget -> Weather card",
+    "zh": "滚轮横向滑动",
+    "en": "Scroll sideways"
+  },
+  "card.hourly.title": {
+    "where": "Widget -> Weather card",
+    "zh": "逐小时预报",
+    "en": "Hourly Forecast"
+  },
+  "card.list.separator": {
+    "where": "Widget -> Weather card",
+    "zh": "、",
+    "en": ", "
+  },
+  "card.loading": {
+    "where": "Widget -> Weather card",
+    "zh": "正在获取天气…",
+    "en": "Getting weather…"
+  },
+  "card.metric.airQuality": {
+    "where": "Widget -> Compact bottom 4-column metric label",
+    "zh": "空气质量",
+    "en": "AQI",
+    "maxChars": 14
+  },
+  "card.metric.feelsLike": {
+    "where": "Widget -> Compact bottom 4-column metric label",
+    "zh": "体感",
+    "en": "Feels",
+    "maxChars": 14
+  },
+  "card.metric.humidity": {
+    "where": "Widget -> Compact bottom 4-column metric label",
+    "zh": "湿度",
+    "en": "Humidity",
+    "maxChars": 14
+  },
+  "card.minutely.h1": {
+    "where": "Widget -> Expanded minutely precipitation chart",
+    "zh": "1小时",
+    "en": "1 hr",
+    "maxChars": 10
+  },
+  "card.minutely.h2": {
+    "where": "Widget -> Expanded minutely precipitation chart",
+    "zh": "2小时",
+    "en": "2 hr",
+    "maxChars": 10
+  },
+  "card.minutely.m30": {
+    "where": "Widget -> Expanded minutely precipitation chart",
+    "zh": "30分",
+    "en": "30 min",
+    "maxChars": 10
+  },
+  "card.minutely.m90": {
+    "where": "Widget -> Expanded minutely precipitation chart",
+    "zh": "90分",
+    "en": "90 min",
+    "maxChars": 10
+  },
+  "card.minutely.subtitle": {
+    "where": "Widget -> Expanded minutely precipitation chart",
+    "zh": "两小时 · 1km",
+    "en": "2 hr · 1 km"
+  },
+  "card.minutely.title": {
+    "where": "Widget -> Expanded minutely precipitation chart",
+    "zh": "降水预报",
+    "en": "Precipitation"
+  },
+  "card.noData": {
+    "where": "Widget -> Weather card",
+    "zh": "暂无数据",
+    "en": "No data"
+  },
+  "card.noLocation": {
+    "where": "Widget -> Weather card",
+    "zh": "还没有地点",
+    "en": "No locations yet"
+  },
+  "card.now": {
+    "where": "Widget -> Weather card",
+    "zh": "现在",
+    "en": "Now"
+  },
+  "card.nowcast.continues": {
+    "where": "Widget -> Compact precipitation summary line",
+    "zh": "未来 2 小时持续有{what}",
+    "en": "{what} for the next 2 hours",
+    "placeholders": [
+      "{what}"
+    ]
+  },
+  "card.nowcast.dry": {
+    "where": "Widget -> Compact precipitation summary line",
+    "zh": "未来 12 小时降水概率较低",
+    "en": "Rain unlikely in the next 12 hours"
+  },
+  "card.nowcast.maybe": {
+    "where": "Widget -> Compact precipitation summary line",
+    "zh": "{h} 点前后可能有{what}（{pop}%）",
+    "en": "Possible {what} around {h}:00 ({pop}%)",
+    "placeholders": [
+      "{h}",
+      "{what}",
+      "{pop}"
+    ]
+  },
+  "card.nowcast.none2h": {
+    "where": "Widget -> Compact precipitation summary line",
+    "zh": "未来 2 小时无降水",
+    "en": "No precipitation for 2 hours"
+  },
+  "card.nowcast.starts": {
+    "where": "Widget -> Compact precipitation summary line",
+    "zh": "约 {m} 分钟后有{what}",
+    "en": "{what} in about {m} min",
+    "placeholders": [
+      "{m}",
+      "{what}"
+    ]
+  },
+  "card.nowcast.stops": {
+    "where": "Widget -> Compact precipitation summary line",
+    "zh": "{what}约 {m} 分钟后停",
+    "en": "{what} stopping in about {m} min",
+    "placeholders": [
+      "{what}",
+      "{m}"
+    ]
+  },
+  "card.offline": {
+    "where": "Widget -> Weather card",
+    "zh": "离线",
+    "en": "Offline"
+  },
+  "card.openSettings": {
+    "where": "Widget -> Weather card",
+    "zh": "点击打开设置",
+    "en": "Click to open settings"
+  },
+  "card.source.missing": {
+    "where": "Widget -> Expanded footer",
+    "zh": "{name}未采集到",
+    "en": "No data from {name}",
+    "placeholders": [
+      "{name}"
+    ]
+  },
+  "card.source.staleAge.one": {
+    "where": "Widget -> Expanded footer",
+    "zh": "{name}（{n} 分钟前）",
+    "en": "{name} ({n} min ago)",
+    "placeholders": [
+      "{name}",
+      "{n}"
+    ]
+  },
+  "card.source.staleAge.other": {
+    "where": "Widget -> Expanded footer",
+    "zh": "{name}（{n} 分钟前）",
+    "en": "{name} ({n} min ago)",
+    "placeholders": [
+      "{name}",
+      "{n}"
+    ]
+  },
+  "card.sources.failed": {
+    "where": "Widget -> Expanded footer",
+    "zh": "未采集到：{list}",
+    "en": "No data: {list}",
+    "placeholders": [
+      "{list}"
+    ]
+  },
+  "card.sources.missing.one": {
+    "where": "Widget -> Expanded footer",
+    "zh": "{n} 个源未采集到",
+    "en": "{n} source missing",
+    "placeholders": [
+      "{n}"
+    ]
+  },
+  "card.sources.missing.other": {
+    "where": "Widget -> Expanded footer",
+    "zh": "{n} 个源未采集到",
+    "en": "{n} sources missing",
+    "placeholders": [
+      "{n}"
+    ]
+  },
+  "card.sources.rejected": {
+    "where": "Widget -> Expanded footer",
+    "zh": "偏差过大，已剔除：{list}",
+    "en": "Excluded: {list}",
+    "placeholders": [
+      "{list}"
+    ]
+  },
+  "card.sources.spread.one": {
+    "where": "Widget -> Expanded footer",
+    "zh": " · {n} 个数据源 ±{spread}°",
+    "en": " · {n} source ±{spread}°",
+    "placeholders": [
+      "{n}",
+      "{spread}"
+    ]
+  },
+  "card.sources.spread.other": {
+    "where": "Widget -> Expanded footer",
+    "zh": " · {n} 个数据源 ±{spread}°",
+    "en": " · {n} sources ±{spread}°",
+    "placeholders": [
+      "{n}",
+      "{spread}"
+    ]
+  },
+  "card.sources.stale": {
+    "where": "Widget -> Expanded footer",
+    "zh": "沿用旧数据：{list}",
+    "en": "Using old data: {list}",
+    "placeholders": [
+      "{list}"
+    ]
+  },
+  "card.sources.weighted": {
+    "where": "Widget -> Expanded footer",
+    "zh": "数据源（按权重）：{list}",
+    "en": "Sources (weighted): {list}",
+    "placeholders": [
+      "{list}"
+    ]
+  },
+  "card.toast.locked": {
+    "where": "Widget -> Weather card",
+    "zh": "位置已锁定 · 右键解锁",
+    "en": "Locked · Right-click to unlock"
+  },
+  "card.today": {
+    "where": "Widget -> Weather card",
+    "zh": "今天",
+    "en": "Today"
+  },
+  "card.updated.hours.one": {
+    "where": "Widget -> Expanded footer",
+    "zh": "{n} 小时前更新",
+    "en": "Updated {n} hour ago",
+    "placeholders": [
+      "{n}"
+    ]
+  },
+  "card.updated.hours.other": {
+    "where": "Widget -> Expanded footer",
+    "zh": "{n} 小时前更新",
+    "en": "Updated {n} hours ago",
+    "placeholders": [
+      "{n}"
+    ]
+  },
+  "card.updated.justNow": {
+    "where": "Widget -> Expanded footer",
+    "zh": "刚刚更新",
+    "en": "Updated just now"
+  },
+  "card.updated.minutes.one": {
+    "where": "Widget -> Expanded footer",
+    "zh": "{n} 分钟前更新",
+    "en": "Updated {n} minute ago",
+    "placeholders": [
+      "{n}"
+    ]
+  },
+  "card.updated.minutes.other": {
+    "where": "Widget -> Expanded footer",
+    "zh": "{n} 分钟前更新",
+    "en": "Updated {n} minutes ago",
+    "placeholders": [
+      "{n}"
+    ]
+  },
+  "card.warning.defaultTitle": {
+    "where": "Widget -> Expanded weather alerts block",
+    "zh": "预警",
+    "en": "Warning"
+  },
+  "card.warning.issued": {
+    "where": "Widget -> Expanded weather alerts block",
+    "zh": "{time} 发布",
+    "en": "Issued {time}",
+    "placeholders": [
+      "{time}"
+    ]
+  },
+  "card.warning.original": {
+    "where": "Widget -> Expanded weather alerts block",
+    "zh": "原文",
+    "en": "Original"
+  },
+  "card.warning.until": {
+    "where": "Widget -> Expanded weather alerts block",
+    "zh": "至 {time}",
+    "en": "Until {time}",
+    "placeholders": [
+      "{time}"
+    ]
+  },
+  "card.warning.untilDay": {
+    "where": "Widget -> Expanded weather alerts block",
+    "zh": "至 {day}日 {time}",
+    "en": "Until {mon} {day}, {time}",
+    "placeholders": [
+      "{day}",
+      "{time}",
+      "{mon}"
+    ]
+  },
+  "card.warnings.count.one": {
+    "where": "Widget -> Expanded weather alerts block",
+    "zh": "{n} 条",
+    "en": "{n} alert",
+    "placeholders": [
+      "{n}"
+    ]
+  },
+  "card.warnings.count.other": {
+    "where": "Widget -> Expanded weather alerts block",
+    "zh": "{n} 条",
+    "en": "{n} alerts",
+    "placeholders": [
+      "{n}"
+    ]
+  },
+  "card.warnings.more.one": {
+    "where": "Widget -> Expanded weather alerts block",
+    "zh": "还有 {n} 条",
+    "en": "{n} more alert",
+    "placeholders": [
+      "{n}"
+    ]
+  },
+  "card.warnings.more.other": {
+    "where": "Widget -> Expanded weather alerts block",
+    "zh": "还有 {n} 条",
+    "en": "{n} more alerts",
+    "placeholders": [
+      "{n}"
+    ]
+  },
+  "card.warnings.title": {
+    "where": "Widget -> Expanded weather alerts block",
+    "zh": "天气预警",
+    "en": "Weather Alerts"
+  },
+  "card.what.rain": {
+    "where": "Widget -> Weather card",
+    "zh": "雨",
+    "en": "rain"
+  },
+  "card.what.sleet": {
+    "where": "Widget -> Weather card",
+    "zh": "雨夹雪",
+    "en": "sleet"
+  },
+  "card.what.snow": {
+    "where": "Widget -> Weather card",
+    "zh": "雪",
+    "en": "snow"
+  },
+  "card.wind": {
+    "where": "Widget -> Weather card",
+    "zh": "风",
+    "en": "Wind"
+  },
+  "card.wind.bft": {
+    "where": "Widget -> Weather card",
+    "zh": "{force} 级 · {v}",
+    "en": "F{force} · {v}",
+    "placeholders": [
+      "{force}",
+      "{v}"
+    ]
+  },
+  "common.failed": {
+    "where": "Shared across Settings & Widget",
+    "zh": "失败：{reason}",
+    "en": "Failed: {reason}",
+    "placeholders": [
+      "{reason}"
+    ]
+  },
+  "common.listSep": {
+    "where": "Shared across Settings & Widget",
+    "zh": "、",
+    "en": ", "
+  },
+  "common.minAgo": {
+    "where": "Shared across Settings & Widget",
+    "zh": "{n} 分钟前",
+    "en": "{n} min ago",
+    "placeholders": [
+      "{n}"
+    ]
+  },
+  "common.minutes.one": {
+    "where": "Shared across Settings & Widget",
+    "zh": "{n} 分钟",
+    "en": "{n} minute",
+    "placeholders": [
+      "{n}"
+    ]
+  },
+  "common.minutes.other": {
+    "where": "Shared across Settings & Widget",
+    "zh": "{n} 分钟",
+    "en": "{n} minutes",
+    "placeholders": [
+      "{n}"
+    ]
+  },
+  "common.save": {
+    "where": "Shared across Settings & Widget",
+    "zh": "保存",
+    "en": "Save"
+  },
+  "coverage.dwd": {
+    "where": "Settings -> Sources -> Local services row",
+    "zh": "德国",
+    "en": "Germany"
+  },
+  "coverage.hko": {
+    "where": "Settings -> Sources -> Local services row",
+    "zh": "香港",
+    "en": "Hong Kong"
+  },
+  "coverage.metar": {
+    "where": "Settings -> Sources -> Local services row",
+    "zh": "{km} km 内有机场的地点",
+    "en": "Within {km} km of an airport",
+    "placeholders": [
+      "{km}"
+    ]
+  },
+  "coverage.nws": {
+    "where": "Settings -> Sources -> Local services row",
+    "zh": "美国",
+    "en": "United States"
+  },
+  "credit.HKO": {
+    "where": "Settings -> About -> Data sources attribution",
+    "zh": "香港天文台",
+    "en": "Hong Kong Observatory"
+  },
+  "credit.QWeather": {
+    "where": "Settings -> About -> Data sources attribution",
+    "zh": "和风天气",
+    "en": "QWeather"
+  },
+  "err.badData": {
+    "where": "Settings -> Error banners & source tooltips (mapped by EngineText)",
+    "zh": "返回的数据无法解析",
+    "en": "Unreadable response"
+  },
+  "err.config.badLocation": {
+    "where": "Settings -> Error banners & source tooltips (mapped by EngineText)",
+    "zh": "地点的经纬度无效",
+    "en": "A location has invalid coordinates"
+  },
+  "err.config.invalid": {
+    "where": "Settings -> Error banners & source tooltips (mapped by EngineText)",
+    "zh": "不是有效的配置文件",
+    "en": "Not a valid settings file"
+  },
+  "err.config.newer": {
+    "where": "Settings -> Error banners & source tooltips (mapped by EngineText)",
+    "zh": "来自更新版本，请先升级",
+    "en": "From a newer version. Update first."
+  },
+  "err.disabled": {
+    "where": "Settings -> Error banners & source tooltips (mapped by EngineText)",
+    "zh": "已在设置中停用",
+    "en": "Turned off in settings"
+  },
+  "err.http": {
+    "where": "Settings -> Error banners & source tooltips (mapped by EngineText)",
+    "zh": "返回 HTTP {status}",
+    "en": "HTTP {status}",
+    "placeholders": [
+      "{status}"
+    ]
+  },
+  "err.noData": {
+    "where": "Settings -> Error banners & source tooltips (mapped by EngineText)",
+    "zh": "此地点无数据",
+    "en": "No data here"
+  },
+  "err.noStation": {
+    "where": "Settings -> Error banners & source tooltips (mapped by EngineText)",
+    "zh": "{km} km 内没有机场",
+    "en": "No airport within {km} km",
+    "placeholders": [
+      "{km}"
+    ]
+  },
+  "err.notApplicable": {
+    "where": "Settings -> Error banners & source tooltips (mapped by EngineText)",
+    "zh": "此地点不适用",
+    "en": "Not available here"
+  },
+  "err.notCovered": {
+    "where": "Settings -> Error banners & source tooltips (mapped by EngineText)",
+    "zh": "此地点不在覆盖范围",
+    "en": "Not covered here"
+  },
+  "err.qwBadHost": {
+    "where": "Settings -> Error banners & source tooltips (mapped by EngineText)",
+    "zh": "和风天气 Host 无效",
+    "en": "Invalid QWeather host"
+  },
+  "err.qwNotConfigured": {
+    "where": "Settings -> Error banners & source tooltips (mapped by EngineText)",
+    "zh": "未配置和风天气 Host / Key",
+    "en": "QWeather host / key not set"
+  },
+  "err.searchUnavailable": {
+    "where": "Settings -> Error banners & source tooltips (mapped by EngineText)",
+    "zh": "搜索服务连不上，可直接输入坐标",
+    "en": "Search is unavailable. Enter coordinates instead."
+  },
+  "err.stationSilent": {
+    "where": "Settings -> Error banners & source tooltips (mapped by EngineText)",
+    "zh": "附近机场 3 小时内没有报文",
+    "en": "No recent report from nearby airports"
+  },
+  "err.timeout": {
+    "where": "Settings -> Error banners & source tooltips (mapped by EngineText)",
+    "zh": "请求超时",
+    "en": "Timed out"
+  },
+  "err.tooLarge": {
+    "where": "Settings -> Error banners & source tooltips (mapped by EngineText)",
+    "zh": "数据过大",
+    "en": "Response too large"
+  },
+  "err.unreachable": {
+    "where": "Settings -> Error banners & source tooltips (mapped by EngineText)",
+    "zh": "暂时无法连接",
+    "en": "Can't connect"
+  },
+  "gen.autostart": {
+    "where": "Settings -> General page",
+    "zh": "开机自启",
+    "en": "Start with Windows"
+  },
+  "gen.clickThrough": {
+    "where": "Settings -> General page",
+    "zh": "鼠标穿透",
+    "en": "Click-through"
+  },
+  "gen.clickThrough.onlyTop": {
+    "where": "Settings -> General page",
+    "zh": "仅置顶时可用",
+    "en": "Only when always on top"
+  },
+  "gen.config": {
+    "where": "Settings -> General page",
+    "zh": "配置",
+    "en": "Settings file"
+  },
+  "gen.desktop": {
+    "where": "Settings -> General page",
+    "zh": "桌面快捷方式",
+    "en": "Desktop shortcut"
+  },
+  "gen.diag": {
+    "where": "Settings -> General page",
+    "zh": "诊断信息",
+    "en": "Diagnostics"
+  },
+  "gen.diag.copied": {
+    "where": "Settings -> General page",
+    "zh": "已复制",
+    "en": "Copied"
+  },
+  "gen.diag.copy": {
+    "where": "Settings -> General page",
+    "zh": "复制",
+    "en": "Copy"
+  },
+  "gen.export": {
+    "where": "Settings -> General page",
+    "zh": "导出…",
+    "en": "Export…"
+  },
+  "gen.export.title": {
+    "where": "Settings -> General page",
+    "zh": "导出配置",
+    "en": "Export settings"
+  },
+  "gen.exported": {
+    "where": "Settings -> General page",
+    "zh": "已导出（不含 API Key）",
+    "en": "Exported (without the API key)"
+  },
+  "gen.fade": {
+    "where": "Settings -> General page",
+    "zh": "悬停时淡出",
+    "en": "Fade on hover"
+  },
+  "gen.group.data": {
+    "where": "Settings -> General page",
+    "zh": "数据",
+    "en": "Data"
+  },
+  "gen.group.language": {
+    "where": "Settings -> General page",
+    "zh": "语言",
+    "en": "Language"
+  },
+  "gen.group.startup": {
+    "where": "Settings -> General page",
+    "zh": "启动",
+    "en": "Startup"
+  },
+  "gen.group.units": {
+    "where": "Settings -> General page",
+    "zh": "单位",
+    "en": "Units"
+  },
+  "gen.group.widget": {
+    "where": "Settings -> General page",
+    "zh": "小组件",
+    "en": "Widget"
+  },
+  "gen.import": {
+    "where": "Settings -> General page",
+    "zh": "导入…",
+    "en": "Import…"
+  },
+  "gen.import.title": {
+    "where": "Settings -> General page",
+    "zh": "导入配置",
+    "en": "Import settings"
+  },
+  "gen.importInvalid": {
+    "where": "Settings -> General page",
+    "zh": "文件不是有效的 JSON",
+    "en": "Not a valid JSON file"
+  },
+  "gen.imported": {
+    "where": "Settings -> General page",
+    "zh": "已导入",
+    "en": "Imported"
+  },
+  "gen.isolated": {
+    "where": "Settings -> General page",
+    "zh": "测试配置下不修改快捷方式",
+    "en": "Shortcuts aren't changed for a test profile"
+  },
+  "gen.language": {
+    "where": "Settings -> General page",
+    "zh": "显示语言",
+    "en": "Display language"
+  },
+  "gen.language.auto": {
+    "where": "Settings -> General page",
+    "zh": "跟随系统（{name}）",
+    "en": "Use system setting ({name})",
+    "placeholders": [
+      "{name}"
+    ]
+  },
+  "gen.layer": {
+    "where": "Settings -> General page",
+    "zh": "显示层级",
+    "en": "Position"
+  },
+  "gen.layer.desktop": {
+    "where": "Settings -> General page",
+    "zh": "在桌面上",
+    "en": "On the desktop"
+  },
+  "gen.layer.top": {
+    "where": "Settings -> General page",
+    "zh": "始终置顶",
+    "en": "Always on top"
+  },
+  "gen.locked": {
+    "where": "Settings -> General page",
+    "zh": "锁定位置",
+    "en": "Lock position"
+  },
+  "gen.noExe": {
+    "where": "Settings -> General page",
+    "zh": "找不到 GlassWeather.Widget.exe",
+    "en": "GlassWeather.Widget.exe not found"
+  },
+  "gen.openFolder": {
+    "where": "Settings -> General page",
+    "zh": "打开数据文件夹",
+    "en": "Open data folder"
+  },
+  "gen.startMenu": {
+    "where": "Settings -> General page",
+    "zh": "开始菜单快捷方式",
+    "en": "Start menu shortcut"
+  },
+  "gen.units.auto": {
+    "where": "Settings -> General page",
+    "zh": "自动（{unit}）",
+    "en": "Automatic ({unit})",
+    "placeholders": [
+      "{unit}"
+    ]
+  },
+  "gen.units.pressure": {
+    "where": "Settings -> General page",
+    "zh": "气压",
+    "en": "Pressure"
+  },
+  "gen.units.temp": {
+    "where": "Settings -> General page",
+    "zh": "温度",
+    "en": "Temperature"
+  },
+  "gen.units.wind": {
+    "where": "Settings -> General page",
+    "zh": "风速",
+    "en": "Wind speed"
+  },
+  "loc.add": {
+    "where": "Settings -> Locations page",
+    "zh": "添加地点",
+    "en": "Add a location"
+  },
+  "loc.added": {
+    "where": "Settings -> Locations page",
+    "zh": "已添加：{name}",
+    "en": "Added {name}",
+    "placeholders": [
+      "{name}"
+    ]
+  },
+  "loc.coord.add": {
+    "where": "Settings -> Locations page",
+    "zh": "添加",
+    "en": "Add"
+  },
+  "loc.coord.defaultName": {
+    "where": "Settings -> Locations page",
+    "zh": "坐标 {lat}, {lon}",
+    "en": "{lat}, {lon}",
+    "placeholders": [
+      "{lat}",
+      "{lon}"
+    ]
+  },
+  "loc.coord.empty": {
+    "where": "Settings -> Locations page",
+    "zh": "请先输入坐标",
+    "en": "Enter coordinates first"
+  },
+  "loc.coord.formats": {
+    "where": "Settings -> Locations page",
+    "zh": "支持十进制和度分秒",
+    "en": "Decimal degrees or degrees, minutes, seconds"
+  },
+  "loc.coord.name": {
+    "where": "Settings -> Locations page",
+    "zh": "名称",
+    "en": "Name"
+  },
+  "loc.coord.namePlaceholder": {
+    "where": "Settings -> Locations page",
+    "zh": "家",
+    "en": "Home"
+  },
+  "loc.coord.value": {
+    "where": "Settings -> Locations page",
+    "zh": "坐标",
+    "en": "Coordinates"
+  },
+  "loc.delete": {
+    "where": "Settings -> Locations page",
+    "zh": "删除",
+    "en": "Delete"
+  },
+  "loc.empty": {
+    "where": "Settings -> Locations page",
+    "zh": "还没有地点",
+    "en": "No locations yet"
+  },
+  "loc.home": {
+    "where": "Settings -> Locations page",
+    "zh": "默认地点",
+    "en": "Default location"
+  },
+  "loc.moveDown": {
+    "where": "Settings -> Locations page",
+    "zh": "下移",
+    "en": "Move down"
+  },
+  "loc.moveUp": {
+    "where": "Settings -> Locations page",
+    "zh": "上移",
+    "en": "Move up"
+  },
+  "loc.notFound": {
+    "where": "Settings -> Locations page",
+    "zh": "没有找到",
+    "en": "No results"
+  },
+  "loc.rename": {
+    "where": "Settings -> Locations page",
+    "zh": "改名",
+    "en": "Rename"
+  },
+  "loc.search.button": {
+    "where": "Settings -> Locations page",
+    "zh": "搜索",
+    "en": "Search"
+  },
+  "loc.search.placeholder": {
+    "where": "Settings -> Locations page",
+    "zh": "地名、地址或地标",
+    "en": "Place, address or landmark"
+  },
+  "loc.searching": {
+    "where": "Settings -> Locations page",
+    "zh": "搜索中…",
+    "en": "Searching…"
+  },
+  "loc.setHome": {
+    "where": "Settings -> Locations page",
+    "zh": "设为默认地点",
+    "en": "Set as default"
+  },
+  "loc.tab.coord": {
+    "where": "Settings -> Locations page",
+    "zh": "坐标",
+    "en": "Coordinates"
+  },
+  "loc.tab.search": {
+    "where": "Settings -> Locations page",
+    "zh": "搜索",
+    "en": "Search"
+  },
+  "look.blur": {
+    "where": "Settings -> Appearance page",
+    "zh": "模糊",
+    "en": "Blur"
+  },
+  "look.dark": {
+    "where": "Settings -> Appearance page",
+    "zh": "压暗",
+    "en": "Darken"
+  },
+  "look.dispersion": {
+    "where": "Settings -> Appearance page",
+    "zh": "色散",
+    "en": "Dispersion"
+  },
+  "look.group.glass": {
+    "where": "Settings -> Appearance page",
+    "zh": "玻璃",
+    "en": "Glass"
+  },
+  "look.refraction": {
+    "where": "Settings -> Appearance page",
+    "zh": "折射",
+    "en": "Refraction"
+  },
+  "look.reset": {
+    "where": "Settings -> Appearance page",
+    "zh": "恢复默认",
+    "en": "Reset"
+  },
+  "look.tint": {
+    "where": "Settings -> Appearance page",
+    "zh": "着色",
+    "en": "Tint"
+  },
+  "menu.autostart": {
+    "where": "Widget -> Context menu & tray menu",
+    "zh": "开机自启",
+    "en": "Start with Windows"
+  },
+  "menu.clickThrough": {
+    "where": "Widget -> Context menu & tray menu",
+    "zh": "鼠标穿透",
+    "en": "Click-through"
+  },
+  "menu.clickThrough.hint": {
+    "where": "Widget -> Context menu & tray menu",
+    "zh": "仅置顶时可用",
+    "en": "Top layer only"
+  },
+  "menu.hide": {
+    "where": "Widget -> Context menu & tray menu",
+    "zh": "隐藏小组件",
+    "en": "Hide Widget"
+  },
+  "menu.layer": {
+    "where": "Widget -> Context menu & tray menu",
+    "zh": "显示层级",
+    "en": "Layer"
+  },
+  "menu.layer.desktop": {
+    "where": "Widget -> Context menu & tray menu",
+    "zh": "桌面上",
+    "en": "On Desktop"
+  },
+  "menu.layer.top": {
+    "where": "Widget -> Context menu & tray menu",
+    "zh": "置顶",
+    "en": "Always on Top"
+  },
+  "menu.lockPosition": {
+    "where": "Widget -> Context menu & tray menu",
+    "zh": "锁定位置",
+    "en": "Lock Position"
+  },
+  "menu.quit": {
+    "where": "Widget -> Context menu & tray menu",
+    "zh": "退出",
+    "en": "Exit"
+  },
+  "menu.refresh": {
+    "where": "Widget -> Context menu & tray menu",
+    "zh": "立即刷新",
+    "en": "Refresh Now"
+  },
+  "menu.resetPosition": {
+    "where": "Widget -> Context menu & tray menu",
+    "zh": "重置位置",
+    "en": "Reset Position"
+  },
+  "menu.settings": {
+    "where": "Widget -> Context menu & tray menu",
+    "zh": "设置…",
+    "en": "Settings…"
+  },
+  "menu.show": {
+    "where": "Widget -> Context menu & tray menu",
+    "zh": "显示小组件",
+    "en": "Show Widget"
+  },
+  "page.about": {
+    "where": "Settings -> Left navigation sidebar & page title",
+    "zh": "关于",
+    "en": "About"
+  },
+  "page.appearance": {
+    "where": "Settings -> Left navigation sidebar & page title",
+    "zh": "外观",
+    "en": "Appearance"
+  },
+  "page.general": {
+    "where": "Settings -> Left navigation sidebar & page title",
+    "zh": "通用",
+    "en": "General"
+  },
+  "page.locations": {
+    "where": "Settings -> Left navigation sidebar & page title",
+    "zh": "地点",
+    "en": "Locations"
+  },
+  "page.sources": {
+    "where": "Settings -> Left navigation sidebar & page title",
+    "zh": "数据源",
+    "en": "Sources"
+  },
+  "place.kind.admin": {
+    "where": "Settings -> Locations -> Search result subtitle",
+    "zh": "行政区",
+    "en": "Administrative area"
+  },
+  "place.kind.airport": {
+    "where": "Settings -> Locations -> Search result subtitle",
+    "zh": "机场",
+    "en": "Airport"
+  },
+  "place.kind.attraction": {
+    "where": "Settings -> Locations -> Search result subtitle",
+    "zh": "景点",
+    "en": "Attraction"
+  },
+  "place.kind.bank": {
+    "where": "Settings -> Locations -> Search result subtitle",
+    "zh": "银行",
+    "en": "Bank"
+  },
+  "place.kind.beach": {
+    "where": "Settings -> Locations -> Search result subtitle",
+    "zh": "海滩",
+    "en": "Beach"
+  },
+  "place.kind.building": {
+    "where": "Settings -> Locations -> Search result subtitle",
+    "zh": "建筑",
+    "en": "Building"
+  },
+  "place.kind.busStation": {
+    "where": "Settings -> Locations -> Search result subtitle",
+    "zh": "汽车站",
+    "en": "Bus station"
+  },
+  "place.kind.city": {
+    "where": "Settings -> Locations -> Search result subtitle",
+    "zh": "城市",
+    "en": "City"
+  },
+  "place.kind.clinic": {
+    "where": "Settings -> Locations -> Search result subtitle",
+    "zh": "诊所",
+    "en": "Clinic"
+  },
+  "place.kind.college": {
+    "where": "Settings -> Locations -> Search result subtitle",
+    "zh": "学院",
+    "en": "College"
+  },
+  "place.kind.commercialBuilding": {
+    "where": "Settings -> Locations -> Search result subtitle",
+    "zh": "商业楼",
+    "en": "Commercial building"
+  },
+  "place.kind.communityCentre": {
+    "where": "Settings -> Locations -> Search result subtitle",
+    "zh": "社区中心",
+    "en": "Community centre"
+  },
+  "place.kind.country": {
+    "where": "Settings -> Locations -> Search result subtitle",
+    "zh": "国家",
+    "en": "Country"
+  },
+  "place.kind.county": {
+    "where": "Settings -> Locations -> Search result subtitle",
+    "zh": "区县",
+    "en": "County"
+  },
+  "place.kind.facility": {
+    "where": "Settings -> Locations -> Search result subtitle",
+    "zh": "设施",
+    "en": "Facility"
+  },
+  "place.kind.ferry": {
+    "where": "Settings -> Locations -> Search result subtitle",
+    "zh": "码头",
+    "en": "Ferry terminal"
+  },
+  "place.kind.food": {
+    "where": "Settings -> Locations -> Search result subtitle",
+    "zh": "餐饮",
+    "en": "Food & drink"
+  },
+  "place.kind.government": {
+    "where": "Settings -> Locations -> Search result subtitle",
+    "zh": "政府机构",
+    "en": "Government office"
+  },
+  "place.kind.historic": {
+    "where": "Settings -> Locations -> Search result subtitle",
+    "zh": "古迹",
+    "en": "Historic site"
+  },
+  "place.kind.hospital": {
+    "where": "Settings -> Locations -> Search result subtitle",
+    "zh": "医院",
+    "en": "Hospital"
+  },
+  "place.kind.hotel": {
+    "where": "Settings -> Locations -> Search result subtitle",
+    "zh": "酒店",
+    "en": "Hotel"
+  },
+  "place.kind.housingEstate": {
+    "where": "Settings -> Locations -> Search result subtitle",
+    "zh": "小区",
+    "en": "Residential area"
+  },
+  "place.kind.island": {
+    "where": "Settings -> Locations -> Search result subtitle",
+    "zh": "岛",
+    "en": "Island"
+  },
+  "place.kind.kindergarten": {
+    "where": "Settings -> Locations -> Search result subtitle",
+    "zh": "幼儿园",
+    "en": "Kindergarten"
+  },
+  "place.kind.leisure": {
+    "where": "Settings -> Locations -> Search result subtitle",
+    "zh": "休闲场所",
+    "en": "Leisure"
+  },
+  "place.kind.library": {
+    "where": "Settings -> Locations -> Search result subtitle",
+    "zh": "图书馆",
+    "en": "Library"
+  },
+  "place.kind.market": {
+    "where": "Settings -> Locations -> Search result subtitle",
+    "zh": "市场",
+    "en": "Market"
+  },
+  "place.kind.museum": {
+    "where": "Settings -> Locations -> Search result subtitle",
+    "zh": "博物馆",
+    "en": "Museum"
+  },
+  "place.kind.natural": {
+    "where": "Settings -> Locations -> Search result subtitle",
+    "zh": "自然地物",
+    "en": "Natural feature"
+  },
+  "place.kind.neighbourhood": {
+    "where": "Settings -> Locations -> Search result subtitle",
+    "zh": "社区",
+    "en": "Neighbourhood"
+  },
+  "place.kind.office": {
+    "where": "Settings -> Locations -> Search result subtitle",
+    "zh": "办公",
+    "en": "Office"
+  },
+  "place.kind.park": {
+    "where": "Settings -> Locations -> Search result subtitle",
+    "zh": "公园",
+    "en": "Park"
+  },
+  "place.kind.parking": {
+    "where": "Settings -> Locations -> Search result subtitle",
+    "zh": "停车场",
+    "en": "Parking"
+  },
+  "place.kind.peak": {
+    "where": "Settings -> Locations -> Search result subtitle",
+    "zh": "山峰",
+    "en": "Peak"
+  },
+  "place.kind.place": {
+    "where": "Settings -> Locations -> Search result subtitle",
+    "zh": "地点",
+    "en": "Place"
+  },
+  "place.kind.police": {
+    "where": "Settings -> Locations -> Search result subtitle",
+    "zh": "派出所",
+    "en": "Police"
+  },
+  "place.kind.residentialBuilding": {
+    "where": "Settings -> Locations -> Search result subtitle",
+    "zh": "住宅楼",
+    "en": "Residential building"
+  },
+  "place.kind.road": {
+    "where": "Settings -> Locations -> Search result subtitle",
+    "zh": "道路",
+    "en": "Road"
+  },
+  "place.kind.school": {
+    "where": "Settings -> Locations -> Search result subtitle",
+    "zh": "学校",
+    "en": "School"
+  },
+  "place.kind.shop": {
+    "where": "Settings -> Locations -> Search result subtitle",
+    "zh": "商店",
+    "en": "Shop"
+  },
+  "place.kind.sports": {
+    "where": "Settings -> Locations -> Search result subtitle",
+    "zh": "体育场馆",
+    "en": "Sports venue"
+  },
+  "place.kind.state": {
+    "where": "Settings -> Locations -> Search result subtitle",
+    "zh": "省/州",
+    "en": "State / province"
+  },
+  "place.kind.station": {
+    "where": "Settings -> Locations -> Search result subtitle",
+    "zh": "车站",
+    "en": "Station"
+  },
+  "place.kind.suburb": {
+    "where": "Settings -> Locations -> Search result subtitle",
+    "zh": "街区",
+    "en": "District"
+  },
+  "place.kind.tourism": {
+    "where": "Settings -> Locations -> Search result subtitle",
+    "zh": "旅游",
+    "en": "Tourism"
+  },
+  "place.kind.tower": {
+    "where": "Settings -> Locations -> Search result subtitle",
+    "zh": "塔",
+    "en": "Tower"
+  },
+  "place.kind.town": {
+    "where": "Settings -> Locations -> Search result subtitle",
+    "zh": "城镇",
+    "en": "Town"
+  },
+  "place.kind.university": {
+    "where": "Settings -> Locations -> Search result subtitle",
+    "zh": "大学",
+    "en": "University"
+  },
+  "place.kind.village": {
+    "where": "Settings -> Locations -> Search result subtitle",
+    "zh": "村",
+    "en": "Village"
+  },
+  "place.kind.water": {
+    "where": "Settings -> Locations -> Search result subtitle",
+    "zh": "水域",
+    "en": "Water"
+  },
+  "place.kind.waterway": {
+    "where": "Settings -> Locations -> Search result subtitle",
+    "zh": "水道",
+    "en": "Waterway"
+  },
+  "place.kind.worship": {
+    "where": "Settings -> Locations -> Search result subtitle",
+    "zh": "宗教场所",
+    "en": "Place of worship"
+  },
+  "qw.clearKey": {
+    "where": "Settings -> Sources -> QWeather group",
+    "zh": "清除 Key",
+    "en": "Clear key"
+  },
+  "qw.desc": {
+    "where": "Settings -> Sources -> QWeather group",
+    "zh": "可选，启用后增加一个预报源和分钟级降水",
+    "en": "Optional. Adds a forecast source and minute-by-minute precipitation."
+  },
+  "qw.failed": {
+    "where": "Settings -> Sources -> QWeather group",
+    "zh": "失败：{reason}",
+    "en": "Failed: {reason}",
+    "placeholders": [
+      "{reason}"
+    ]
+  },
+  "qw.host.where": {
+    "where": "Settings -> Sources -> QWeather group",
+    "zh": "控制台 → 设置",
+    "en": "Console → Settings"
+  },
+  "qw.key.placeholder": {
+    "where": "Settings -> Sources -> QWeather group",
+    "zh": "粘贴 API Key",
+    "en": "Paste the API key"
+  },
+  "qw.key.saved": {
+    "where": "Settings -> Sources -> QWeather group",
+    "zh": "已保存",
+    "en": "Saved"
+  },
+  "qw.key.where": {
+    "where": "Settings -> Sources -> QWeather group",
+    "zh": "控制台 → 项目 → 凭据",
+    "en": "Console → Projects → Credentials"
+  },
+  "qw.keyCleared": {
+    "where": "Settings -> Sources -> QWeather group",
+    "zh": "已清除 Key",
+    "en": "Key cleared"
+  },
+  "qw.needHost": {
+    "where": "Settings -> Sources -> QWeather group",
+    "zh": "请先填 API Host",
+    "en": "Enter the API Host first"
+  },
+  "qw.needKey": {
+    "where": "Settings -> Sources -> QWeather group",
+    "zh": "请先填 API Key",
+    "en": "Enter the API key first"
+  },
+  "qw.ok": {
+    "where": "Settings -> Sources -> QWeather group",
+    "zh": "连接成功：{sample}",
+    "en": "Connected: {sample}",
+    "placeholders": [
+      "{sample}"
+    ]
+  },
+  "qw.saved": {
+    "where": "Settings -> Sources -> QWeather group",
+    "zh": "已保存",
+    "en": "Saved"
+  },
+  "qw.savedFailed": {
+    "where": "Settings -> Sources -> QWeather group",
+    "zh": "已保存，连接失败：{reason}",
+    "en": "Saved, but the connection failed: {reason}",
+    "placeholders": [
+      "{reason}"
+    ]
+  },
+  "qw.state.noHost": {
+    "where": "Settings -> Sources -> QWeather group",
+    "zh": "缺 API Host",
+    "en": "API Host missing"
+  },
+  "qw.state.noKey": {
+    "where": "Settings -> Sources -> QWeather group",
+    "zh": "缺 API Key",
+    "en": "API Key missing"
+  },
+  "qw.state.off": {
+    "where": "Settings -> Sources -> QWeather group",
+    "zh": "未启用",
+    "en": "Off"
+  },
+  "qw.state.on": {
+    "where": "Settings -> Sources -> QWeather group",
+    "zh": "已启用",
+    "en": "On"
+  },
+  "qw.test": {
+    "where": "Settings -> Sources -> QWeather group",
+    "zh": "测试",
+    "en": "Test"
+  },
+  "qw.testing": {
+    "where": "Settings -> Sources -> QWeather group",
+    "zh": "测试中…",
+    "en": "Testing…"
+  },
+  "src.appliesTo": {
+    "where": "Settings -> Sources page",
+    "zh": "适用：{names}",
+    "en": "Used for {names}",
+    "placeholders": [
+      "{names}"
+    ]
+  },
+  "src.bias.learning": {
+    "where": "Settings -> Sources page",
+    "zh": "订正学习中",
+    "en": "Learning correction"
+  },
+  "src.bias.line": {
+    "where": "Settings -> Sources page",
+    "zh": "订正 {parts}（{where}）",
+    "en": "Corrected {parts} ({where})",
+    "placeholders": [
+      "{parts}",
+      "{where}"
+    ]
+  },
+  "src.bias.lineShort": {
+    "where": "Settings -> Sources page",
+    "zh": "订正 {parts}",
+    "en": "Corrected {parts}",
+    "placeholders": [
+      "{parts}"
+    ]
+  },
+  "src.bias.none": {
+    "where": "Settings -> Sources page",
+    "zh": "无订正",
+    "en": "No correction"
+  },
+  "src.bias.pop": {
+    "where": "Settings -> Sources page",
+    "zh": "降水概率 {v}%",
+    "en": "rain chance {v}%",
+    "placeholders": [
+      "{v}"
+    ]
+  },
+  "src.bias.popCalibrated": {
+    "where": "Settings -> Sources page",
+    "zh": "降水概率已校准",
+    "en": "rain chance calibrated"
+  },
+  "src.bias.temp": {
+    "where": "Settings -> Sources page",
+    "zh": "气温 {v}°",
+    "en": "temp {v}°",
+    "placeholders": [
+      "{v}"
+    ]
+  },
+  "src.clear": {
+    "where": "Settings -> Sources page",
+    "zh": "清除学习数据",
+    "en": "Clear learned data"
+  },
+  "src.clear.confirm": {
+    "where": "Settings -> Sources page",
+    "zh": "清除后需要重新学习几天。继续吗？",
+    "en": "Local corrections will take a few days to relearn. Continue?"
+  },
+  "src.cleared": {
+    "where": "Settings -> Sources page",
+    "zh": "已清除",
+    "en": "Cleared"
+  },
+  "src.col.source": {
+    "where": "Settings -> Sources -> Blend weights table header",
+    "zh": "数据源",
+    "en": "Source",
+    "maxChars": 16
+  },
+  "src.col.status": {
+    "where": "Settings -> Sources -> Blend weights table header",
+    "zh": "状态",
+    "en": "Status",
+    "maxChars": 16
+  },
+  "src.col.temp": {
+    "where": "Settings -> Sources -> Blend weights table header",
+    "zh": "气温",
+    "en": "Temp",
+    "maxChars": 16
+  },
+  "src.col.weight": {
+    "where": "Settings -> Sources -> Blend weights table header",
+    "zh": "权重",
+    "en": "Weight",
+    "maxChars": 16
+  },
+  "src.count.one": {
+    "where": "Settings -> Sources page",
+    "zh": "{n} 个源",
+    "en": "{n} source",
+    "placeholders": [
+      "{n}"
+    ]
+  },
+  "src.count.other": {
+    "where": "Settings -> Sources page",
+    "zh": "{n} 个源",
+    "en": "{n} sources",
+    "placeholders": [
+      "{n}"
+    ]
+  },
+  "src.dwd": {
+    "where": "Settings -> Sources page",
+    "zh": "德国气象局（Bright Sky）",
+    "en": "Deutscher Wetterdienst (Bright Sky)"
+  },
+  "src.group.local": {
+    "where": "Settings -> Sources page",
+    "zh": "当地平台",
+    "en": "Local services"
+  },
+  "src.group.refresh": {
+    "where": "Settings -> Sources page",
+    "zh": "刷新",
+    "en": "Refresh"
+  },
+  "src.group.weights": {
+    "where": "Settings -> Sources page",
+    "zh": "融合权重",
+    "en": "Blend weights"
+  },
+  "src.hko": {
+    "where": "Settings -> Sources page",
+    "zh": "香港天文台",
+    "en": "Hong Kong Observatory"
+  },
+  "src.horizon.d37": {
+    "where": "Settings -> Sources page",
+    "zh": "3–7 天",
+    "en": "Days 3–7"
+  },
+  "src.horizon.h48": {
+    "where": "Settings -> Sources page",
+    "zh": "48 小时",
+    "en": "48 hours"
+  },
+  "src.horizon.now": {
+    "where": "Settings -> Sources page",
+    "zh": "现在",
+    "en": "Now"
+  },
+  "src.location": {
+    "where": "Settings -> Sources page",
+    "zh": "地点",
+    "en": "Location"
+  },
+  "src.metar": {
+    "where": "Settings -> Sources page",
+    "zh": "机场实况",
+    "en": "Airport observations"
+  },
+  "src.na": {
+    "where": "Settings -> Sources page",
+    "zh": "不适用：{list}",
+    "en": "Not available here: {list}",
+    "placeholders": [
+      "{list}"
+    ]
+  },
+  "src.noData": {
+    "where": "Settings -> Sources page",
+    "zh": "暂无数据",
+    "en": "No data yet"
+  },
+  "src.nws": {
+    "where": "Settings -> Sources page",
+    "zh": "美国国家气象局",
+    "en": "US National Weather Service"
+  },
+  "src.obs": {
+    "where": "Settings -> Sources page",
+    "zh": "实测 {where}",
+    "en": "Observed {where}",
+    "placeholders": [
+      "{where}"
+    ]
+  },
+  "src.obs.height": {
+    "where": "Settings -> Sources page",
+    "zh": "高差 {dz} m",
+    "en": "{dz} m elevation",
+    "placeholders": [
+      "{dz}"
+    ]
+  },
+  "src.om_best": {
+    "where": "Settings -> Sources page",
+    "zh": "Open-Meteo 最优匹配",
+    "en": "Open-Meteo best match"
+  },
+  "src.om_ch": {
+    "where": "Settings -> Sources page",
+    "zh": "MeteoSwiss ICON-CH",
+    "en": "MeteoSwiss ICON-CH"
+  },
+  "src.om_cma": {
+    "where": "Settings -> Sources page",
+    "zh": "中国气象局 GRAPES",
+    "en": "CMA GRAPES"
+  },
+  "src.om_dmi": {
+    "where": "Settings -> Sources page",
+    "zh": "DMI HARMONIE",
+    "en": "DMI HARMONIE"
+  },
+  "src.om_ecmwf": {
+    "where": "Settings -> Sources page",
+    "zh": "ECMWF IFS",
+    "en": "ECMWF IFS"
+  },
+  "src.om_gem": {
+    "where": "Settings -> Sources page",
+    "zh": "加拿大环境部",
+    "en": "Environment Canada GEM"
+  },
+  "src.om_gfs": {
+    "where": "Settings -> Sources page",
+    "zh": "NOAA GFS",
+    "en": "NOAA GFS"
+  },
+  "src.om_icon": {
+    "where": "Settings -> Sources page",
+    "zh": "DWD ICON",
+    "en": "DWD ICON"
+  },
+  "src.om_it": {
+    "where": "Settings -> Sources page",
+    "zh": "ItaliaMeteo ICON-2I",
+    "en": "ItaliaMeteo ICON-2I"
+  },
+  "src.om_jma": {
+    "where": "Settings -> Sources page",
+    "zh": "日本气象厅",
+    "en": "Japan Meteorological Agency"
+  },
+  "src.om_knmi": {
+    "where": "Settings -> Sources page",
+    "zh": "KNMI HARMONIE",
+    "en": "KNMI HARMONIE"
+  },
+  "src.om_metno": {
+    "where": "Settings -> Sources page",
+    "zh": "MET Nordic",
+    "en": "MET Nordic"
+  },
+  "src.om_mf": {
+    "where": "Settings -> Sources page",
+    "zh": "法国气象局",
+    "en": "Météo-France"
+  },
+  "src.om_ukmo": {
+    "where": "Settings -> Sources page",
+    "zh": "英国气象局",
+    "en": "Met Office"
+  },
+  "src.qw": {
+    "where": "Settings -> Sources page",
+    "zh": "和风天气",
+    "en": "QWeather"
+  },
+  "src.refresh": {
+    "where": "Settings -> Sources page",
+    "zh": "默认地点刷新间隔",
+    "en": "Default location refresh"
+  },
+  "src.share.noPeriod": {
+    "where": "Settings -> Sources page",
+    "zh": "无此时段",
+    "en": "No data"
+  },
+  "src.share.none": {
+    "where": "Settings -> Sources page",
+    "zh": "不参与",
+    "en": "Not used"
+  },
+  "src.short.dwd": {
+    "where": "Widget -> Expanded footer & missing source badge",
+    "zh": "DWD",
+    "en": "DWD",
+    "maxChars": 16
+  },
+  "src.short.hko": {
+    "where": "Widget -> Expanded footer & missing source badge",
+    "zh": "香港天文台",
+    "en": "HKO",
+    "maxChars": 16
+  },
+  "src.short.metar": {
+    "where": "Widget -> Expanded footer & missing source badge",
+    "zh": "机场实况",
+    "en": "METAR",
+    "maxChars": 16
+  },
+  "src.short.nws": {
+    "where": "Widget -> Expanded footer & missing source badge",
+    "zh": "NWS",
+    "en": "NWS",
+    "maxChars": 16
+  },
+  "src.short.om_best": {
+    "where": "Widget -> Expanded footer & missing source badge",
+    "zh": "最优匹配",
+    "en": "Best match",
+    "maxChars": 16
+  },
+  "src.short.om_ch": {
+    "where": "Widget -> Expanded footer & missing source badge",
+    "zh": "ICON-CH",
+    "en": "ICON-CH",
+    "maxChars": 16
+  },
+  "src.short.om_cma": {
+    "where": "Widget -> Expanded footer & missing source badge",
+    "zh": "中国气象局",
+    "en": "CMA",
+    "maxChars": 16
+  },
+  "src.short.om_dmi": {
+    "where": "Widget -> Expanded footer & missing source badge",
+    "zh": "DMI",
+    "en": "DMI",
+    "maxChars": 16
+  },
+  "src.short.om_ecmwf": {
+    "where": "Widget -> Expanded footer & missing source badge",
+    "zh": "ECMWF",
+    "en": "ECMWF",
+    "maxChars": 16
+  },
+  "src.short.om_gem": {
+    "where": "Widget -> Expanded footer & missing source badge",
+    "zh": "加拿大 GEM",
+    "en": "GEM",
+    "maxChars": 16
+  },
+  "src.short.om_gfs": {
+    "where": "Widget -> Expanded footer & missing source badge",
+    "zh": "NOAA GFS",
+    "en": "NOAA GFS",
+    "maxChars": 16
+  },
+  "src.short.om_icon": {
+    "where": "Widget -> Expanded footer & missing source badge",
+    "zh": "DWD ICON",
+    "en": "DWD ICON",
+    "maxChars": 16
+  },
+  "src.short.om_it": {
+    "where": "Widget -> Expanded footer & missing source badge",
+    "zh": "ICON-2I",
+    "en": "ICON-2I",
+    "maxChars": 16
+  },
+  "src.short.om_jma": {
+    "where": "Widget -> Expanded footer & missing source badge",
+    "zh": "日本气象厅",
+    "en": "JMA",
+    "maxChars": 16
+  },
+  "src.short.om_knmi": {
+    "where": "Widget -> Expanded footer & missing source badge",
+    "zh": "KNMI",
+    "en": "KNMI",
+    "maxChars": 16
+  },
+  "src.short.om_metno": {
+    "where": "Widget -> Expanded footer & missing source badge",
+    "zh": "MET Nordic",
+    "en": "MET Nordic",
+    "maxChars": 16
+  },
+  "src.short.om_mf": {
+    "where": "Widget -> Expanded footer & missing source badge",
+    "zh": "法国气象局",
+    "en": "Météo-France",
+    "maxChars": 16
+  },
+  "src.short.om_ukmo": {
+    "where": "Widget -> Expanded footer & missing source badge",
+    "zh": "英国气象局",
+    "en": "UKMO",
+    "maxChars": 16
+  },
+  "src.short.qw": {
+    "where": "Widget -> Expanded footer & missing source badge",
+    "zh": "和风",
+    "en": "QWeather",
+    "maxChars": 16
+  },
+  "src.total": {
+    "where": "Settings -> Sources page",
+    "zh": "融合",
+    "en": "Blended"
+  },
+  "src.website": {
+    "where": "Settings -> Sources page",
+    "zh": "官网",
+    "en": "Website"
+  },
+  "src.weights": {
+    "where": "Settings -> Sources page",
+    "zh": "权重倍率",
+    "en": "Weight multipliers"
+  },
+  "src.weights.hint": {
+    "where": "Settings -> Sources page",
+    "zh": "0 表示停用",
+    "en": "0 turns a source off"
+  },
+  "status.failed": {
+    "where": "Settings -> Sources -> Blend weights status column",
+    "zh": "失败",
+    "en": "Failed"
+  },
+  "status.ok": {
+    "where": "Settings -> Sources -> Blend weights status column",
+    "zh": "正常",
+    "en": "OK"
+  },
+  "status.rejected": {
+    "where": "Settings -> Sources -> Blend weights status column",
+    "zh": "已剔除",
+    "en": "Excluded"
+  },
+  "status.stale": {
+    "where": "Settings -> Sources -> Blend weights status column",
+    "zh": "旧数据（{n} 分钟前）",
+    "en": "Old data ({n} min ago)",
+    "placeholders": [
+      "{n}"
+    ]
+  },
+  "tray.hint": {
+    "where": "Widget -> First-run tray balloon notification",
+    "zh": "图标在任务栏右下角的 ^ 里。{hotkey} 显示或隐藏小组件。",
+    "en": "The icon is under ^ at the right of the taskbar. {hotkey} shows or hides the widget.",
+    "placeholders": [
+      "{hotkey}"
+    ]
+  },
+  "tray.runningTitle": {
+    "where": "Widget -> First-run tray balloon notification",
+    "zh": "{app} 在后台运行",
+    "en": "{app} is running",
+    "placeholders": [
+      "{app}"
+    ]
+  },
+  "unit.distance.km": {
+    "where": "Widget & Settings -> Units formatting",
+    "zh": "{v} km",
+    "en": "{v} km",
+    "placeholders": [
+      "{v}"
+    ]
+  },
+  "unit.distance.mi": {
+    "where": "Widget & Settings -> Units formatting",
+    "zh": "{v} mi",
+    "en": "{v} mi",
+    "placeholders": [
+      "{v}"
+    ]
+  },
+  "unit.name.bft": {
+    "where": "Widget & Settings -> Units formatting",
+    "zh": "风力等级",
+    "en": "Beaufort scale"
+  },
+  "unit.name.kn": {
+    "where": "Widget & Settings -> Units formatting",
+    "zh": "节",
+    "en": "knots"
+  },
+  "unit.pressure.hpa": {
+    "where": "Widget & Settings -> Units formatting",
+    "zh": "hPa",
+    "en": "hPa"
+  },
+  "unit.pressure.inhg": {
+    "where": "Widget & Settings -> Units formatting",
+    "zh": "inHg",
+    "en": "inHg"
+  },
+  "unit.pressure.mmhg": {
+    "where": "Widget & Settings -> Units formatting",
+    "zh": "mmHg",
+    "en": "mmHg"
+  },
+  "unit.short.kn": {
+    "where": "Widget & Settings -> Units formatting",
+    "zh": "节",
+    "en": "kn"
+  },
+  "unit.wind.bft": {
+    "where": "Widget & Settings -> Units formatting",
+    "zh": "{force} 级 · {speed}",
+    "en": "F{force} · {speed}",
+    "placeholders": [
+      "{force}",
+      "{speed}"
+    ]
+  },
+  "unit.wind.kmh": {
+    "where": "Widget & Settings -> Units formatting",
+    "zh": "{v} km/h",
+    "en": "{v} km/h",
+    "placeholders": [
+      "{v}"
+    ]
+  },
+  "unit.wind.kn": {
+    "where": "Widget & Settings -> Units formatting",
+    "zh": "{v} 节",
+    "en": "{v} kn",
+    "placeholders": [
+      "{v}"
+    ]
+  },
+  "unit.wind.mph": {
+    "where": "Widget & Settings -> Units formatting",
+    "zh": "{v} mph",
+    "en": "{v} mph",
+    "placeholders": [
+      "{v}"
+    ]
+  },
+  "unit.wind.ms": {
+    "where": "Widget & Settings -> Units formatting",
+    "zh": "{v} m/s",
+    "en": "{v} m/s",
+    "placeholders": [
+      "{v}"
+    ]
+  },
+  "uv.high": {
+    "where": "Widget -> Expanded UV detail tile",
+    "zh": "强",
+    "en": "High",
+    "note": "紫外线指数 6–7（WHO：高）"
+  },
+  "uv.low": {
+    "where": "Widget -> Expanded UV detail tile",
+    "zh": "弱",
+    "en": "Low",
+    "note": "紫外线指数 0–2（WHO：低）"
+  },
+  "uv.moderate": {
+    "where": "Widget -> Expanded UV detail tile",
+    "zh": "中等",
+    "en": "Moderate",
+    "note": "紫外线指数 3–5（WHO：中等）"
+  },
+  "uv.veryHigh": {
+    "where": "Widget -> Expanded UV detail tile",
+    "zh": "很强",
+    "en": "Very high",
+    "note": "紫外线指数 8 及以上（WHO：很高／极高，本表不区分）"
+  },
+  "wind.e": {
+    "where": "Widget -> Compact Wind metric label",
+    "zh": "东风",
+    "en": "E wind",
+    "maxChars": 14,
+    "note": "东风（完整风向写法）"
+  },
+  "wind.n": {
+    "where": "Widget -> Compact Wind metric label",
+    "zh": "北风",
+    "en": "N wind",
+    "maxChars": 14,
+    "note": "北风（完整风向写法）"
+  },
+  "wind.ne": {
+    "where": "Widget -> Compact Wind metric label",
+    "zh": "东北风",
+    "en": "NE wind",
+    "maxChars": 14,
+    "note": "东北风（完整风向写法）"
+  },
+  "wind.nw": {
+    "where": "Widget -> Compact Wind metric label",
+    "zh": "西北风",
+    "en": "NW wind",
+    "maxChars": 14,
+    "note": "西北风（完整风向写法）"
+  },
+  "wind.s": {
+    "where": "Widget -> Compact Wind metric label",
+    "zh": "南风",
+    "en": "S wind",
+    "maxChars": 14,
+    "note": "南风（完整风向写法）"
+  },
+  "wind.se": {
+    "where": "Widget -> Compact Wind metric label",
+    "zh": "东南风",
+    "en": "SE wind",
+    "maxChars": 14,
+    "note": "东南风（完整风向写法）"
+  },
+  "wind.sw": {
+    "where": "Widget -> Compact Wind metric label",
+    "zh": "西南风",
+    "en": "SW wind",
+    "maxChars": 14,
+    "note": "西南风（完整风向写法）"
+  },
+  "wind.w": {
+    "where": "Widget -> Compact Wind metric label",
+    "zh": "西风",
+    "en": "W wind",
+    "maxChars": 14,
+    "note": "西风（完整风向写法）"
+  },
+  "wx.blizzard": {
+    "where": "Widget -> Compact main weather condition",
+    "zh": "暴雪",
+    "en": "Very heavy snow",
+    "maxChars": 24
+  },
+  "wx.blowingSand": {
+    "where": "Widget -> Compact main weather condition",
+    "zh": "扬沙",
+    "en": "Blowing sand",
+    "maxChars": 24
+  },
+  "wx.clear": {
+    "where": "Widget -> Compact main weather condition",
+    "zh": "晴",
+    "en": "Clear",
+    "maxChars": 24
+  },
+  "wx.denseFog": {
+    "where": "Widget -> Compact main weather condition",
+    "zh": "浓雾",
+    "en": "Dense fog",
+    "maxChars": 24
+  },
+  "wx.drizzle": {
+    "where": "Widget -> Compact main weather condition",
+    "zh": "毛毛雨",
+    "en": "Drizzle",
+    "maxChars": 24
+  },
+  "wx.dust": {
+    "where": "Widget -> Compact main weather condition",
+    "zh": "沙尘",
+    "en": "Dust",
+    "maxChars": 24
+  },
+  "wx.extremeRain": {
+    "where": "Widget -> Compact main weather condition",
+    "zh": "极端降雨",
+    "en": "Extreme rainfall",
+    "maxChars": 24
+  },
+  "wx.few": {
+    "where": "Widget -> Compact main weather condition",
+    "zh": "少云",
+    "en": "Mainly clear",
+    "maxChars": 24
+  },
+  "wx.floatingDust": {
+    "where": "Widget -> Compact main weather condition",
+    "zh": "浮尘",
+    "en": "Floating dust",
+    "maxChars": 24
+  },
+  "wx.fog": {
+    "where": "Widget -> Compact main weather condition",
+    "zh": "雾",
+    "en": "Fog",
+    "maxChars": 24
+  },
+  "wx.freezing": {
+    "where": "Widget -> Compact main weather condition",
+    "zh": "冻雨",
+    "en": "Freezing rain",
+    "maxChars": 24
+  },
+  "wx.freezingDrizzle": {
+    "where": "Widget -> Compact main weather condition",
+    "zh": "冻毛毛雨",
+    "en": "Freezing drizzle",
+    "maxChars": 24
+  },
+  "wx.freezingFog": {
+    "where": "Widget -> Compact main weather condition",
+    "zh": "冻雾",
+    "en": "Freezing fog",
+    "maxChars": 24
+  },
+  "wx.haze": {
+    "where": "Widget -> Compact main weather condition",
+    "zh": "霾",
+    "en": "Haze",
+    "maxChars": 24
+  },
+  "wx.heavyHaze": {
+    "where": "Widget -> Compact main weather condition",
+    "zh": "重度霾",
+    "en": "Heavy haze",
+    "maxChars": 24
+  },
+  "wx.heavyRain": {
+    "where": "Widget -> Compact main weather condition",
+    "zh": "大雨",
+    "en": "Heavy rain",
+    "maxChars": 24
+  },
+  "wx.heavyShower": {
+    "where": "Widget -> Compact main weather condition",
+    "zh": "强阵雨",
+    "en": "Heavy showers",
+    "maxChars": 24
+  },
+  "wx.heavySnow": {
+    "where": "Widget -> Compact main weather condition",
+    "zh": "大雪",
+    "en": "Heavy snow",
+    "maxChars": 24
+  },
+  "wx.heavyStorm": {
+    "where": "Widget -> Compact main weather condition",
+    "zh": "大暴雨",
+    "en": "Torrential rain",
+    "maxChars": 24
+  },
+  "wx.heavyThunder": {
+    "where": "Widget -> Compact main weather condition",
+    "zh": "强雷阵雨",
+    "en": "Strong thunderstorms",
+    "maxChars": 24
+  },
+  "wx.lightRain": {
+    "where": "Widget -> Compact main weather condition",
+    "zh": "小雨",
+    "en": "Light rain",
+    "maxChars": 24
+  },
+  "wx.lightShower": {
+    "where": "Widget -> Compact main weather condition",
+    "zh": "小阵雨",
+    "en": "Light showers",
+    "maxChars": 24
+  },
+  "wx.lightSnow": {
+    "where": "Widget -> Compact main weather condition",
+    "zh": "小雪",
+    "en": "Light snow",
+    "maxChars": 24
+  },
+  "wx.mist": {
+    "where": "Widget -> Compact main weather condition",
+    "zh": "薄雾",
+    "en": "Mist",
+    "maxChars": 24
+  },
+  "wx.moderateHaze": {
+    "where": "Widget -> Compact main weather condition",
+    "zh": "中度霾",
+    "en": "Moderate haze",
+    "maxChars": 24
+  },
+  "wx.overcast": {
+    "where": "Widget -> Compact main weather condition",
+    "zh": "阴",
+    "en": "Overcast",
+    "maxChars": 24
+  },
+  "wx.partly": {
+    "where": "Widget -> Compact main weather condition",
+    "zh": "多云",
+    "en": "Partly cloudy",
+    "maxChars": 24
+  },
+  "wx.rain": {
+    "where": "Widget -> Compact main weather condition",
+    "zh": "中雨",
+    "en": "Moderate rain",
+    "maxChars": 24
+  },
+  "wx.sandstorm": {
+    "where": "Widget -> Compact main weather condition",
+    "zh": "沙尘暴",
+    "en": "Sandstorm",
+    "maxChars": 24
+  },
+  "wx.severeFog": {
+    "where": "Widget -> Compact main weather condition",
+    "zh": "强浓雾",
+    "en": "Very dense fog",
+    "maxChars": 24
+  },
+  "wx.severeHaze": {
+    "where": "Widget -> Compact main weather condition",
+    "zh": "严重霾",
+    "en": "Severe haze",
+    "maxChars": 24
+  },
+  "wx.severeSandstorm": {
+    "where": "Widget -> Compact main weather condition",
+    "zh": "强沙尘暴",
+    "en": "Severe sandstorm",
+    "maxChars": 24
+  },
+  "wx.severeStorm": {
+    "where": "Widget -> Compact main weather condition",
+    "zh": "特大暴雨",
+    "en": "Extremely heavy rain",
+    "maxChars": 24
+  },
+  "wx.shower": {
+    "where": "Widget -> Compact main weather condition",
+    "zh": "阵雨",
+    "en": "Showers",
+    "maxChars": 24
+  },
+  "wx.sleet": {
+    "where": "Widget -> Compact main weather condition",
+    "zh": "雨夹雪",
+    "en": "Sleet",
+    "maxChars": 24
+  },
+  "wx.sleetShower": {
+    "where": "Widget -> Compact main weather condition",
+    "zh": "阵雨夹雪",
+    "en": "Sleet showers",
+    "maxChars": 24
+  },
+  "wx.snow": {
+    "where": "Widget -> Compact main weather condition",
+    "zh": "中雪",
+    "en": "Moderate snow",
+    "maxChars": 24
+  },
+  "wx.snowGrains": {
+    "where": "Widget -> Compact main weather condition",
+    "zh": "米雪",
+    "en": "Snow grains",
+    "maxChars": 24
+  },
+  "wx.snowShower": {
+    "where": "Widget -> Compact main weather condition",
+    "zh": "阵雪",
+    "en": "Snow showers",
+    "maxChars": 24
+  },
+  "wx.storm": {
+    "where": "Widget -> Compact main weather condition",
+    "zh": "暴雨",
+    "en": "Very heavy rain",
+    "maxChars": 24
+  },
+  "wx.thunder": {
+    "where": "Widget -> Compact main weather condition",
+    "zh": "雷阵雨",
+    "en": "Thunderstorm",
+    "maxChars": 24
+  },
+  "wx.thunderHail": {
+    "where": "Widget -> Compact main weather condition",
+    "zh": "雷阵雨伴有冰雹",
+    "en": "Thunderstorm with hail",
+    "maxChars": 24
+  }
+}

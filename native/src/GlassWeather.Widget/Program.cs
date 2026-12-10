@@ -78,6 +78,7 @@ internal static class Program
         using var weather = preview != null || options.Shots != null ? null :
             new WeatherService(options.Profile, config.WeatherPreferences, config.QWeatherCredentials);
         var settings = preview?.Config ?? config.Data;
+        if (options.Language is { Length: > 0 } overrideLang) settings = settings.With(("language", overrideLang));
         var card = new CardState();
         card.SetExpanded(options.Expanded ?? settings.Flag("expanded"), immediate: true);
         GraphicsHost? graphics = null;
@@ -114,6 +115,36 @@ internal static class Program
         window.PositionChanged += pos => Persist(WeatherJson.ToJson(new { nativePosition = pos }));
         window.OpenSettings += () => OpenSettings(options, log);
         window.AgeChanged += ScheduleAge;
+        var attemptedNames = new HashSet<string>(StringComparer.Ordinal);
+        void BackfillLocationNames(JsonElement data)
+        {
+            if (weather == null || preview != null || options.Shots != null) return;
+            var lang = GlassWeather.Core.Text.Tr.Current.Code;
+            foreach (var l in data.Get("locations").Rows())
+            {
+                if (!GlassWeather.Core.Geo.PlaceNames.NeedsLookup(l, lang) || l.Text("id") is not { Length: > 0 } id) continue;
+                if (!attemptedNames.Add(id + ":" + lang)) continue;
+                if (l.Num("lat") is not { } lat || l.Num("lon") is not { } lon) continue;
+                var name = l.Text("name") ?? "";
+                var osmId = l.Text("osmId");
+                Observe(Task.Run(async () =>
+                {
+                    var resolved = await weather.ResolvePlaceNamesAsync(lat, lon, name, osmId, stop.Token).ConfigureAwait(false);
+                    if (resolved is not { Count: > 0 } || stop.IsCancellationRequested) return;
+                    await config.SetAsync(WeatherJson.ToJson(new
+                    {
+                        locations = config.Data.Get("locations").Rows().Select(row =>
+                        {
+                            if (row.Text("id") != id || row.Flag("customName")) return row;
+                            var merged = new Dictionary<string, string>(GlassWeather.Core.Geo.PlaceNames.ReadNames(row.Get("names")) ?? new Dictionary<string, string>());
+                            foreach (var (k, v) in resolved) merged[k] = v;
+                            return row.With(("names", merged));
+                        }).ToArray()
+                    }), stop.Token).ConfigureAwait(false);
+                }));
+            }
+        }
+
         if (weather != null)
         {
             window.Refresh += () => Observe(Task.Run(() => weather.RefreshAllAsync(true, stop.Token)));
@@ -124,6 +155,7 @@ internal static class Program
                 await weather.RefreshAllAsync(true, stop.Token).ConfigureAwait(false);
             }));
             weather.Updated += () => window.Dispatch(() => window.SetLocations(weather.State()));
+            BackfillLocationNames(settings);
         }
 
         config.Changed += () => window.Dispatch(() =>
@@ -134,6 +166,7 @@ internal static class Program
             if (weather != null)
             {
                 var changedLocations = Different("locations", "homeId");
+                var coordsChanged = !LocationsSameGeometry(previousConfig, data) || Different("homeId");
                 if (changedLocations) window.SetLocations(weather.State());
                 if (changedLocations || Different("refreshMinutes")) weather.ConfigurationChanged();
                 // 清除学习数据 in the settings window: forget the bias stores, then refresh without the correction
@@ -143,11 +176,18 @@ internal static class Program
                         await weather.ClearLearningAsync().ConfigureAwait(false);
                         await weather.RefreshAllAsync(true, stop.Token).ConfigureAwait(false);
                     }));
-                else if (Different("qweather", "weights", "providers") || changedLocations)
+                else if (Different("qweather", "weights", "providers") || coordsChanged)
                     Observe(Task.Run(() => weather.RefreshAllAsync(true, stop.Token)));
+                BackfillLocationNames(data);
             }
             previousConfig = data;
             bool Different(params string[] keys) => keys.Any(key => !Equal(previousConfig.Get(key), data.Get(key)));
+            static bool LocationsSameGeometry(JsonElement a, JsonElement b)
+            {
+                var ra = a.Get("locations").Rows().Select(l => (l.Text("id"), l.Num("lat"), l.Num("lon"))).ToArray();
+                var rb = b.Get("locations").Rows().Select(l => (l.Text("id"), l.Num("lat"), l.Num("lon"))).ToArray();
+                return ra.AsSpan().SequenceEqual(rb);
+            }
         });
 
         using var reload = new Timer(_ => Observe(config.ReloadAsync(stop.Token)), null, Timeout.Infinite, Timeout.Infinite);
