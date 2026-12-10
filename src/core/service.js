@@ -4,6 +4,9 @@ const { writeFileAtomic } = require('./fsx');
 const { EventEmitter } = require('events');
 const om = require('./providers/openmeteo');
 const qw = require('./providers/qweather');
+const owm = require('./providers/owm');
+const tomorrow = require('./providers/tomorrow');
+const weatherapi = require('./providers/weatherapi');
 const metar = require('./providers/metar');
 const registry = require('./providers/registry');
 const geocode = require('./geo/geocode');
@@ -24,10 +27,11 @@ const MINUTELY_ERR_KEEP = 24 * 60 * MIN;       // after an error, wait a day (an
 const heightDiff = (a, b) => (Number.isFinite(a) && Number.isFinite(b) ? a - b : null);
 
 class WeatherService extends EventEmitter {
-  constructor({ getConfig, getQWeather, cachePath }) {
+  constructor({ getConfig, getQWeather, getApiKeys = () => ({}), cachePath }) {
     super();
     this.getConfig = getConfig;
     this.getQWeather = getQWeather; // () => {host, key} | null
+    this.getApiKeys = getApiKeys;   // () => {owm, tio, wapi} (keys of the other API platforms; missing = not used)
     this.cachePath = cachePath;
     this.results = {};   // id -> result
     this.inflight = new Set();
@@ -142,7 +146,7 @@ class WeatherService extends EventEmitter {
     return sources.map((s) => {
       if (s.na) return s;
       if (!s.error) {
-        mem[s.source] = { data: s, at: now, lat: loc.lat, lon: loc.lon };
+        if (!s.cachedAt) mem[s.source] = { data: s, at: now, lat: loc.lat, lon: loc.lon };
         return s;
       }
       const last = mem[s.source];
@@ -150,9 +154,25 @@ class WeatherService extends EventEmitter {
       if (!last || age > STALE_KEEP || last.lat !== loc.lat || last.lon !== loc.lon) return s;
       const d = last.data;
       // model "now" can be re-read from the stored hourly series; an observation can't, so it just ages
-      const current = s.source.startsWith('om_') ? om.currentFromHourly(d.hourly || [], now) : d.current;
+      const current = s.source.startsWith('om_') || s.source === 'tio' ? om.currentFromHourly(d.hourly || [], now) : d.current;
       return { ...d, current, staleAgeMs: age, staleError: s.error };
     });
+  }
+
+  // The other API platforms (one model-like vote each). Tomorrow.io's free quota (25 calls an hour) allows one call per
+  // location every 30 minutes; in between its last answer is reused, "now" read again from its hours.
+  apiForecasts(loc, tzOffset, now, wrap) {
+    const keys = this.getApiKeys() || {};
+    const jobs = [];
+    if (keys.owm) jobs.push(wrap('owm', owm.LABEL, owm.fetchForecast(keys.owm, loc, tzOffset)));
+    if (keys.wapi) jobs.push(wrap('wapi', weatherapi.LABEL, weatherapi.fetchForecast(keys.wapi, loc)));
+    if (keys.tio) {
+      const last = this.raw[loc.id]?.tio;
+      if (last && now - last.at < tomorrow.MIN_INTERVAL_MIN * MIN && last.lat === loc.lat && last.lon === loc.lon) {
+        jobs.push(Promise.resolve({ ...last.data, current: om.currentFromHourly(last.data.hourly || [], now), cachedAt: last.at }));
+      } else jobs.push(wrap('tio', tomorrow.LABEL, tomorrow.fetchForecast(keys.tio, loc, tzOffset, now)));
+    }
+    return jobs;
   }
 
   async fetchOne(loc) {
@@ -194,6 +214,7 @@ class WeatherService extends EventEmitter {
       ]);
       sources.push(f); air = a; minutely = m;
     }
+    sources.push(...await Promise.all(this.apiForecasts(loc, tzOffset, now, wrap)));
     if (!air) {
       air = await om.fetchAir(loc).catch(() => null);
       if (air) air.category = aqiCategory(air.aqi);
@@ -250,6 +271,10 @@ class WeatherService extends EventEmitter {
           const jobs = [om.fetchModels(om.modelsFor(stLoc).keys, stLoc, now)
             .then((r) => got.push(...r)).catch(() => {})];
           if (qcfg) jobs.push(qw.fetchForecast(qcfg, stLoc, tzOffset).then((r) => got.push(r)).catch(() => {}));
+          // the API platforms learn too, except Tomorrow.io (its hourly quota is kept for the locations)
+          const keys = this.getApiKeys() || {};
+          if (keys.owm) jobs.push(owm.fetchForecast(keys.owm, stLoc, tzOffset).then((r) => got.push(r)).catch(() => {}));
+          if (keys.wapi) jobs.push(weatherapi.fetchForecast(keys.wapi, stLoc).then((r) => got.push(r)).catch(() => {}));
           for (const p of registry.localProvidersFor(stLoc, this.getConfig().providers).use) {
             if (p.id === 'metar') continue;
             jobs.push(p.fetch(stLoc, { now }).then((r) => got.push(r)).catch(() => {}));

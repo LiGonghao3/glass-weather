@@ -9,6 +9,9 @@ const brightsky = require('../src/core/providers/brightsky');
 const registry = require('../src/core/providers/registry');
 const metar = require('../src/core/providers/metar');
 const om = require('../src/core/providers/openmeteo');
+const owm = require('../src/core/providers/owm');
+const tomorrow = require('../src/core/providers/tomorrow');
+const weatherapi = require('../src/core/providers/weatherapi');
 
 let passed = 0;
 const t = (name, fn) => { fn(); passed++; console.log('ok -', name); };
@@ -244,6 +247,57 @@ const ny = { lat: 40.71, lon: -74.00 };
 const berlin = { lat: 52.52, lon: 13.40 };
 const ids = (r) => r.use.map((p) => p.id);
 const naFor = (r, id) => r.na.find((x) => x.source === id);
+
+t('OpenWeatherMap: current and 3-hour forecast, m/s -> km/h, pop 0-1 -> %, only whole local days', () => {
+  const c = owm.parseCurrent(fixture('owm-current.json'));
+  checkCurrent(c);
+  assert.strictEqual(c.temp, 7.35);
+  assert.ok(Math.abs(c.wind - 4.12 * 3.6) < 1e-9);
+  assert.deepStrictEqual([c.cat, c.detail], ['partly', null]);
+  const f = owm.parseForecast(fixture('owm-forecast.json'), 0);
+  assert.strictEqual(f.hourly.length, 40);
+  for (const h of f.hourly) { checkHourly(h); assert.ok(h.pop >= 0 && h.pop <= 100); }
+  assert.ok(f.daily.length >= 3 && f.daily.every(d => d.date > '2026-11-19'), 'today (partial) is left out');
+  for (const d of f.daily) { validCat(d.cat); assert.ok(d.max >= d.min); }
+  assert.deepStrictEqual([...owm.owmToCat(502)], ['heavyRain', null]);
+  assert.deepStrictEqual([...owm.owmToCat(300)], ['lightRain', null]);
+  assert.deepStrictEqual([...owm.owmToCat(522)], ['shower', 'heavyShower']);
+  assert.deepStrictEqual([...owm.owmToCat(761)], ['dust', 'floatingDust']);
+  assert.deepStrictEqual([...owm.owmToCat(999)], [null, null]);
+});
+
+t('Tomorrow.io: hourly + daily from one request, "now" read from the hours, local dates', () => {
+  const j = fixture('tomorrow-forecast.json');
+  const first = Date.parse(j.timelines.hourly[0].time);
+  const f = tomorrow.parseForecast(j, -5 * 3600, first + 20 * 60e3);
+  assert.ok(f.hourly.length >= 100);
+  for (const h of f.hourly) { checkHourly(h); validCat(h.cat); }
+  assert.ok(f.current && f.current.temp != null, 'current interpolated from the hours');
+  assert.strictEqual(f.daily[0].date, '2025-02-08');
+  for (const d of f.daily) { validCat(d.cat); assert.ok(d.max >= d.min); }
+  assert.ok(f.hourly.some(h => h.isDay === true) && f.hourly.some(h => h.isDay === false));
+  assert.deepStrictEqual([...tomorrow.tomorrowToCat(1101)], ['partly', null]);
+  assert.deepStrictEqual([...tomorrow.tomorrowToCat(6000)], ['freezing', 'freezingDrizzle']);
+  assert.deepStrictEqual([...tomorrow.tomorrowToCat(0)], [null, null]);
+});
+
+t('WeatherAPI.com: current, hourly, 3 days, UTC offset from localtime, AM/PM sunrise', () => {
+  const f = weatherapi.parseForecast(fixture('weatherapi-forecast.json'));
+  assert.strictEqual(f.tzOffset, 9 * 3600);
+  checkCurrent(f.current);
+  assert.deepStrictEqual([f.current.cat, f.current.temp], ['partly', 15.2]);
+  assert.strictEqual(f.hourly.length, 72);
+  for (const h of f.hourly) checkHourly(h);
+  assert.strictEqual(f.daily.length, 3);
+  assert.strictEqual(f.daily[0].sunrise, Date.parse('2026-11-18T21:18:00Z'));
+  assert.strictEqual(f.daily[0].sunset, Date.parse('2026-11-19T07:31:00Z'));
+  for (const d of f.daily) validCat(d.cat);
+  const unpadded = weatherapi.parseForecast({ location: { localtime: '2026-11-19 9:05', localtime_epoch: Date.parse('2026-11-19T00:05:00Z') / 1000 } });
+  assert.strictEqual(unpadded.tzOffset, 9 * 3600);
+  assert.deepStrictEqual([...weatherapi.weatherApiToCat(1246)], ['storm', 'heavyShower']);
+  assert.deepStrictEqual([...weatherapi.weatherApiToCat(1030)], ['fog', 'mist']);
+  assert.deepStrictEqual([...weatherapi.weatherApiToCat(1)], [null, null]);
+});
 
 t('registry: Hong Kong -> HKO (+ worldwide airport METAR), NWS/DWD not applicable', () => {
   const r = registry.localProvidersFor(hk, {});

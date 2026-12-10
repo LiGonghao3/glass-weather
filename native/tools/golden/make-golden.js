@@ -28,6 +28,9 @@ const modules = {
   'providers/registry': ['localProvidersFor', 'publicInfo'],
   'providers/metar': ['parseMetar', 'metarToCat', 'rhFrom', 'metarWet'],
   'providers/openmeteo': ['modelsFor'],
+  'providers/owm': ['owmToCat', 'parseCurrent', 'parseForecast'],
+  'providers/tomorrow': ['tomorrowToCat', 'parseForecast'],
+  'providers/weatherapi': ['weatherApiToCat', 'parseForecast'],
 };
 const cases = [];
 const testInputFiles = ['test/fusion.test.js', 'test/providers.test.js'];
