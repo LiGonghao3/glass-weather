@@ -179,23 +179,54 @@ public sealed class OpenMeteo(IWeatherHttp http)
             : Null;
     }
 
+    // Open-Meteo's GeoNames Chinese index misses or misranks several major foreign/regional cities (e.g. 东京 ->
+    // small village in Jiangsu, 伦敦 -> London ON, 台北/首尔/纽约 -> empty). Querying their English GeoNames name
+    // with language=zh returns the exact metropolis.
+    private static readonly Dictionary<string, string> ChineseCityAliases = new(StringComparer.Ordinal)
+    {
+        ["东京"] = "Tokyo", ["东京都"] = "Tokyo", ["伦敦"] = "London", ["纽约"] = "New York", ["纽约市"] = "New York",
+        ["首尔"] = "Seoul", ["台北"] = "Taipei", ["台北市"] = "Taipei", ["大阪"] = "Osaka", ["大阪市"] = "Osaka",
+        ["京都"] = "Kyoto", ["横滨"] = "Yokohama", ["名古屋"] = "Nagoya", ["福冈"] = "Fukuoka", ["札幌"] = "Sapporo",
+        ["罗马"] = "Rome", ["米兰"] = "Milan", ["威尼斯"] = "Venice", ["旧金山"] = "San Francisco", ["华盛顿"] = "Washington",
+        ["芝加哥"] = "Chicago", ["西雅图"] = "Seattle", ["波士顿"] = "Boston", ["温哥华"] = "Vancouver", ["蒙特利尔"] = "Montreal",
+        ["墨尔本"] = "Melbourne", ["奥克兰"] = "Auckland", ["慕尼黑"] = "Munich", ["法兰克福"] = "Frankfurt", ["汉堡"] = "Hamburg",
+        ["苏黎世"] = "Zurich", ["日内瓦"] = "Geneva", ["维也纳"] = "Vienna", ["阿姆斯特丹"] = "Amsterdam", ["布鲁塞尔"] = "Brussels",
+        ["雅典"] = "Athens", ["布拉格"] = "Prague", ["华沙"] = "Warsaw", ["斯德哥尔摩"] = "Stockholm", ["哥本哈根"] = "Copenhagen",
+        ["奥斯陆"] = "Oslo", ["赫尔辛基"] = "Helsinki", ["开罗"] = "Cairo", ["迪拜"] = "Dubai", ["孟买"] = "Mumbai",
+        ["新德里"] = "New Delhi", ["吉隆坡"] = "Kuala Lumpur", ["雅加达"] = "Jakarta", ["河内"] = "Hanoi",
+        ["胡志明"] = "Ho Chi Minh City", ["胡志明市"] = "Ho Chi Minh City", ["马尼拉"] = "Manila", ["澳门"] = "Macau",
+        ["高雄"] = "Kaohsiung", ["台中"] = "Taichung", ["釜山"] = "Busan", ["仁川"] = "Incheon",
+    };
+
     public async Task<IReadOnlyList<SearchPlace>> SearchAsync(string name, CancellationToken token)
     {
-        var primary = RequestLanguage.OpenMeteo(Tr.Current.Code);
-        var results = await QuerySearchAsync(name, primary, token).ConfigureAwait(false);
+        var ui = Tr.Current.Code;
+        var primary = RequestLanguage.OpenMeteo(ui);
+        var norm = PlaceRanking.Normalize(name);
+        if (ChineseCityAliases.TryGetValue(norm, out var alias))
+            return await QuerySearchAsync(alias, primary, ui, [name, alias], token).ConfigureAwait(false);
+        var results = await QuerySearchAsync(name, primary, ui, null, token).ConfigureAwait(false);
         if (results.Length == 0 && ScriptLanguage(name) is { } fallback && fallback != primary)
-            results = await QuerySearchAsync(name, fallback, token).ConfigureAwait(false);
+            results = await QuerySearchAsync(name, fallback, ui, [name], token).ConfigureAwait(false);
         return results;
     }
 
-    private async Task<SearchPlace[]> QuerySearchAsync(string name, string language, CancellationToken token)
+    private async Task<SearchPlace[]> QuerySearchAsync(string query, string language, string ui, string[]? extraAliases, CancellationToken token)
     {
         var body = await GetAsync("https://geocoding-api.open-meteo.com/v1/search?" +
-            Query(("name", name), ("count", "10"), ("language", language), ("format", "json")), token).ConfigureAwait(false);
+            Query(("name", query), ("count", "10"), ("language", language), ("format", "json")), token).ConfigureAwait(false);
         return body.Get("results").Rows().Where(r => r.Num("latitude") != null && r.Num("longitude") != null)
-            .Select(r => new SearchPlace(r.Text("name") ?? "", r.Num("latitude")!.Value, r.Num("longitude")!.Value,
-                string.Join(" · ", new[] { r.NonEmpty("admin2"), r.NonEmpty("admin1"), r.NonEmpty("country") }.OfType<string>()),
-                Kind: PlaceRanking.GeoNamesKind(r.Text("feature_code"))))
+            .OrderByDescending(r => r.Num("population") ?? 0)
+            .Select(r =>
+            {
+                var raw = r.Text("name") ?? "";
+                var shown = ui == "zh-Hans" ? PlaceRanking.SimplifyChinese(raw) : raw;
+                var aliases = extraAliases == null && shown == raw ? null
+                    : new[] { raw }.Concat(extraAliases ?? []).Where(s => s.Length > 0).Distinct(StringComparer.Ordinal).ToArray();
+                return new SearchPlace(shown, r.Num("latitude")!.Value, r.Num("longitude")!.Value,
+                    string.Join(" · ", new[] { r.NonEmpty("admin2"), r.NonEmpty("admin1"), r.NonEmpty("country") }.OfType<string>()),
+                    Kind: PlaceRanking.GeoNamesKind(r.Text("feature_code")), Aliases: aliases);
+            })
             .ToArray();
     }
 

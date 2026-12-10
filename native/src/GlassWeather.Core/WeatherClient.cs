@@ -16,14 +16,22 @@ public sealed class WeatherClient
     private readonly QWeather qweather;
     private readonly ProviderRegistry providers;
     private readonly PlaceSearch places;
+    private readonly TimeSpan headStart;
+    private readonly TimeSpan osmGrace;
 
     public WeatherClient(IWeatherHttp? http = null, TimeProvider? clock = null)
+        : this(http, clock, null, null, null) { }
+
+    internal WeatherClient(IWeatherHttp? http, TimeProvider? clock, PlaceSearch? placeSearch,
+        TimeSpan? osmHeadStart = null, TimeSpan? osmGrace = null)
     {
         http ??= new WeatherHttp();
         models = new(http);
         qweather = new(http);
         providers = new(http);
-        places = new(http, clock);
+        places = placeSearch ?? new(http, clock);
+        headStart = osmHeadStart ?? TimeSpan.FromMilliseconds(350);
+        this.osmGrace = osmGrace ?? TimeSpan.FromMilliseconds(1800);
     }
 
     public ProviderInfo[] PublicProviderInfo(JsonElement config = default) => providers.PublicInfo(config);
@@ -140,33 +148,91 @@ public sealed class WeatherClient
         CancellationToken token = default)
     {
         using var qCts = CancellationTokenSource.CreateLinkedTokenSource(token);
-        using var oCts = CancellationTokenSource.CreateLinkedTokenSource(token);
-        var q = credentials == null ? Task.FromResult<IReadOnlyList<SearchPlace>>([])
-            : PlaceSearch.Optional(() => qweather.SearchAsync(credentials, query, qCts.Token), [], token);
-        var o = PlaceSearch.Optional(() => places.SearchOsmAsync(query, oCts.Token), [], token);
-        if (credentials != null)
+        using var osmCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+
+        var qTask = credentials == null
+            ? Task.FromResult((Ok: false, Places: (IReadOnlyList<SearchPlace>)[]))
+            : RunOptional(() => qweather.SearchAsync(credentials, query, qCts.Token), token);
+        var osmActive = !places.OsmCoolingDown;
+        var osmTask = !osmActive
+            ? Task.FromResult((Ok: false, Places: (IReadOnlyList<SearchPlace>)[]))
+            : RunOptional(() => places.SearchOsmAsync(query, osmCts.Token), token);
+
+        if (osmActive && !osmTask.IsCompleted)
         {
-            var first = await Task.WhenAny(q, o).ConfigureAwait(false);
-            var other = first == q ? o : q;
-            var otherCts = first == q ? oCts : qCts;
-            if (first.Result.Count > 0 && !other.IsCompleted)
+            using var headCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+            await Task.WhenAny(osmTask, Task.Delay(headStart, headCts.Token)).ConfigureAwait(false);
+            headCts.Cancel();
+        }
+
+        Task<(bool Ok, IReadOnlyList<SearchPlace> Places)>? omTask = null;
+        if (osmActive && osmTask.IsCompleted && osmTask.Result.Places.Count > 0)
+        {
+            places.RecordOsmSuccess();
+            if (credentials != null && !qTask.IsCompleted)
             {
-                using var delayCts = CancellationTokenSource.CreateLinkedTokenSource(token);
-                var done = await Task.WhenAny(other, Task.Delay(TimeSpan.FromMilliseconds(1500), delayCts.Token)).ConfigureAwait(false);
-                if (done != other) otherCts.Cancel();
-                else delayCts.Cancel();
+                using var qWaitCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+                if (await Task.WhenAny(qTask, Task.Delay(TimeSpan.FromMilliseconds(1500), qWaitCts.Token)).ConfigureAwait(false) != qTask)
+                    qCts.Cancel();
+                else qWaitCts.Cancel();
             }
         }
-        var results = await Task.WhenAll(q, o).ConfigureAwait(false);
-        // rank by how well each name matches the query (PlaceRanking), then drop the same place found twice
-        IEnumerable<SearchPlace> list = PlaceRanking.Dedupe(PlaceRanking.Rank(query,
-            results[0].Select(p => p with { Source = "和风" }).Concat(results[1])));
-        if (!list.Any()) list = PlaceRanking.Rank(query, (await PlaceSearch.Optional(() => models.SearchAsync(query, token), [], token)
-            .ConfigureAwait(false)).Select(p => p with { Source = "Open-Meteo" }));
-        var firstResults = list.Take(12).ToArray();
-        if (firstResults.Length == 0 && credentials == null && results[1].Count == 0)
-            throw new InvalidOperationException("搜索服务暂时连不上，请检查网络，或直接输入经纬度");
-        return firstResults;
+        else
+        {
+            omTask = RunOptional(() => models.SearchAsync(query, token), token);
+            await Task.WhenAll(qTask, omTask).ConfigureAwait(false);
+            if (osmActive && !osmTask.IsCompleted)
+            {
+                if (qTask.Result.Places.Count > 0 || omTask.Result.Places.Count > 0)
+                {
+                    using var graceCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+                    if (await Task.WhenAny(osmTask, Task.Delay(osmGrace, graceCts.Token)).ConfigureAwait(false) != osmTask)
+                    {
+                        osmCts.Cancel();
+                        places.RecordOsmGraceTimeout();
+                    }
+                    else
+                    {
+                        graceCts.Cancel();
+                        if (osmTask.Result.Ok) places.RecordOsmSuccess();
+                    }
+                }
+            }
+        }
+
+        var qRes = await qTask.ConfigureAwait(false);
+        var oRes = await osmTask.ConfigureAwait(false);
+        var omRes = omTask == null ? (Ok: false, Places: (IReadOnlyList<SearchPlace>)[]) : await omTask.ConfigureAwait(false);
+
+        // If OSM was skipped only due to soft city-search grace cooldown, still try it once when QWeather & Open-Meteo found nothing (POIs).
+        if (!osmActive && qRes.Places.Count == 0 && omRes.Places.Count == 0 && !places.OsmHardCoolingDown)
+        {
+            oRes = await RunOptional(() => places.SearchOsmAsync(query, token), token).ConfigureAwait(false);
+            if (oRes.Ok) places.RecordOsmSuccess();
+        }
+
+        var anyOk = qRes.Ok || oRes.Ok || omRes.Ok;
+
+        // Rank by how well each name matches the query (PlaceRanking), then drop duplicates while preserving multilingual Names.
+        var primary = PlaceRanking.Dedupe(PlaceRanking.Rank(query,
+            qRes.Places.Select(p => p with { Source = "和风" }).Concat(oRes.Places)));
+        if (primary.Count > 0) return primary.Take(12).ToArray();
+        if (omRes.Places.Count > 0)
+            return PlaceRanking.Rank(query, omRes.Places.Select(p => p with { Source = "Open-Meteo" })).Take(12).ToArray();
+        if (!anyOk) throw new InvalidOperationException("搜索服务暂时连不上，请检查网络，或直接输入经纬度");
+        return [];
+
+        static async Task<(bool Ok, IReadOnlyList<SearchPlace> Places)> RunOptional(
+            Func<Task<IReadOnlyList<SearchPlace>>> fetch, CancellationToken outer)
+        {
+            try { return (true, await fetch().ConfigureAwait(false)); }
+            catch (Exception ex) when (ex is HttpRequestException or TimeoutException or InvalidOperationException or QWeatherException
+                || (ex is OperationCanceledException && !outer.IsCancellationRequested))
+            {
+                outer.ThrowIfCancellationRequested();
+                return (false, []);
+            }
+        }
     }
 
     public Task<IReadOnlyDictionary<string, string>?> ResolvePlaceNamesAsync(double lat, double lon, string name,

@@ -8,17 +8,21 @@ namespace GlassWeather.Core.Geo;
 public sealed class PlaceSearch(IWeatherHttp http, TimeProvider? clock = null,
     TimeSpan? timeout = null, TimeSpan? graceWindow = null)
 {
-    private static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(4);
+    private static readonly TimeSpan DefaultNominatimTimeout = TimeSpan.FromSeconds(6);
+    private static readonly TimeSpan DefaultPhotonTimeout = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan DefaultGrace = TimeSpan.FromMilliseconds(1200);
     private static readonly TimeSpan CooldownDuration = TimeSpan.FromMinutes(5);
 
     private readonly TimeProvider time = clock ?? TimeProvider.System;
-    private readonly TimeSpan requestTimeout = timeout ?? DefaultTimeout;
+    private readonly TimeSpan nominatimTimeout = timeout ?? DefaultNominatimTimeout;
+    private readonly TimeSpan photonTimeout = timeout ?? DefaultPhotonTimeout;
     private readonly TimeSpan grace = graceWindow ?? DefaultGrace;
     private readonly SemaphoreSlim nominatimGate = new(1);
     private long? lastNominatim;
     private long? nominatimDownUntil;
     private long? photonDownUntil;
+    private long graceCooldownUntil;
+    private int slowOsmStreak;
     private static readonly IReadOnlyDictionary<string, string> SearchHeaders = new Dictionary<string, string>
     {
         ["User-Agent"] = "GlassWeather/0.1 (desktop weather widget)"
@@ -27,10 +31,25 @@ public sealed class PlaceSearch(IWeatherHttp http, TimeProvider? clock = null,
     private bool Cooling(long? until) => until is { } u && time.GetTimestamp() < u;
     private long NextCooldown() => time.GetTimestamp() + (long)(CooldownDuration.TotalSeconds * time.TimestampFrequency);
 
-    private async Task<JsonElement> GetAsync(string url, CancellationToken token)
+    public bool OsmCoolingDown => (Interlocked.Read(ref graceCooldownUntil) is var g && g > 0 && time.GetTimestamp() < g) || OsmHardCoolingDown;
+    public bool OsmHardCoolingDown => Cooling(nominatimDownUntil) && Cooling(photonDownUntil);
+
+    public void RecordOsmGraceTimeout()
+    {
+        if (Interlocked.Increment(ref slowOsmStreak) >= 2)
+            Interlocked.Exchange(ref graceCooldownUntil, NextCooldown());
+    }
+
+    public void RecordOsmSuccess()
+    {
+        Interlocked.Exchange(ref graceCooldownUntil, 0);
+        Interlocked.Exchange(ref slowOsmStreak, 0);
+    }
+
+    private async Task<JsonElement> GetAsync(string url, TimeSpan reqTimeout, CancellationToken token)
     {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(token);
-        cts.CancelAfter(requestTimeout);
+        cts.CancelAfter(reqTimeout);
         try
         {
             var response = await http.GetAsync(url, cts.Token, SearchHeaders).ConfigureAwait(false);
@@ -75,7 +94,7 @@ public sealed class PlaceSearch(IWeatherHttp http, TimeProvider? clock = null,
         var ui = Tr.Current.Code;
         var json = await GetAsync("https://nominatim.openstreetmap.org/search?" +
             Query(("q", q), ("format", "jsonv2"), ("limit", "8"), ("addressdetails", "1"), ("namedetails", "1"),
-                ("accept-language", RequestLanguage.Accept(ui))), token).ConfigureAwait(false);
+                ("accept-language", RequestLanguage.Accept(ui))), nominatimTimeout, token).ConfigureAwait(false);
         return json.Rows().Where(r => r.Num("lat") != null && r.Num("lon") != null).Select(r =>
         {
             var a = r.Get("address");
@@ -103,7 +122,7 @@ public sealed class PlaceSearch(IWeatherHttp http, TimeProvider? clock = null,
             if (!string.IsNullOrWhiteSpace(osmId))
             {
                 var json = await GetAsync("https://nominatim.openstreetmap.org/lookup?" +
-                    Query(("osm_ids", osmId), ("format", "jsonv2"), ("namedetails", "1")), token).ConfigureAwait(false);
+                    Query(("osm_ids", osmId), ("format", "jsonv2"), ("namedetails", "1")), nominatimTimeout, token).ConfigureAwait(false);
                 var row = json.Rows().FirstOrDefault();
                 if (row.ValueKind == JsonValueKind.Object)
                 {
@@ -113,7 +132,7 @@ public sealed class PlaceSearch(IWeatherHttp http, TimeProvider? clock = null,
             }
             if (string.IsNullOrWhiteSpace(name)) return null;
             var search = await GetAsync("https://nominatim.openstreetmap.org/search?" +
-                Query(("q", name), ("format", "jsonv2"), ("limit", "5"), ("namedetails", "1")), token).ConfigureAwait(false);
+                Query(("q", name), ("format", "jsonv2"), ("limit", "5"), ("namedetails", "1")), nominatimTimeout, token).ConfigureAwait(false);
             JsonElement? best = null;
             var bestDist = double.MaxValue;
             foreach (var r in search.Rows())
@@ -139,7 +158,7 @@ public sealed class PlaceSearch(IWeatherHttp http, TimeProvider? clock = null,
     {
         var lang = RequestLanguage.Photon(Tr.Current.Code);
         var json = await GetAsync("https://photon.komoot.io/api/?" + Query(("q", q), ("limit", "8")) +
-            (lang == null ? "" : "&lang=" + lang), token).ConfigureAwait(false);
+            (lang == null ? "" : "&lang=" + lang), photonTimeout, token).ConfigureAwait(false);
         var results = new List<SearchPlace>();
         foreach (var f in json.Get("features").Rows())
         {
@@ -186,7 +205,7 @@ public sealed class PlaceSearch(IWeatherHttp http, TimeProvider? clock = null,
             var first = await Task.WhenAny(nomTask, phoTask).ConfigureAwait(false);
             var other = first == nomTask ? phoTask : nomTask;
             var otherCts = first == nomTask ? phoCts : nomCts;
-            if (first.Result is { Count: > 0 } && !other.IsCompleted)
+            if (first.Status == TaskStatus.RanToCompletion && first.Result is { Count: > 0 } && !other.IsCompleted)
             {
                 using var delayCts = CancellationTokenSource.CreateLinkedTokenSource(token);
                 var finished = await Task.WhenAny(other, Task.Delay(grace, time, delayCts.Token)).ConfigureAwait(false);
@@ -200,6 +219,7 @@ public sealed class PlaceSearch(IWeatherHttp http, TimeProvider? clock = null,
 
         if (useNom) nominatimDownUntil = nom == null ? NextCooldown() : null;
         if (usePho) photonDownUntil = pho == null ? NextCooldown() : null;
+        if (nom != null || pho != null) RecordOsmSuccess();
 
         if (nom == null && pho == null) throw new InvalidOperationException("OpenStreetMap 搜索不可用");
         return [.. nom ?? [], .. pho ?? []];

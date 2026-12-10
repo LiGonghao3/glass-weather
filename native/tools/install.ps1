@@ -3,6 +3,7 @@
 # Publishes to native/dist/GlassWeather, closes a running widget, copies the files to
 # %LOCALAPPDATA%\Programs\GlassWeather.Native and starts the widget again. Settings in %APPDATA%\glass-weather are
 # never touched. Shortcuts and autostart are managed from the settings window.
+param([switch]$NoStart)
 $ErrorActionPreference = 'Stop'
 $native = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 $publish = Join-Path $native 'dist/GlassWeather'
@@ -32,5 +33,9 @@ foreach ($name in $required) {
 }
 # Start through explorer.exe: launched directly from a packaged app's shell (e.g. the Claude desktop app) the widget would
 # run with that package's identity and its %APPDATA% writes would land in the package's private LocalCache.
-Start-Process -FilePath explorer.exe -ArgumentList "`"$target`""
-Write-Output "Installed and started: $target"
+if ($NoStart) {
+    Write-Output "Installed (not started): $target"
+} else {
+    Start-Process -FilePath explorer.exe -ArgumentList "`"$target`""
+    Write-Output "Installed and started: $target"
+}

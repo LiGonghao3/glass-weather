@@ -374,6 +374,106 @@ public sealed class SearchTests
         finally { Tr.Use(before); }
     }
 
+    [Fact]
+    public async Task OpenMeteoUsesChineseCityAliasesAndPopulationOrdering()
+    {
+        var http = new FixtureHttp(url =>
+            url.Contains("name=Tokyo", StringComparison.Ordinal)
+                ? Ok("""{"results":[{"name":"Tokyo Village","latitude":-8.4,"longitude":147.2,"feature_code":"PPL","population":0,"country":"PNG"},{"name":"東京","latitude":35.69,"longitude":139.69,"feature_code":"PPLC","population":9733276,"admin1":"Tokyo","country":"Japan"}]}""")
+            : Unexpected(url));
+
+        var before = Tr.Current.Code;
+        try
+        {
+            Tr.Use("zh-Hans");
+            var results = await new OpenMeteo(http).SearchAsync("东京", CancellationToken.None);
+            Assert.Equal(2, results.Count);
+            Assert.Equal("东京", results[0].Name);
+            Assert.Equal(35.69, results[0].Lat);
+            Assert.Equal(4.0, PlaceRanking.Score("东京", results[0]));
+        }
+        finally { Tr.Use(before); }
+    }
+
+    [Fact]
+    public async Task SearchAsyncCoolsDownSlowOsmWhenOpenMeteoAnswersAndSkipsOsmNextTime()
+    {
+        var osmCalls = 0;
+        var http = new HangingPhotonHttp(url =>
+        {
+            if (url.StartsWith("https://geocoding-api.open-meteo.com/v1/search?", StringComparison.Ordinal))
+                return Ok("""{"results":[{"name":"北京","latitude":39.91,"longitude":116.40,"feature_code":"PPLC","population":18960744,"admin1":"Beijing","country":"China"}]}""");
+            Interlocked.Increment(ref osmCalls);
+            return null;   // both Nominatim & Photon hang (mainland no-proxy)
+        });
+
+        var places = new PlaceSearch(http, TimeProvider.System, TimeSpan.FromSeconds(2), TimeSpan.FromMilliseconds(40));
+        var client = new WeatherClient(http, TimeProvider.System, places, TimeSpan.FromMilliseconds(30), TimeSpan.FromMilliseconds(60));
+
+        var before = Tr.Current.Code;
+        try
+        {
+            Tr.Use("zh-Hans");
+            var first = await client.SearchAsync("北京");
+            Assert.Equal("北京", Assert.Single(first).Name);
+            Assert.False(places.OsmCoolingDown);   // one slow reply doesn't immediately disable OSM
+
+            var second = await client.SearchAsync("北京");
+            Assert.Equal("北京", Assert.Single(second).Name);
+            Assert.True(places.OsmCoolingDown);    // two consecutive grace timeouts cool OSM down
+
+            var callsAfterSecond = osmCalls;
+            var third = await client.SearchAsync("北京");
+            Assert.Equal("北京", Assert.Single(third).Name);
+            // Third search skips OSM completely while cooling down
+            Assert.Equal(callsAfterSecond, osmCalls);
+        }
+        finally { Tr.Use(before); }
+    }
+
+    [Fact]
+    public async Task SearchAsyncWaitsForNominatimPoiWhenOpenMeteoReturnsEmpty()
+    {
+        var http = new DelayedHttp(async (url, token) =>
+        {
+            if (url.StartsWith("https://geocoding-api.open-meteo.com/", StringComparison.Ordinal))
+                return Ok("""{"results":[]}""");
+            if (url.StartsWith("https://nominatim.openstreetmap.org/search?", StringComparison.Ordinal))
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(120), token);
+                return Ok(NominatimOne);
+            }
+            await Task.Delay(TimeSpan.FromSeconds(5), token);
+            throw new TimeoutException();
+        });
+
+        var places = new PlaceSearch(http, TimeProvider.System, TimeSpan.FromSeconds(2), TimeSpan.FromMilliseconds(40));
+        var client = new WeatherClient(http, TimeProvider.System, places, TimeSpan.FromMilliseconds(30), TimeSpan.FromMilliseconds(50));
+
+        var before = Tr.Current.Code;
+        try
+        {
+            Tr.Use("zh-Hans");
+            var results = await client.SearchAsync("北京大学");
+            var hit = Assert.Single(results);
+            Assert.Equal("北京大学", hit.Name);
+            Assert.Equal("OSM", hit.Source);
+        }
+        finally { Tr.Use(before); }
+    }
+
+    [Fact]
+    public async Task SearchAsyncReturnsEmptyInsteadOfThrowingWhenOpenMeteoSucceedsWithNoResults()
+    {
+        var http = new FixtureHttp(url =>
+            url.StartsWith("https://geocoding-api.open-meteo.com/", StringComparison.Ordinal)
+                ? Ok("""{"results":[]}""")
+                : Status(HttpStatusCode.ServiceUnavailable));
+
+        var results = await new WeatherClient(http).SearchAsync("NoSuchPlaceXYZ");
+        Assert.Empty(results);
+    }
+
     private static SearchPlace Place(string name, string desc, double lat = 0, double lon = 0) =>
         new(name, lat, lon, desc);
 
@@ -450,5 +550,11 @@ public sealed class SearchTests
             await Task.Delay(TimeSpan.FromSeconds(5), cancellationToken);
             throw new TimeoutException();
         }
+    }
+
+    private sealed class DelayedHttp(Func<string, CancellationToken, Task<WeatherResponse>> respond) : IWeatherHttp
+    {
+        public Task<WeatherResponse> GetAsync(string url, CancellationToken cancellationToken,
+            IReadOnlyDictionary<string, string>? headers = null) => respond(url, cancellationToken);
     }
 }
