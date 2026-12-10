@@ -410,6 +410,31 @@ public sealed class SearchTests
     }
 
     [Fact]
+    public async Task CrossScriptLatinQueryInChineseUiRanksTranslatedCapitalAboveUntranslatedVillages()
+    {
+        const string omBangkok = """
+            {"results":[
+              {"id":1609350,"name":"曼谷","latitude":13.754,"longitude":100.501,"feature_code":"PPLC","population":5104476,"admin1":"曼谷","country":"泰国"},
+              {"id":1970024,"name":"Bangkok","latitude":-7.18,"longitude":112.40,"feature_code":"PPL","population":0,"admin2":"Kabupaten Lamongan","admin1":"东爪哇省","country":"印度尼西亚"}
+            ]}
+            """;
+        var http = new FixtureHttp(url =>
+            url.StartsWith("https://geocoding-api.open-meteo.com/v1/search?", StringComparison.Ordinal) ? Ok(omBangkok)
+            : Status(HttpStatusCode.ServiceUnavailable));
+
+        var before = Tr.Current.Code;
+        try
+        {
+            Tr.Use("zh-Hans");
+            var results = await new WeatherClient(http).SearchAsync("Bangkok", credentials: null, CancellationToken.None);
+            Assert.Equal("曼谷", results[0].Name);
+            Assert.Equal(1609350, results[0].GeoId);
+            Assert.Equal(4.0, PlaceRanking.Score("Bangkok", results[0]));
+        }
+        finally { Tr.Use(before); }
+    }
+
+    [Fact]
     public async Task NominatimExtractsMultilingualNamesAndPhotonTimeoutCoolsDown()
     {
         const string nominatimNamed = """

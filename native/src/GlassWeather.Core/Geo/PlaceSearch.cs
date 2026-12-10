@@ -102,12 +102,13 @@ public sealed class PlaceSearch(IWeatherHttp http, TimeProvider? clock = null,
             var rawName = r.NonEmpty("name") ?? (r.Text("display_name") ?? "").Split(',')[0];
             var (names, aliases) = PlaceNames.ExtractFromNominatim(r.Get("namedetails"), rawName);
             var name = names.GetValueOrDefault(ui) ?? PlaceNames.CleanSlashName(rawName, ui);
-            var state = a.NonEmpty("state");
-            var city = a.NonEmpty("city");
+            string? Clean(string? s) => string.IsNullOrEmpty(s) ? null : PlaceNames.CleanSlashName(s, ui);
+            var state = Clean(a.NonEmpty("state"));
+            var city = Clean(a.NonEmpty("city"));
             return new SearchPlace(name, r.Num("lat")!.Value, r.Num("lon")!.Value,
-                Description(name, a.Text("road"), a.NonEmpty("suburb") ?? a.NonEmpty("neighbourhood") ?? a.Text("quarter"),
-                    a.NonEmpty("city_district") ?? a.NonEmpty("district") ?? a.Text("county"),
-                    city ?? a.NonEmpty("town") ?? a.Text("village"), state, a.Text("country")), "OSM",
+                Description(name, Clean(a.Text("road")), Clean(a.NonEmpty("suburb") ?? a.NonEmpty("neighbourhood") ?? a.Text("quarter")),
+                    Clean(a.NonEmpty("city_district") ?? a.NonEmpty("district") ?? a.Text("county")),
+                    city ?? Clean(a.NonEmpty("town") ?? a.Text("village")), state, Clean(a.Text("country"))), "OSM",
                 PlaceRanking.OsmKind(r.Text("category"), r.Text("type")),
                 names.Count > 0 ? names : null, aliases.Length > 0 ? aliases : null, FormatOsmId(r));
         }).ToArray();

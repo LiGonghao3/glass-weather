@@ -142,14 +142,16 @@ public sealed class QWeather(IWeatherHttp http)
     {
         var json = await CallAsync(cfg, "/geo/v2/city/lookup?" +
             Query(("location", name), ("number", "10"), ("lang", RequestLanguage.QWeather(Tr.Current.Code))), token).ConfigureAwait(false);
-        return json.Get("location").Rows().Where(l => l.Num("lat") != null && l.Num("lon") != null).Select(l =>
+        return json.Get("location").Rows().Where(l => l.Num("lat") != null && l.Num("lon") != null).Select((l, idx) =>
         {
             var place = l.Text("name") ?? "";
             var adm1 = l.NonEmpty("adm1");
             var adm2 = l.NonEmpty("adm2");
             var country = l.NonEmpty("country");
+            // Preserve cross-script query (e.g. "Bangkok" -> "曼谷") on the top QWeather city hit so it scores accurately.
+            string[]? aliases = idx == 0 && OpenMeteo.IsCrossScript(name, place) ? [name] : null;
             return new SearchPlace(place, l.Num("lat")!.Value, l.Num("lon")!.Value,
-                string.Join(" · ", new[] { adm2 == place ? null : adm2, adm1, country }.OfType<string>()), Kind: "admin");
+                string.Join(" · ", new[] { adm2 == place ? null : adm2, adm1, country }.OfType<string>()), Kind: "admin", Aliases: aliases);
         }).ToArray();
     }
 

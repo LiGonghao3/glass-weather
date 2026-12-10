@@ -226,8 +226,12 @@ public sealed class OpenMeteo(IWeatherHttp http)
             {
                 var raw = r.Text("name") ?? "";
                 var shown = ui == "zh-Hans" && isPrimaryLang ? PlaceRanking.SimplifyChinese(raw) : raw;
-                var aliases = extraAliases == null && shown == raw ? null
-                    : new[] { raw }.Concat(extraAliases ?? []).Where(s => s.Length > 0).Distinct(StringComparer.Ordinal).ToArray();
+                // When GeoNames translates a famous city into another script (e.g. query "Bangkok" -> "曼谷" in zh),
+                // the translated `name` no longer shares characters with `query`; keep `query` as an alias so
+                // untranslated small towns ("Bangkok, Indonesia") cannot outrank the capital.
+                var crossScript = isPrimaryLang && IsCrossScript(query, shown);
+                var aliases = extraAliases == null && shown == raw && !crossScript ? null
+                    : new[] { raw, crossScript ? query : "" }.Concat(extraAliases ?? []).Where(s => s.Length > 0).Distinct(StringComparer.Ordinal).ToArray();
                 var geoId = r.Num("id") is { } gid && gid is > 0 and <= int.MaxValue ? (int)gid : (int?)null;
                 Dictionary<string, string>? names = null;
                 if (isPrimaryLang && shown.Length > 0)
@@ -236,8 +240,9 @@ public sealed class OpenMeteo(IWeatherHttp http)
                     if (idx == 0 && !string.IsNullOrEmpty(zhName) && ui != "zh-Hans")
                         names["zh-Hans"] = PlaceRanking.SimplifyChinese(zhName);
                 }
+                string? CleanPart(string? s) => s == null ? null : ui == "zh-Hans" && isPrimaryLang ? PlaceRanking.SimplifyChinese(s) : s;
                 return new SearchPlace(shown, r.Num("latitude")!.Value, r.Num("longitude")!.Value,
-                    string.Join(" · ", new[] { r.NonEmpty("admin2"), r.NonEmpty("admin1"), r.NonEmpty("country") }.OfType<string>()),
+                    string.Join(" · ", new[] { CleanPart(r.NonEmpty("admin2")), CleanPart(r.NonEmpty("admin1")), CleanPart(r.NonEmpty("country")) }.OfType<string>()),
                     Kind: PlaceRanking.GeoNamesKind(r.Text("feature_code")), Names: names, Aliases: aliases, GeoId: geoId);
             })
             .ToArray();
@@ -319,6 +324,12 @@ public sealed class OpenMeteo(IWeatherHttp http)
             }
             return best;
         }
+    }
+
+    internal static bool IsCrossScript(string a, string b)
+    {
+        if (string.IsNullOrWhiteSpace(a) || string.IsNullOrWhiteSpace(b)) return false;
+        return a.Any(ch => ch > 0x024F) != b.Any(ch => ch > 0x024F);
     }
 
     private static string? ScriptLanguage(string text)
