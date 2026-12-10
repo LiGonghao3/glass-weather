@@ -133,6 +133,8 @@ public sealed class PlaceSearch(IWeatherHttp http, TimeProvider? clock = null,
                 }
             }
             if (string.IsNullOrWhiteSpace(name)) return null;
+            // a second request: Nominatim allows one per second (the lookup above already used this slot)
+            if (!string.IsNullOrWhiteSpace(osmId)) await WaitNominatimGateAsync(token).ConfigureAwait(false);
             var search = await GetAsync("https://nominatim.openstreetmap.org/search?" +
                 Query(("q", name), ("format", "jsonv2"), ("limit", "5"), ("namedetails", "1")), nominatimTimeout, token).ConfigureAwait(false);
             JsonElement? best = null;
