@@ -150,14 +150,15 @@ internal sealed class SettingsWindow : Window
     }
 
     // A confirmation inside the window in the settings style, not a system message box: the window dims, a card shows a
-    // title, the message, the action and Cancel. Cancel has the focus, so Enter does not confirm by accident; Esc cancels.
+    // title, the message, the action and Cancel. Cancel is the blue button and has the focus, so Enter does not confirm by
+    // accident; the action is a plain button. Esc cancels.
     // Clicking the dimmed area does nothing: one of the two buttons has to be chosen.
-    private Task<bool> Confirm(string title, string message, string action, bool danger)
+    private Task<bool> Confirm(string title, string message, string action)
     {
         var done = new TaskCompletionSource<bool>();
         var previous = Keyboard.FocusedElement as IInputElement;
-        var ok = new Button { Content = action, MinWidth = 96, Style = (Style)FindResource(danger ? "DangerButton" : "PrimaryButton") };
-        var cancel = new Button { Content = Tr.T("common.cancel"), MinWidth = 96, Margin = new(8, 0, 0, 0) };
+        var ok = new Button { Content = action, MinWidth = 96 };
+        var cancel = new Button { Content = Tr.T("common.cancel"), MinWidth = 96, Margin = new(8, 0, 0, 0), Style = (Style)FindResource("PrimaryButton") };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new(0, 24, 0, 0) };
         buttons.Children.Add(ok);
         buttons.Children.Add(cancel);

@@ -248,9 +248,9 @@ internal sealed class SourcesPage(SettingsContext ctx) : Page(ctx)
     // so it also works while the widget is not running
     private async Task ClearLearning()
     {
-        // two steps in the window's own dialog: what it costs, then a last warning with the red action
+        // two steps in the window's own dialog: what it costs, then a last warning
         if (!await Ctx.Confirm(Tr.T("src.clear"), Tr.T("src.clear.confirm"), Tr.T("common.continue")) ||
-            !await Ctx.Confirm(Tr.T("src.clear"), Tr.T("src.clear.confirm2"), Tr.T("src.clear.yes"), danger: true))
+            !await Ctx.Confirm(Tr.T("src.clear"), Tr.T("src.clear.confirm2"), Tr.T("src.clear.yes")))
             return;
         try { if (Directory.Exists(LearningDir)) Directory.Delete(LearningDir, recursive: true); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
@@ -378,7 +378,7 @@ internal sealed class SourcesPage(SettingsContext ctx) : Page(ctx)
 
         private async Task Remove()
         {
-            if (!await Ctx.Confirm(Tr.T("api.remove.title", ("name", name)), Tr.T("api.remove.confirm"), Tr.T("api.remove"), danger: true)) return;
+            if (!await Ctx.Confirm(Tr.T("api.remove.title", ("name", name)), Tr.T("api.remove.confirm"), Tr.T("api.remove"))) return;
             if (IsQw) await Ctx.Config.SetQWeatherAsync("", "", Ctx.Token);
             else await Ctx.Config.SetApiKeyAsync(id, null, Ctx.Token);
             editing = false;

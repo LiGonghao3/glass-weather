@@ -194,7 +194,7 @@ GlassWeather.Settings/
 
 ### 4.1 弹窗（2026-12-11 起，所有新弹窗都按这一节做）
 
-**只有一种弹窗**：设置窗口自己的确认框，`await Ctx.Confirm(标题, 正文, 操作, danger)`（实现在 `SettingsWindow.Confirm`）。**不用** Windows 的 `MessageBox`、`TaskDialog`，也不另开窗口。唯一的例外是系统的文件选择框（导入、导出）。`StringsTests.InterfaceCodeUsesOnlyTheSettingsDialog` 会扫描 Settings 和 Widget 的代码，发现系统弹窗就失败。
+**只有一种弹窗**：设置窗口自己的确认框，`await Ctx.Confirm(标题, 正文, 操作)`（实现在 `SettingsWindow.Confirm`）。**不用** Windows 的 `MessageBox`、`TaskDialog`，也不另开窗口。唯一的例外是系统的文件选择框（导入、导出）。`StringsTests.InterfaceCodeUsesOnlyTheSettingsDialog` 会扫描 Settings 和 Widget 的代码，发现系统弹窗就失败。
 
 | 部分 | 规定 |
 |---|---|
@@ -202,12 +202,12 @@ GlassWeather.Settings/
 | 标题 | 操作的名称，跟触发它的按钮同名，例如「清除学习数据」 |
 | 正文 | 一两句话，说清后果再问一句。遵守第 1 节的文案规则：不安慰，不讲原理 |
 | 按钮 | 右下角两个，操作在左、「取消」（`common.cancel`）在右。操作按钮写动词（「清除」「删除」「继续」），不写「是」「确定」 |
-| 颜色 | 普通操作用蓝色 `PrimaryButton`；删除、清除这类无法撤销的操作用红色 `DangerButton`（`danger: true`） |
+| 颜色 | 重心在「取消」：「取消」是蓝色 `PrimaryButton`，操作按钮是普通按钮。不用红色，无法撤销的操作也一样（2026-12-11 用户要求） |
 | 键盘 | 默认焦点在「取消」，所以回车不会误确认；Esc 等于取消；Tab 只在卡片里循环 |
 | 关闭 | 点暗处不关闭，必须二选一；关掉设置窗口等于取消 |
-| 无法撤销的操作 | 分两步：第一步说代价，按钮用「继续」（`common.continue`）；第二步说明无法恢复，按钮用红色的动词。例如：清除学习数据 |
+| 无法撤销的操作 | 分两步：第一步说代价，按钮用「继续」（`common.continue`）；第二步说明无法恢复，按钮用动词。例如：清除学习数据 |
 | 离屏截图 | `Offscreen` 时 `Confirm` 直接返回「是」，不弹窗 |
-| 检查 | 新弹窗都要截图看一遍：`settings-shot --page=<页> --confirm=<标题键>,<正文键>,<操作键>[,danger]`，必要时加 `--lang=` |
+| 检查 | 新弹窗都要截图看一遍：`settings-shot --page=<页> --confirm=<标题键>,<正文键>,<操作键>`，必要时加 `--lang=` |
 
 ## 5. 多语言机制
 
