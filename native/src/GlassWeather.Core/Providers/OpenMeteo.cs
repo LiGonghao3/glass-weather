@@ -204,30 +204,121 @@ public sealed class OpenMeteo(IWeatherHttp http)
         var primary = RequestLanguage.OpenMeteo(ui);
         var norm = PlaceRanking.Normalize(name);
         if (ChineseCityAliases.TryGetValue(norm, out var alias))
-            return await QuerySearchAsync(alias, primary, ui, [name, alias], token).ConfigureAwait(false);
-        var results = await QuerySearchAsync(name, primary, ui, null, token).ConfigureAwait(false);
+            return await QuerySearchAsync(alias, primary, ui, [name, alias], isPrimaryLang: true, token, zhName: name).ConfigureAwait(false);
+        var results = await QuerySearchAsync(name, primary, ui, null, isPrimaryLang: true, token).ConfigureAwait(false);
         if (results.Length == 0 && ScriptLanguage(name) is { } fallback && fallback != primary)
-            results = await QuerySearchAsync(name, fallback, ui, [name], token).ConfigureAwait(false);
+        {
+            results = await QuerySearchAsync(name, fallback, ui, [name], isPrimaryLang: false, token).ConfigureAwait(false);
+            if (results.Length > 0)
+                results = await LocalizeByGeoIdAsync(results, primary, ui, fallback, token).ConfigureAwait(false);
+        }
         return results;
     }
 
-    private async Task<SearchPlace[]> QuerySearchAsync(string query, string language, string ui, string[]? extraAliases, CancellationToken token)
+    private async Task<SearchPlace[]> QuerySearchAsync(string query, string language, string ui, string[]? extraAliases,
+        bool isPrimaryLang, CancellationToken token, string? zhName = null)
     {
         var body = await GetAsync("https://geocoding-api.open-meteo.com/v1/search?" +
             Query(("name", query), ("count", "10"), ("language", language), ("format", "json")), token).ConfigureAwait(false);
         return body.Get("results").Rows().Where(r => r.Num("latitude") != null && r.Num("longitude") != null)
             .OrderByDescending(r => r.Num("population") ?? 0)
-            .Select(r =>
+            .Select((r, idx) =>
             {
                 var raw = r.Text("name") ?? "";
-                var shown = ui == "zh-Hans" ? PlaceRanking.SimplifyChinese(raw) : raw;
+                var shown = ui == "zh-Hans" && isPrimaryLang ? PlaceRanking.SimplifyChinese(raw) : raw;
                 var aliases = extraAliases == null && shown == raw ? null
                     : new[] { raw }.Concat(extraAliases ?? []).Where(s => s.Length > 0).Distinct(StringComparer.Ordinal).ToArray();
+                var geoId = r.Num("id") is { } gid && gid is > 0 and <= int.MaxValue ? (int)gid : (int?)null;
+                Dictionary<string, string>? names = null;
+                if (isPrimaryLang && shown.Length > 0)
+                {
+                    names = new Dictionary<string, string>(StringComparer.Ordinal) { [ui] = shown };
+                    if (idx == 0 && !string.IsNullOrEmpty(zhName) && ui != "zh-Hans")
+                        names["zh-Hans"] = PlaceRanking.SimplifyChinese(zhName);
+                }
                 return new SearchPlace(shown, r.Num("latitude")!.Value, r.Num("longitude")!.Value,
                     string.Join(" · ", new[] { r.NonEmpty("admin2"), r.NonEmpty("admin1"), r.NonEmpty("country") }.OfType<string>()),
-                    Kind: PlaceRanking.GeoNamesKind(r.Text("feature_code")), Aliases: aliases);
+                    Kind: PlaceRanking.GeoNamesKind(r.Text("feature_code")), Names: names, Aliases: aliases, GeoId: geoId);
             })
             .ToArray();
+    }
+
+    private async Task<SearchPlace[]> LocalizeByGeoIdAsync(SearchPlace[] results, string primary, string ui, string fallback, CancellationToken token)
+    {
+        var top = Math.Min(results.Length, 5);
+        var localized = await Task.WhenAll(results.Take(top).Select(async p =>
+        {
+            if (p.GeoId is not { } id) return p;
+            var hit = await PlaceSearch.Optional(() => FetchGeoNameAsync(id, primary, ui, token), null, token).ConfigureAwait(false);
+            if (hit == null) return p;
+            var names = new Dictionary<string, string>(StringComparer.Ordinal) { [ui] = hit.Value.Name };
+            if (fallback == "zh" && p.Name.Length > 0) names["zh-Hans"] = PlaceRanking.SimplifyChinese(p.Name);
+            else if (fallback is "en" or "ja" or "ko" or "de" or "fr" or "es" && p.Name.Length > 0) names[fallback] = p.Name;
+            var aliases = new[] { p.Name, hit.Value.Name }.Concat(p.Aliases ?? []).Where(s => s.Length > 0)
+                .Distinct(StringComparer.Ordinal).ToArray();
+            return p with { Name = hit.Value.Name, Desc = hit.Value.Desc.Length > 0 ? hit.Value.Desc : p.Desc, Names = names, Aliases = aliases };
+        })).ConfigureAwait(false);
+        return [.. localized, .. results.Skip(top)];
+    }
+
+    private async Task<(string Name, string Desc)?> FetchGeoNameAsync(int geoId, string language, string ui, CancellationToken token)
+    {
+        var body = await GetAsync("https://geocoding-api.open-meteo.com/v1/get?" +
+            Query(("id", geoId.ToString(System.Globalization.CultureInfo.InvariantCulture)), ("language", language), ("format", "json")), token)
+            .ConfigureAwait(false);
+        var raw = body.NonEmpty("name");
+        if (raw == null) return null;
+        var shown = ui == "zh-Hans" ? PlaceRanking.SimplifyChinese(raw) : raw;
+        var desc = string.Join(" · ", new[] { body.NonEmpty("admin2"), body.NonEmpty("admin1"), body.NonEmpty("country") }.OfType<string>());
+        return (shown, desc);
+    }
+
+    /// <summary>Looks up a localized name via Open-Meteo GeoNames (keyless, mainland-direct friendly) by geoId or name+coordinates.</summary>
+    public async Task<IReadOnlyDictionary<string, string>?> ResolveNameAsync(int? geoId, double lat, double lon, string name,
+        string uiLang, CancellationToken token = default)
+    {
+        var language = RequestLanguage.OpenMeteo(uiLang);
+        try
+        {
+            if (geoId is > 0)
+            {
+                var hit = await FetchGeoNameAsync(geoId.Value, language, uiLang, token).ConfigureAwait(false);
+                if (hit != null) return new Dictionary<string, string>(StringComparer.Ordinal) { [uiLang] = hit.Value.Name };
+            }
+            if (string.IsNullOrWhiteSpace(name)) return null;
+            var norm = PlaceRanking.Normalize(name);
+            var query = ChineseCityAliases.TryGetValue(norm, out var alias) ? alias : name;
+            var rows = await QuerySearchAsync(query, language, uiLang, null, isPrimaryLang: true, token).ConfigureAwait(false);
+            if (rows.Length == 0 && ScriptLanguage(query) is { } fallback && fallback != language)
+            {
+                var alt = await QuerySearchAsync(query, fallback, uiLang, null, isPrimaryLang: false, token).ConfigureAwait(false);
+                var matched = Closest(alt, lat, lon);
+                if (matched?.GeoId is { } foundId)
+                {
+                    var hit = await FetchGeoNameAsync(foundId, language, uiLang, token).ConfigureAwait(false);
+                    if (hit != null) return new Dictionary<string, string>(StringComparer.Ordinal) { [uiLang] = hit.Value.Name };
+                }
+            }
+            if (Closest(rows, lat, lon) is { Name.Length: > 0 } best)
+                return new Dictionary<string, string>(StringComparer.Ordinal) { [uiLang] = best.Name };
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TimeoutException or InvalidOperationException or JsonException or OperationCanceledException)
+        {
+            token.ThrowIfCancellationRequested();
+        }
+        return null;
+
+        static SearchPlace? Closest(SearchPlace[] list, double lat, double lon)
+        {
+            SearchPlace? best = null;
+            var bestDist = double.MaxValue;
+            foreach (var r in list)
+            {
+                var d = Math.Abs(r.Lat - lat) + Math.Abs(r.Lon - lon);
+                if (d < 0.15 && d < bestDist) { best = r; bestDist = d; }
+            }
+            return best;
+        }
     }
 
     private static string? ScriptLanguage(string text)

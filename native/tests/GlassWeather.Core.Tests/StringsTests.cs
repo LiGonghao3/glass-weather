@@ -123,6 +123,67 @@ public sealed class StringsTests
                 }
         Assert.Empty(found);
     }
+
+    [Fact]
+    public void ContextFileMatchesAllSourceKeys()
+    {
+        var source = Load("zh-Hans");
+        using var doc = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(Src, "GlassWeather.Core", "Text", "strings", "_context.json")));
+        var ctxKeys = doc.RootElement.EnumerateObject().Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
+        Assert.Empty(source.Keys.Except(ctxKeys));
+        Assert.Empty(ctxKeys.Except(source.Keys));
+        foreach (var prop in doc.RootElement.EnumerateObject())
+        {
+            Assert.False(string.IsNullOrWhiteSpace(prop.Value.GetProperty("where").GetString()), $"_context.json {prop.Name} missing where");
+            Assert.False(string.IsNullOrWhiteSpace(prop.Value.GetProperty("zh").GetString()), $"_context.json {prop.Name} missing zh");
+            Assert.False(string.IsNullOrWhiteSpace(prop.Value.GetProperty("en").GetString()), $"_context.json {prop.Name} missing en");
+        }
+    }
+
+    [Fact]
+    public void EngineTextCoversKnownErrorsWithoutLeakingChinese()
+    {
+        var source = Load("zh-Hans");
+        foreach (var (_, key, _) in EngineText.Known)
+            Assert.True(source.ContainsKey(key), $"EngineText.Known references missing key: {key}");
+
+        string[] samples =
+        [
+            "请求超时", "暂时无法连接", "返回 HTTP 503", "无法解析", "此地点无数据",
+            "此地点不在该区域模型的覆盖范围", "仅覆盖德国", "已在设置中停用", "此地点不适用",
+            "60 km 内没有发布报文的机场", "附近机场最近 3 小时没有报文", "未配置和风天气 API Host / Key",
+            "和风天气 API Host 无效", "搜索服务暂时连不上，请检查网络，或直接输入经纬度", "预警数据过大",
+            "不是有效的配置文件", "经纬度无效", "来自更新版本",
+            "为空", "第一个值包含多个方向字母", "第二个值纬度只能是 N/S（北纬/南纬）",
+            "第一个值经度只能是 E/W（东经/西经）", "第一个值没有找到数字", "第二个值分或秒超出范围（应小于 60）",
+            "第一个值超出范围（±90）", "无法拆分成纬度和经度，请用逗号分隔", "应该是两个数值：纬度, 经度",
+            "纬度超出 ±90，是不是经纬度写反了？", "经度超出 ±180",
+        ];
+
+        var before = Tr.Current.Code;
+        try
+        {
+            foreach (var lang in new[] { "en", "es", "fr", "de" })
+            {
+                Tr.Use(lang);
+                foreach (var sample in samples)
+                {
+                    var translated = EngineText.Error(sample);
+                    Assert.False(string.IsNullOrWhiteSpace(translated), $"{lang}: empty for {sample}");
+                    Assert.False(Cjk.IsMatch(translated), $"{lang}: leaked CJK '{translated}' for '{sample}'");
+                }
+            }
+        }
+        finally { Tr.Use(before); }
+    }
+
+    [Fact]
+    public void AllWeatherCategoriesHaveStrings()
+    {
+        var source = Load("zh-Hans");
+        foreach (var cat in WeatherCodes.Categories.Keys)
+            Assert.True(source.ContainsKey("wx." + cat), $"Missing wx.{cat} in zh-Hans.json");
+    }
 }
 
 [Collection("Tr")]

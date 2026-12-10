@@ -184,6 +184,7 @@ internal sealed class LocationsPage(SettingsContext ctx) : Page(ctx)
                 };
                 if (place.Names is { Count: > 0 }) payload["names"] = place.Names;
                 if (place.OsmId is { Length: > 0 }) payload["osmId"] = place.OsmId;
+                if (place.GeoId is > 0) payload["geoId"] = place.GeoId.Value;
                 await AddLocation(payload);
                 results.Children.Clear();
                 var line = StatusLine();
@@ -197,21 +198,23 @@ internal sealed class LocationsPage(SettingsContext ctx) : Page(ctx)
 
     private void BackfillMissingNames(JsonElement[] rows)
     {
+        var lang = Tr.Current.Code;
         foreach (var row in rows)
         {
-            if (!PlaceNames.NeedsLookup(row) || row.Text("id") is not { Length: > 0 } id || !resolving.Add(id)) continue;
+            if (!PlaceNames.NeedsLookup(row, lang) || row.Text("id") is not { Length: > 0 } id || !resolving.Add(id + ":" + lang)) continue;
             var lat = row.Num("lat"); var lon = row.Num("lon");
             var name = row.Text("name") ?? ""; var osmId = row.Text("osmId");
+            var geoId = row.Num("geoId") is { } gid && gid is > 0 and <= int.MaxValue ? (int)gid : (int?)null;
             if (lat is not { } la || lon is not { } lo) continue;
-            _ = BackfillOneAsync(id, la, lo, name, osmId);
+            _ = BackfillOneAsync(id, la, lo, name, osmId, geoId, lang);
         }
     }
 
-    private async Task BackfillOneAsync(string id, double lat, double lon, string name, string? osmId)
+    private async Task BackfillOneAsync(string id, double lat, double lon, string name, string? osmId, int? geoId, string lang)
     {
         try
         {
-            var resolved = await Ctx.Weather.ResolvePlaceNamesAsync(lat, lon, name, osmId, Ctx.Token);
+            var resolved = await Ctx.Weather.ResolvePlaceNamesAsync(lat, lon, name, osmId, geoId, lang, Ctx.Token);
             if (resolved is not { Count: > 0 } || Ctx.Token.IsCancellationRequested) return;
             await Ctx.Save(new
             {
@@ -233,7 +236,7 @@ internal sealed class LocationsPage(SettingsContext ctx) : Page(ctx)
         var text = cPair.Text.Trim();
         if (text.Length == 0) { Status(cPreview, "", "Fg"); return null; }
         var (loc, error) = CoordinateParser.Pair(text);
-        if (loc is not { } c) { Status(cPreview, error ?? "", "Err"); return null; }
+        if (loc is not { } c) { Status(cPreview, EngineText.Error(error), "Err"); return null; }
         var real = MapOffset.ToReal(c.Lat, c.Lon);
         Status(cPreview, $"→ {real.Lat.ToString("F6", CultureInfo.InvariantCulture)}, {real.Lon.ToString("F6", CultureInfo.InvariantCulture)}", "Ok");
         return (real.Lat, real.Lon);

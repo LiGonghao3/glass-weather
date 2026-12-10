@@ -9,7 +9,7 @@ namespace GlassWeather.Core;
 
 public sealed record WeatherLocation(string Id, string Name, double Lat, double Lon,
     string? Kind = null, bool CustomName = false,
-    IReadOnlyDictionary<string, string>? Names = null, string? OsmId = null)
+    IReadOnlyDictionary<string, string>? Names = null, string? OsmId = null, int? GeoId = null)
 {
     public Coordinates Coordinates => new(Lat, Lon);
     public string DisplayName(string? lang = null) => Geo.PlaceNames.Display(this, lang);
@@ -526,8 +526,8 @@ public sealed class WeatherService : IDisposable
         client.SearchAsync(query, getCredentials(), token);
 
     public Task<IReadOnlyDictionary<string, string>?> ResolvePlaceNamesAsync(double lat, double lon, string name,
-        string? osmId, CancellationToken token = default) =>
-        client.ResolvePlaceNamesAsync(lat, lon, name, osmId, token);
+        string? osmId, int? geoId = null, string? targetLang = null, CancellationToken token = default) =>
+        client.ResolvePlaceNamesAsync(lat, lon, name, osmId, geoId, targetLang, token);
 
     public void Dispose()
     {

@@ -88,9 +88,16 @@ public static class PlaceRanking
         return (double)shared / q.Length;
     }
 
-    // best match first; equal scores keep the order the services returned them in
-    public static IReadOnlyList<SearchPlace> Rank(string query, IEnumerable<SearchPlace> places) =>
-        places.Select((p, i) => (p, i, s: Score(query, p))).OrderByDescending(x => x.s).ThenBy(x => x.i).Select(x => x.p).ToArray();
+    // best match first; among positive ties prefer entries carrying the UI language (or multilingual names)
+    public static IReadOnlyList<SearchPlace> Rank(string query, IEnumerable<SearchPlace> places)
+    {
+        var ui = GlassWeather.Core.Text.Tr.Current.Code;
+        return places.Select((p, i) => (p, i, s: Score(query, p)))
+            .OrderByDescending(x => x.s)
+            .ThenByDescending(x => x.s <= 0 ? 0 : x.p.Names?.ContainsKey(ui) == true ? 2 : x.p.Names is { Count: > 1 } ? 1 : 0)
+            .ThenBy(x => x.i)
+            .Select(x => x.p).ToArray();
+    }
 
     private static string[] AllNormalized(SearchPlace p)
     {
@@ -116,6 +123,7 @@ public static class PlaceRanking
                 if (!names.ContainsKey(k) && v.Length > 0) names[k] = v;
         }
         var osmId = kept.OsmId ?? dropped.OsmId;
+        var geoId = kept.GeoId ?? dropped.GeoId;
         IReadOnlyList<string>? aliases = kept.Aliases;
         if (dropped.Aliases is { Count: > 0 })
         {
@@ -124,8 +132,8 @@ public static class PlaceRanking
                 if (!merged.Contains(a, StringComparer.Ordinal)) merged.Add(a);
             aliases = merged.ToArray();
         }
-        return ReferenceEquals(names, null) && osmId == kept.OsmId && ReferenceEquals(aliases, kept.Aliases)
-            ? kept : kept with { Names = names ?? kept.Names, OsmId = osmId, Aliases = aliases };
+        return ReferenceEquals(names, null) && osmId == kept.OsmId && geoId == kept.GeoId && ReferenceEquals(aliases, kept.Aliases)
+            ? kept : kept with { Names = names ?? kept.Names, OsmId = osmId, GeoId = geoId, Aliases = aliases };
     }
 
     // The same place from two services: same OSM id, or within ~300 m and one normalized name (across any language/alias)

@@ -87,6 +87,6 @@ public static class RequestLanguage
     /// <summary>Open-Meteo geocoding `language` (one Chinese).</summary>
     public static string OpenMeteo(string code) => code.StartsWith("zh", StringComparison.Ordinal) ? "zh" : code;
 
-    /// <summary>Photon `lang`: only de, en, fr exist; otherwise null (Photon's default: the local names).</summary>
-    public static string? Photon(string code) => code is "de" or "en" or "fr" ? code : null;
+    /// <summary>Photon `lang`: only de, en, fr exist; Spanish falls back to en (Latin script), others null (local names).</summary>
+    public static string? Photon(string code) => code is "de" or "en" or "fr" ? code : code == "es" ? "en" : null;
 }

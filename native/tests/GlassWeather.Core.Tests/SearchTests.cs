@@ -304,17 +304,109 @@ public sealed class SearchTests
     {
         Assert.Equal("东京都", PlaceNames.CleanSlashName("东京都/東京都", "zh-Hans"));
         Assert.Equal("東京都", PlaceNames.CleanSlashName("东京都/東京都", "zh-Hant"));
+        Assert.Equal("纽约", PlaceNames.CleanSlashName("纽约;紐約", "zh-Hans"));
+        Assert.Equal("紐約", PlaceNames.CleanSlashName("纽约;紐約", "zh-Hant"));
+        Assert.Equal("大伦敦", PlaceNames.CleanSlashName("大倫敦;大伦敦", "zh-Hans"));
+        Assert.Equal("大倫敦", PlaceNames.CleanSlashName("大倫敦;大伦敦", "zh-Hant"));
         Assert.Equal("A / B", PlaceNames.CleanSlashName("A / B", "en"));
 
-        var names = new Dictionary<string, string> { ["zh-Hans"] = "东京", ["en"] = "Tokyo", ["ja"] = "東京" };
-        var searchLoc = new WeatherLocation("1", "东京", 35.68, 139.76, Kind: "search", CustomName: false, Names: names);
-        var customLoc = new WeatherLocation("2", "My Spot", 35.68, 139.76, Kind: "search", CustomName: true, Names: names);
-        var coordLoc = new WeatherLocation("3", "东京老家", 35.68, 139.76, Kind: "coord", CustomName: false, Names: names);
+        var names = new Dictionary<string, string> { ["zh-Hans"] = "海淀区", ["en"] = "Haidian District", ["ja"] = "海淀区" };
+        var searchLoc = new WeatherLocation("1", "海淀区", 39.96, 116.30, Kind: "search", CustomName: false, Names: names);
+        var customLoc = new WeatherLocation("2", "My Spot", 39.96, 116.30, Kind: "search", CustomName: true, Names: names);
+        var coordLoc = new WeatherLocation("3", "海淀老家", 39.96, 116.30, Kind: "coord", CustomName: false, Names: names);
 
-        Assert.Equal("Tokyo", searchLoc.DisplayName("en"));
-        Assert.Equal("東京", searchLoc.DisplayName("ja"));
-        Assert.Equal("My Spot", customLoc.DisplayName("ja"));
-        Assert.Equal("东京老家", coordLoc.DisplayName("en"));
+        Assert.Equal("Haidian District", searchLoc.DisplayName("en"));
+        Assert.Equal("Haidian District", searchLoc.DisplayName("es"));   // Latin-script fallback to en when name:es is absent
+        Assert.Equal("Haidian District", searchLoc.DisplayName("de"));
+        Assert.Equal("Haidian District", searchLoc.DisplayName("fr"));
+        Assert.Equal("海淀区", searchLoc.DisplayName("zh-Hant"));         // zh-Hant falls back to zh-Hans
+        Assert.Equal("海淀区", searchLoc.DisplayName("ja"));
+        Assert.Equal("My Spot", customLoc.DisplayName("es"));
+        Assert.Equal("海淀老家", coordLoc.DisplayName("es"));
+    }
+
+    [Fact]
+    public async Task OpenMeteoLocalizesScriptFallbackHitsViaGeoIdAndResolvesWithoutNominatim()
+    {
+        var http = new FixtureHttp(url =>
+            url.StartsWith("https://geocoding-api.open-meteo.com/v1/search?", StringComparison.Ordinal) && url.Contains("language=es", StringComparison.Ordinal)
+                ? Ok("""{"results":[]}""")
+            : url.StartsWith("https://geocoding-api.open-meteo.com/v1/search?", StringComparison.Ordinal) && url.Contains("language=zh", StringComparison.Ordinal)
+                ? Ok("""{"results":[{"id":1816670,"name":"北京","latitude":39.9075,"longitude":116.3972,"feature_code":"PPLC","population":18960744,"admin1":"北京市","country":"中国"}]}""")
+            : url.StartsWith("https://geocoding-api.open-meteo.com/v1/get?", StringComparison.Ordinal) && url.Contains("id=1816670", StringComparison.Ordinal) && url.Contains("language=es", StringComparison.Ordinal)
+                ? Ok("""{"id":1816670,"name":"Pekín","latitude":39.9075,"longitude":116.3972,"admin1":"Pekín","country":"China"}""")
+            : url.StartsWith("https://geocoding-api.open-meteo.com/v1/get?", StringComparison.Ordinal) && url.Contains("id=1816670", StringComparison.Ordinal) && url.Contains("language=de", StringComparison.Ordinal)
+                ? Ok("""{"id":1816670,"name":"Peking","latitude":39.9075,"longitude":116.3972,"admin1":"Peking","country":"China"}""")
+            : Status(HttpStatusCode.ServiceUnavailable));
+
+        var before = Tr.Current.Code;
+        try
+        {
+            Tr.Use("es");
+            var hits = await new OpenMeteo(http).SearchAsync("北京", CancellationToken.None);
+            var beijing = Assert.Single(hits);
+            Assert.Equal("Pekín", beijing.Name);
+            Assert.Equal(1816670, beijing.GeoId);
+            Assert.Equal("Pekín", beijing.Names!["es"]);
+            Assert.Equal("北京", beijing.Names["zh-Hans"]);
+
+            // Even when Nominatim fails (mainland no-proxy), ResolvePlaceNamesAsync uses Open-Meteo /v1/get
+            var client = new WeatherClient(http);
+            var resolved = await client.ResolvePlaceNamesAsync(39.9075, 116.3972, "Pekín", null, 1816670, "de", CancellationToken.None);
+            Assert.NotNull(resolved);
+            Assert.Equal("Peking", resolved!["de"]);
+        }
+        finally { Tr.Use(before); }
+    }
+
+    [Fact]
+    public async Task SearchAsyncPrefersOsmMultilingualMetadataOverQWeatherOnTie()
+    {
+        const string qwBeijing = """{"code":"200","location":[{"name":"Pekín","lat":"39.90","lon":"116.40","adm2":"Pekín","adm1":"Pekín","country":"China"}]}""";
+        const string nomBeijing = """[{"osm_type":"relation","osm_id":912940,"lat":"39.906","lon":"116.391","name":"Pekín","display_name":"Pekín, China","category":"boundary","type":"administrative","address":{"country":"China"},"namedetails":{"name:zh":"北京市","name:en":"Beijing","name:es":"Pekín","name:de":"Peking"}}]""";
+        var http = new FixtureHttp(url =>
+            url.StartsWith("https://fixtures.invalid/geo/v2/city/lookup?", StringComparison.Ordinal) ? Ok(qwBeijing)
+            : url.StartsWith("https://nominatim.openstreetmap.org/search?", StringComparison.Ordinal) ? Ok(nomBeijing)
+            : url.StartsWith("https://photon.komoot.io/api/?", StringComparison.Ordinal) ? Ok("""{"features":[]}""")
+            : Unexpected(url));
+
+        var before = Tr.Current.Code;
+        try
+        {
+            Tr.Use("es");
+            var results = await new WeatherClient(http).SearchAsync("Pekín", Credentials, CancellationToken.None);
+            Assert.Equal("OSM", results[0].Source);
+            Assert.Equal("R912940", results[0].OsmId);
+            Assert.Equal("Pekín", results[0].Names!["es"]);
+            Assert.Equal("Peking", results[0].Names!["de"]);
+        }
+        finally { Tr.Use(before); }
+    }
+
+    [Fact]
+    public async Task PhotonSpanishFallbackKeepsTranslatedTopHitAboveUntranslatedSubPois()
+    {
+        const string photonHaidian = """
+            {"features":[
+              {"geometry":{"coordinates":[116.29,39.96]},"properties":{"osm_type":"R","osm_id":5505984,"name":"Haidian","osm_key":"place","osm_value":"city","city":"Beijing","country":"China"}},
+              {"geometry":{"coordinates":[116.22,40.08]},"properties":{"osm_type":"W","osm_id":1303838289,"name":"海淀区永丰产业基地","osm_key":"landuse","osm_value":"residential","city":"Beijing","country":"China"}}
+            ]}
+            """;
+        var http = new FixtureHttp(url =>
+            url.StartsWith("https://photon.komoot.io/api/?", StringComparison.Ordinal) && url.Contains("lang=en", StringComparison.Ordinal)
+                ? Ok(photonHaidian)
+            : Status(HttpStatusCode.ServiceUnavailable));
+
+        var before = Tr.Current.Code;
+        try
+        {
+            Tr.Use("es");
+            var results = await new WeatherClient(http).SearchAsync("海淀区", credentials: null, CancellationToken.None);
+            Assert.Equal("Haidian", results[0].Name);
+            Assert.Equal("R5505984", results[0].OsmId);
+            Assert.Equal("Haidian", results[0].Names!["en"]);
+        }
+        finally { Tr.Use(before); }
     }
 
     [Fact]

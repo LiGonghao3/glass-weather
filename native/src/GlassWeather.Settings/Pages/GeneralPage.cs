@@ -221,7 +221,7 @@ internal sealed class GeneralPage(SettingsContext ctx) : Page(ctx)
             Clipboard.SetText(NativeLog.Diagnostics(Ctx.Config));
             Status(dataStatus, Tr.T("gen.diag.copied"), "Ok");
         }
-        catch (System.Runtime.InteropServices.COMException) { Status(dataStatus, Tr.T("common.failed", ("reason", "clipboard")), "Err"); }
+        catch (System.Runtime.InteropServices.COMException) { Status(dataStatus, Tr.T("common.failed", ("reason", Tr.T("err.clipboard"))), "Err"); }
         return Task.CompletedTask;
     }
 }

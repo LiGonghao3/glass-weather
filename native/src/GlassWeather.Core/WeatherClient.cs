@@ -166,7 +166,7 @@ public sealed class WeatherClient
         }
 
         Task<(bool Ok, IReadOnlyList<SearchPlace> Places)>? omTask = null;
-        if (osmActive && osmTask.IsCompleted && osmTask.Result.Places.Count > 0)
+        if (osmActive && !places.NominatimCoolingDown && osmTask.IsCompleted && osmTask.Result.Places.Count > 0)
         {
             places.RecordOsmSuccess();
             if (credentials != null && !qTask.IsCompleted)
@@ -213,10 +213,17 @@ public sealed class WeatherClient
 
         var anyOk = qRes.Ok || oRes.Ok || omRes.Ok;
 
-        // Rank by how well each name matches the query (PlaceRanking), then drop duplicates while preserving multilingual Names.
-        var primary = PlaceRanking.Dedupe(PlaceRanking.Rank(query,
-            qRes.Places.Select(p => p with { Source = "和风" }).Concat(oRes.Places)));
-        if (primary.Count > 0) return primary.Take(12).ToArray();
+        // Rank by how well each name matches the query (PlaceRanking). When OSM has no entry carrying the UI language
+        // (e.g. Nominatim blocked and only Photon answered in a fallback/local language), merge Open-Meteo's localized results too.
+        var ui = GlassWeather.Core.Text.Tr.Current.Code;
+        if (qRes.Places.Count > 0 || oRes.Places.Count > 0)
+        {
+            var candidates = qRes.Places.Select(p => p with { Source = "和风" }).Concat(oRes.Places);
+            if (omRes.Places.Count > 0 && !oRes.Places.Any(p => p.Names?.ContainsKey(ui) == true))
+                candidates = candidates.Concat(omRes.Places.Select(p => p with { Source = "Open-Meteo" }));
+            var primary = PlaceRanking.Dedupe(PlaceRanking.Rank(query, candidates));
+            if (primary.Count > 0) return primary.Take(12).ToArray();
+        }
         if (omRes.Places.Count > 0)
             return PlaceRanking.Rank(query, omRes.Places.Select(p => p with { Source = "Open-Meteo" })).Take(12).ToArray();
         if (!anyOk) throw new InvalidOperationException("搜索服务暂时连不上，请检查网络，或直接输入经纬度");
@@ -235,9 +242,28 @@ public sealed class WeatherClient
         }
     }
 
-    public Task<IReadOnlyDictionary<string, string>?> ResolvePlaceNamesAsync(double lat, double lon, string name,
-        string? osmId, CancellationToken token = default) =>
-        places.ResolveNamesAsync(lat, lon, name, osmId, token);
+    public async Task<IReadOnlyDictionary<string, string>?> ResolvePlaceNamesAsync(double lat, double lon, string name,
+        string? osmId, int? geoId = null, string? targetLang = null, CancellationToken token = default)
+    {
+        var lang = targetLang ?? GlassWeather.Core.Text.Tr.Current.Code;
+        Dictionary<string, string>? merged = null;
+        if (!places.OsmHardCoolingDown)
+        {
+            var osm = await places.ResolveNamesAsync(lat, lon, name, osmId, token).ConfigureAwait(false);
+            if (osm is { Count: > 0 }) merged = new Dictionary<string, string>(osm, StringComparer.Ordinal);
+        }
+        if (merged == null || !merged.ContainsKey(lang))
+        {
+            var om = await models.ResolveNameAsync(geoId, lat, lon, name, lang, token).ConfigureAwait(false);
+            if (om is { Count: > 0 })
+            {
+                merged ??= new Dictionary<string, string>(StringComparer.Ordinal);
+                foreach (var (k, v) in om)
+                    if (!merged.ContainsKey(k) && v.Length > 0) merged[k] = v;
+            }
+        }
+        return merged;
+    }
 
     public Task<string> TestQWeatherAsync(QWeatherCredentials credentials, CancellationToken token = default) =>
         qweather.TestAsync(credentials, token);

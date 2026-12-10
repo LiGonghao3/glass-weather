@@ -889,6 +889,11 @@
     "zh": "返回的数据无法解析",
     "en": "Unreadable response"
   },
+  "err.clipboard": {
+    "where": "Settings -> General page -> Copy diagnostics error",
+    "zh": "无法访问剪贴板",
+    "en": "Couldn't access clipboard"
+  },
   "err.config.badLocation": {
     "where": "Settings -> Error banners & source tooltips (mapped by EngineText)",
     "zh": "地点的经纬度无效",
@@ -903,6 +908,80 @@
     "where": "Settings -> Error banners & source tooltips (mapped by EngineText)",
     "zh": "来自更新版本，请先升级",
     "en": "From a newer version. Update first."
+  },
+  "err.coord.empty": {
+    "where": "Settings -> Locations -> Coordinate input validation",
+    "zh": "为空",
+    "en": "empty"
+  },
+  "err.coord.first": {
+    "where": "Settings -> Locations -> Coordinate input validation",
+    "zh": "第一个值{reason}",
+    "en": "First value: {reason}",
+    "placeholders": [
+      "{reason}"
+    ]
+  },
+  "err.coord.latDir": {
+    "where": "Settings -> Locations -> Coordinate input validation",
+    "zh": "纬度只能是 N/S（北纬/南纬）",
+    "en": "latitude must be N or S"
+  },
+  "err.coord.latRange": {
+    "where": "Settings -> Locations -> Coordinate input validation",
+    "zh": "纬度超出 ±90，是不是经纬度写反了？",
+    "en": "Latitude is outside ±90 — are latitude and longitude swapped?"
+  },
+  "err.coord.lonDir": {
+    "where": "Settings -> Locations -> Coordinate input validation",
+    "zh": "经度只能是 E/W（东经/西经）",
+    "en": "longitude must be E or W"
+  },
+  "err.coord.lonRange": {
+    "where": "Settings -> Locations -> Coordinate input validation",
+    "zh": "经度超出 ±180",
+    "en": "Longitude is outside ±180"
+  },
+  "err.coord.minSec": {
+    "where": "Settings -> Locations -> Coordinate input validation",
+    "zh": "分或秒超出范围（应小于 60）",
+    "en": "minutes or seconds must be under 60"
+  },
+  "err.coord.multiDir": {
+    "where": "Settings -> Locations -> Coordinate input validation",
+    "zh": "包含多个方向字母",
+    "en": "contains multiple direction letters"
+  },
+  "err.coord.noNumber": {
+    "where": "Settings -> Locations -> Coordinate input validation",
+    "zh": "没有找到数字",
+    "en": "no number found"
+  },
+  "err.coord.range": {
+    "where": "Settings -> Locations -> Coordinate input validation",
+    "zh": "超出范围（±{max}）",
+    "en": "out of range (±{max})",
+    "placeholders": [
+      "{max}"
+    ]
+  },
+  "err.coord.second": {
+    "where": "Settings -> Locations -> Coordinate input validation",
+    "zh": "第二个值{reason}",
+    "en": "Second value: {reason}",
+    "placeholders": [
+      "{reason}"
+    ]
+  },
+  "err.coord.split": {
+    "where": "Settings -> Locations -> Coordinate input validation",
+    "zh": "无法拆分成纬度和经度，请用逗号分隔",
+    "en": "Couldn't split latitude and longitude; separate them with a comma"
+  },
+  "err.coord.twoValues": {
+    "where": "Settings -> Locations -> Coordinate input validation",
+    "zh": "应该是两个数值：纬度, 经度",
+    "en": "Expected two values: latitude, longitude"
   },
   "err.disabled": {
     "where": "Settings -> Error banners & source tooltips (mapped by EngineText)",

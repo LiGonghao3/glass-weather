@@ -17,7 +17,9 @@ public sealed record SearchPlace(string Name, double Lat, double Lon, string Des
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyList<string>? Aliases = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    string? OsmId = null);
+    string? OsmId = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    int? GeoId = null);
 
 public sealed record ProviderCoverage(double LatMin, double LatMax, double LonMin, double LonMax)
 {

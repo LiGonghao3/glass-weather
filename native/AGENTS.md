@@ -19,6 +19,15 @@ Electron 版已经删除，原生版是唯一的版本。
 - 不复制 Rainmeter、Lively 的 GPL 代码。
 - 要查 Electron 版原来的行为、常数或文案，用 `git show c30fc17:<路径>` 看原文件，不凭记忆写。
 
+## 多语言（i18n）扩展规范
+
+界面和错误文案支持 8 种语言（`zh-Hans` / `zh-Hant` / `en` / `ja` / `ko` / `de` / `fr` / `es`，详见 `docs/settings-i18n.md`）。后续新增功能时必须遵守：
+
+1. **禁止硬编码界面文案**：`GlassWeather.Settings` 与 `GlassWeather.Widget` 一律通过 `Tr.T(...)` / `Tr.Plural(...)` / `Tr.Maybe(...)` 取词（`StringsTests.InterfaceCodeHasNoChineseText` 会拦截硬编码中文）。
+2. **8 份语言表与 `_context.json` 同步更新**：新增键必须同时写入 `native/src/GlassWeather.Core/Text/strings/{zh-Hans,zh-Hant,en,ja,ko,de,fr,es}.json` 及 `_context.json`（标明 UI 位置和占位符），并保持按键名排序。`StringsTests` 会强制校验键集一致、占位符一致、无多余未用键、`_context.json` 同步。
+3. **引擎/校验错误统一经 `EngineText.Error(...)` 映射**：引擎内部保持中文错误信息以便与 Node 对照测试，但展示给用户前必须经 `EngineText.Error(...)` 映射为 `err.*` 字符串键，并在 `StringsTests.EngineTextCoversKnownErrorsWithoutLeakingChinese` 补测。
+4. **卡片宽度与多语言溢出检查**：涉及卡片文案或布局改动时，用 `--preview --lang=<语言> --shot=<目录>` 跑 8 种语言截图并核对 `overflows.txt` 为空。
+
 ## 常用命令
 
 ```bash

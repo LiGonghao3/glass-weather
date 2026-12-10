@@ -9,7 +9,7 @@ namespace GlassWeather.Core.Text;
 /// </summary>
 public static class EngineText
 {
-    private static readonly (Regex Pattern, string Key, string? Arg)[] Known =
+    internal static readonly (Regex Pattern, string Key, string? Arg)[] Known =
     [
         (new(@"请求超时"), "err.timeout", null),
         (new(@"暂时无法连接"), "err.unreachable", null),
@@ -28,11 +28,26 @@ public static class EngineText
         (new(@"不是有效的配置文件"), "err.config.invalid", null),
         (new(@"经纬度无效"), "err.config.badLocation", null),
         (new(@"来自更新版本"), "err.config.newer", null),
+        (new(@"^为空$"), "err.coord.empty", null),
+        (new(@"包含多个方向字母"), "err.coord.multiDir", null),
+        (new(@"纬度只能是 N/S"), "err.coord.latDir", null),
+        (new(@"经度只能是 E/W"), "err.coord.lonDir", null),
+        (new(@"没有找到数字"), "err.coord.noNumber", null),
+        (new(@"分或秒超出范围"), "err.coord.minSec", null),
+        (new(@"^超出范围（±(\d+)）$"), "err.coord.range", "max"),
+        (new(@"无法拆分成纬度和经度"), "err.coord.split", null),
+        (new(@"应该是两个数值"), "err.coord.twoValues", null),
+        (new(@"纬度超出 ±90"), "err.coord.latRange", null),
+        (new(@"经度超出 ±180"), "err.coord.lonRange", null),
     ];
 
     public static string Error(string? message)
     {
         if (string.IsNullOrEmpty(message)) return "";
+        if (message.StartsWith("第一个值", StringComparison.Ordinal))
+            return Tr.T("err.coord.first", ("reason", Error(message["第一个值".Length..])));
+        if (message.StartsWith("第二个值", StringComparison.Ordinal))
+            return Tr.T("err.coord.second", ("reason", Error(message["第二个值".Length..])));
         foreach (var (pattern, key, arg) in Known)
             if (pattern.Match(message) is { Success: true } m)
                 return arg == null ? Tr.T(key) : Tr.T(key, (arg, m.Groups[1].Value));

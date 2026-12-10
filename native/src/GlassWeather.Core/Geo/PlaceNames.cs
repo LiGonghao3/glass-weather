@@ -23,13 +23,13 @@ public static class PlaceNames
     private static readonly Regex CjkIdeograph = new(@"\p{IsCJKUnifiedIdeographs}", RegexOptions.CultureInvariant);
 
     /// <summary>
-    /// Nominatim sometimes returns bilingual CJK names joined by `/` (e.g. "东京都/東京都").
-    /// Split and pick the form matching Simplified vs. Traditional Chinese when both sides contain CJK ideographs.
+    /// Nominatim sometimes returns bilingual CJK names joined by `/` or `;` (e.g. "东京都/東京都", "纽约;紐約").
+    /// Split and pick the form matching Simplified vs. Traditional Chinese when every part contains CJK ideographs.
     /// </summary>
     public static string CleanSlashName(string raw, string lang)
     {
-        if (string.IsNullOrEmpty(raw) || !raw.Contains('/', StringComparison.Ordinal)) return raw;
-        var parts = raw.Split('/', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        if (string.IsNullOrEmpty(raw) || raw.IndexOfAny(['/', ';']) < 0) return raw;
+        var parts = raw.Split(['/', ';'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length < 2 || !parts.All(p => CjkIdeograph.IsMatch(p))) return raw;
         if (lang == "zh-Hant")
             return parts.FirstOrDefault(p => !string.Equals(p, PlaceRanking.SimplifyChinese(p), StringComparison.Ordinal)) ?? parts[^1];
@@ -87,11 +87,20 @@ public static class PlaceNames
         return dict.Count > 0 ? dict : null;
     }
 
+    private static string Pick(Func<string, string?> get, string fallback, string code)
+    {
+        if (get(code) is { Length: > 0 } exact) return exact;
+        if (code is "es" or "fr" or "de" && get("en") is { Length: > 0 } en) return en;
+        if (code == "zh-Hant" && get("zh-Hans") is { Length: > 0 } hans) return hans;
+        if (code == "zh-Hans" && get("zh-Hant") is { Length: > 0 } hant) return PlaceRanking.SimplifyChinese(hant);
+        return fallback;
+    }
+
     public static string Display(WeatherLocation location, string? lang = null)
     {
         if (location.CustomName || location.Kind != "search" || location.Names == null) return location.Name;
         var code = lang ?? Tr.Current.Code;
-        return location.Names.TryGetValue(code, out var localized) && localized.Length > 0 ? localized : location.Name;
+        return Pick(k => location.Names.TryGetValue(k, out var v) ? v : null, location.Name, code);
     }
 
     public static string Display(JsonElement location, string? lang = null)
@@ -99,7 +108,8 @@ public static class PlaceNames
         var fallback = location.Text("name") ?? "";
         if (location.Flag("customName") || location.Text("kind") != "search") return fallback;
         var code = lang ?? Tr.Current.Code;
-        return location.Get("names").NonEmpty(code) ?? fallback;
+        var names = location.Get("names");
+        return Pick(k => names.NonEmpty(k), fallback, code);
     }
 
     public static bool NeedsLookup(JsonElement location, string? lang = null) =>

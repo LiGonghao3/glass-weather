@@ -33,6 +33,7 @@ public sealed class PlaceSearch(IWeatherHttp http, TimeProvider? clock = null,
 
     public bool OsmCoolingDown => (Interlocked.Read(ref graceCooldownUntil) is var g && g > 0 && time.GetTimestamp() < g) || OsmHardCoolingDown;
     public bool OsmHardCoolingDown => Cooling(nominatimDownUntil) && Cooling(photonDownUntil);
+    public bool NominatimCoolingDown => Cooling(nominatimDownUntil);
 
     public void RecordOsmGraceTimeout()
     {
@@ -160,6 +161,8 @@ public sealed class PlaceSearch(IWeatherHttp http, TimeProvider? clock = null,
         var json = await GetAsync("https://photon.komoot.io/api/?" + Query(("q", q), ("limit", "8")) +
             (lang == null ? "" : "&lang=" + lang), photonTimeout, token).ConfigureAwait(false);
         var results = new List<SearchPlace>();
+        var nonLatinQuery = q.Any(ch => ch > 0x024F);
+        var idx = 0;
         foreach (var f in json.Get("features").Rows())
         {
             var a = f.Get("properties");
@@ -168,8 +171,16 @@ public sealed class PlaceSearch(IWeatherHttp http, TimeProvider? clock = null,
             var state = a.NonEmpty("state");
             var name = a.NonEmpty("name") ?? a.NonEmpty("street") ?? city;
             if (name == null || coords.At(0).Num() is not { } lon || coords.At(1).Num() is not { } lat) continue;
+            var osmType = a.NonEmpty("osm_type");
+            var osmNum = a.Get("osm_id").Text();
+            var osmId = osmType is "R" or "W" or "N" && !string.IsNullOrEmpty(osmNum) ? osmType + osmNum : null;
+            var names = lang != null ? new Dictionary<string, string>(StringComparer.Ordinal) { [lang] = name } : null;
+            // Photon returns results in relevance order, but translating `name` to a Latin language strips the CJK tag it
+            // matched on; preserve the query as an alias on the top cross-script hit so untranslated sub-POIs don't outrank it.
+            string[]? aliases = idx == 0 && lang != null && nonLatinQuery && !name.Any(ch => ch > 0x024F) ? [q] : null;
             results.Add(new(name, lat, lon, Description(name, a.Text("street"), a.Text("district"), city, state, a.Text("country")), "OSM",
-                PlaceRanking.OsmKind(a.Text("osm_key"), a.Text("osm_value"))));
+                PlaceRanking.OsmKind(a.Text("osm_key"), a.Text("osm_value")), names, aliases, osmId));
+            idx++;
         }
         return results;
     }

@@ -127,9 +127,10 @@ internal static class Program
                 if (l.Num("lat") is not { } lat || l.Num("lon") is not { } lon) continue;
                 var name = l.Text("name") ?? "";
                 var osmId = l.Text("osmId");
+                var geoId = l.Num("geoId") is { } gid && gid is > 0 and <= int.MaxValue ? (int)gid : (int?)null;
                 Observe(Task.Run(async () =>
                 {
-                    var resolved = await weather.ResolvePlaceNamesAsync(lat, lon, name, osmId, stop.Token).ConfigureAwait(false);
+                    var resolved = await weather.ResolvePlaceNamesAsync(lat, lon, name, osmId, geoId, lang, stop.Token).ConfigureAwait(false);
                     if (resolved is not { Count: > 0 } || stop.IsCancellationRequested) return;
                     await config.SetAsync(WeatherJson.ToJson(new
                     {
