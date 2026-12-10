@@ -35,14 +35,15 @@ internal sealed class GeneralPage(SettingsContext ctx) : Page(ctx)
         // ---- language
         var g = Group(page, Tr.T("gen.group.language"));
         var system = Languages.Detect(Languages.PreferredUiLanguages());
-        language.Items.Add(new ComboBoxItem { Content = AutoLanguageLabel(system), Tag = Languages.Auto });
+        var langTemplate = new DataTemplate(typeof(LangItem)) { VisualTree = new FrameworkElementFactory(typeof(LangLabel)) };
+        language.ItemTemplate = langTemplate;
+        language.Items.Add(new ComboBoxItem { Content = AutoLanguageItem(system), ContentTemplate = langTemplate, Tag = Languages.Auto });
         foreach (var l in Languages.All)
             language.Items.Add(new ComboBoxItem
             {
-                Content = l.Name,
+                Content = new LangItem("", l.Name, "", XmlLanguage.GetLanguage(l.Culture), new FontFamily(UiFonts.WpfStack(UiFonts.Text, l))),
+                ContentTemplate = langTemplate,
                 Tag = l.Code,
-                Language = XmlLanguage.GetLanguage(l.Culture),
-                FontFamily = new FontFamily(UiFonts.WpfStack(UiFonts.Text, l)),
             });
         Add(g, Setting(Tr.T("gen.language"), language));
         language.SelectionChanged += async (_, _) => { if (!Ctx.Rendering && Value(language) is { } v) await Ctx.Safe(() => Ctx.Save(new { language = v })); };
@@ -96,20 +97,39 @@ internal sealed class GeneralPage(SettingsContext ctx) : Page(ctx)
         Add(g, Setting(Tr.T("gen.diag"), Btn(Tr.T("gen.diag.copy"), CopyDiagnostics)));
     }
 
-    private static TextBlock AutoLanguageLabel(Language system)
+    private sealed record LangItem(string Prefix, string Native, string Suffix, XmlLanguage NativeLang, FontFamily NativeFont)
+    {
+        public override string ToString() => Prefix + Native + Suffix;
+    }
+
+    // Data-templated TextBlock so ComboBoxItem.Content stays plain data (a UIElement in Content breaks WPF's SelectionBoxItem).
+    private sealed class LangLabel : TextBlock
+    {
+        public LangLabel()
+        {
+            DataContextChanged += (_, _) => Apply();
+            Loaded += (_, _) => Apply();
+        }
+
+        private void Apply()
+        {
+            Inlines.Clear();
+            if (DataContext is not LangItem item) return;
+            if (item.Prefix.Length > 0) Inlines.Add(new Run(item.Prefix));
+            if (item.Native.Length > 0) Inlines.Add(new Run(item.Native) { Language = item.NativeLang, FontFamily = item.NativeFont });
+            if (item.Suffix.Length > 0) Inlines.Add(new Run(item.Suffix));
+        }
+    }
+
+    private static LangItem AutoLanguageItem(Language system)
     {
         var full = Tr.T("gen.language.auto", ("name", system.Name));
         var idx = full.IndexOf(system.Name, StringComparison.Ordinal);
-        var tb = new TextBlock();
-        if (idx < 0) { tb.Text = full; return tb; }
-        if (idx > 0) tb.Inlines.Add(new Run(full[..idx]));
-        tb.Inlines.Add(new Run(system.Name)
-        {
-            Language = XmlLanguage.GetLanguage(system.Culture),
-            FontFamily = new FontFamily(UiFonts.WpfStack(UiFonts.Text, system)),
-        });
-        if (idx + system.Name.Length < full.Length) tb.Inlines.Add(new Run(full[(idx + system.Name.Length)..]));
-        return tb;
+        var nativeLang = XmlLanguage.GetLanguage(system.Culture);
+        var nativeFont = new FontFamily(UiFonts.WpfStack(UiFonts.Text, system));
+        return idx < 0
+            ? new(full, "", "", nativeLang, nativeFont)
+            : new(full[..idx], system.Name, full[(idx + system.Name.Length)..], nativeLang, nativeFont);
     }
 
     private static void Fill(ComboBox box, string[] units, string auto)
