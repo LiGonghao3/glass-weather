@@ -261,6 +261,56 @@
     "zh": "电线积冰",
     "en": "Wire icing"
   },
+  "api.add": {
+    "where": "Settings -> Sources page, API platform row button",
+    "zh": "添加 Key",
+    "en": "Add key"
+  },
+  "api.change": {
+    "where": "Settings -> Sources page, API platform row button",
+    "zh": "修改",
+    "en": "Change"
+  },
+  "api.feat.forecast": {
+    "where": "Settings -> Sources page, API platform row: what the platform adds",
+    "zh": "预报",
+    "en": "Forecast"
+  },
+  "api.feat.qw": {
+    "where": "Settings -> Sources page, QWeather row: what it adds",
+    "zh": "预报 · 分钟降水 · 空气质量",
+    "en": "Forecast · minute rain · air quality"
+  },
+  "api.getKey": {
+    "where": "Settings -> Sources page, API platform row link to the key page",
+    "zh": "获取 Key",
+    "en": "Get a key"
+  },
+  "api.host.where": {
+    "where": "Settings -> Sources page, QWeather API Host field link",
+    "zh": "在哪找 API Host",
+    "en": "Where to find the API Host"
+  },
+  "api.key.keep": {
+    "where": "Settings -> Sources page, key box hint when a key is already saved",
+    "zh": "留空则不变",
+    "en": "Leave empty to keep"
+  },
+  "api.pricing": {
+    "where": "Settings -> Sources page, API platform row link to the price page",
+    "zh": "价格",
+    "en": "Pricing"
+  },
+  "api.remove": {
+    "where": "Settings -> Sources page, API platform row button",
+    "zh": "移除",
+    "en": "Remove"
+  },
+  "api.removed": {
+    "where": "Settings -> Sources page, API platform status after removing",
+    "zh": "已移除",
+    "en": "Removed"
+  },
   "app.description": {
     "where": "Settings window title & Windows shortcut description",
     "zh": "Glass Weather 液态玻璃天气小组件",
@@ -809,6 +859,11 @@
       "{v}"
     ]
   },
+  "common.cancel": {
+    "where": "Settings, any form",
+    "zh": "取消",
+    "en": "Cancel"
+  },
   "common.failed": {
     "where": "Shared across Settings & Widget",
     "zh": "失败：{reason}",
@@ -883,6 +938,14 @@
     "where": "Settings -> About -> Data sources attribution",
     "zh": "和风天气",
     "en": "QWeather"
+  },
+  "err.apiKeyMissing": {
+    "where": "Error shown for a source",
+    "zh": "未配置 {name} Key",
+    "en": "No {name} key",
+    "placeholders": [
+      "{name}"
+    ]
   },
   "err.badData": {
     "where": "Settings -> Error banners & source tooltips (mapped by EngineText)",
@@ -1737,16 +1800,6 @@
     "zh": "宗教场所",
     "en": "Place of worship"
   },
-  "qw.clearKey": {
-    "where": "Settings -> Sources -> QWeather group",
-    "zh": "清除 Key",
-    "en": "Clear key"
-  },
-  "qw.desc": {
-    "where": "Settings -> Sources -> QWeather group",
-    "zh": "可选，启用后增加一个预报源和分钟级降水",
-    "en": "Optional. Adds a forecast source and minute-by-minute precipitation."
-  },
   "qw.failed": {
     "where": "Settings -> Sources -> QWeather group",
     "zh": "失败：{reason}",
@@ -1755,30 +1808,10 @@
       "{reason}"
     ]
   },
-  "qw.host.where": {
-    "where": "Settings -> Sources -> QWeather group",
-    "zh": "控制台 → 设置",
-    "en": "Console → Settings"
-  },
   "qw.key.placeholder": {
     "where": "Settings -> Sources -> QWeather group",
     "zh": "粘贴 API Key",
     "en": "Paste the API key"
-  },
-  "qw.key.saved": {
-    "where": "Settings -> Sources -> QWeather group",
-    "zh": "已保存",
-    "en": "Saved"
-  },
-  "qw.key.where": {
-    "where": "Settings -> Sources -> QWeather group",
-    "zh": "控制台 → 项目 → 凭据",
-    "en": "Console → Projects → Credentials"
-  },
-  "qw.keyCleared": {
-    "where": "Settings -> Sources -> QWeather group",
-    "zh": "已清除 Key",
-    "en": "Key cleared"
   },
   "qw.needHost": {
     "where": "Settings -> Sources -> QWeather group",
@@ -1796,19 +1829,6 @@
     "en": "Connected: {sample}",
     "placeholders": [
       "{sample}"
-    ]
-  },
-  "qw.saved": {
-    "where": "Settings -> Sources -> QWeather group",
-    "zh": "已保存",
-    "en": "Saved"
-  },
-  "qw.savedFailed": {
-    "where": "Settings -> Sources -> QWeather group",
-    "zh": "已保存，连接失败：{reason}",
-    "en": "Saved, but the connection failed: {reason}",
-    "placeholders": [
-      "{reason}"
     ]
   },
   "qw.state.noHost": {
@@ -1840,6 +1860,11 @@
     "where": "Settings -> Sources -> QWeather group",
     "zh": "测试中…",
     "en": "Testing…"
+  },
+  "src.api.hint": {
+    "where": "Settings -> Sources page, API platforms group line",
+    "zh": "用自己的 Key，作为额外预报源，全球可用",
+    "en": "Your own key adds a forecast source, worldwide"
   },
   "src.appliesTo": {
     "where": "Settings -> Sources page",
@@ -1957,6 +1982,11 @@
     "zh": "德国气象局（Bright Sky）",
     "en": "Deutscher Wetterdienst (Bright Sky)"
   },
+  "src.group.api": {
+    "where": "Settings -> Sources page, group title",
+    "zh": "API 平台",
+    "en": "API platforms"
+  },
   "src.group.local": {
     "where": "Settings -> Sources page",
     "zh": "当地平台",
@@ -1991,6 +2021,11 @@
     "where": "Settings -> Sources page",
     "zh": "现在",
     "en": "Now"
+  },
+  "src.local.hint": {
+    "where": "Settings -> Sources page, local services group line",
+    "zh": "官方数据，免 Key，在覆盖范围内自动使用",
+    "en": "Official, no key, used where they cover"
   },
   "src.location": {
     "where": "Settings -> Sources page",
@@ -2105,6 +2140,11 @@
     "where": "Settings -> Sources page",
     "zh": "英国气象局",
     "en": "Met Office"
+  },
+  "src.openLearning": {
+    "where": "Settings -> Sources page, blend weights: opens the learned-data folder",
+    "zh": "打开学习数据文件夹",
+    "en": "Open learned data folder"
   },
   "src.qw": {
     "where": "Settings -> Sources page",
@@ -2234,11 +2274,26 @@
     "en": "UKMO",
     "maxChars": 16
   },
+  "src.short.owm": {
+    "where": "Widget card, source list (short name)",
+    "zh": "OWM",
+    "en": "OWM"
+  },
   "src.short.qw": {
     "where": "Widget -> Expanded footer & missing source badge",
     "zh": "和风",
     "en": "QWeather",
     "maxChars": 16
+  },
+  "src.short.tio": {
+    "where": "Widget card, source list (short name)",
+    "zh": "Tomorrow.io",
+    "en": "Tomorrow.io"
+  },
+  "src.short.wapi": {
+    "where": "Widget card, source list (short name)",
+    "zh": "WeatherAPI",
+    "en": "WeatherAPI"
   },
   "src.total": {
     "where": "Settings -> Sources page",

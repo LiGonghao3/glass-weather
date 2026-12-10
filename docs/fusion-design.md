@@ -97,6 +97,8 @@ Open-Meteo 每次请求可以同时取多个模型。现在我们是一个模型
 
 ### 3.3 全球商业 API（可选，但要注意与已有模型重复）
 
+> 2026-12-11：OpenWeatherMap（免费版：当前 + 5 天 3 小时预报）、Tomorrow.io、WeatherAPI.com 已接入，与和风天气并列为“API 平台”，用户自己填 Key 才启用（`src/core/providers/owm.js`、`tomorrow.js`、`weatherapi.js`）。
+
 | API | 免费额度 | 备注 |
 |---|---|---|
 | OpenWeatherMap One Call 3.0 | 每天 1000 次 | 需绑定信用卡，超出按量计费 |

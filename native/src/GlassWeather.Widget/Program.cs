@@ -76,7 +76,7 @@ internal static class Program
         if (options.Shots == null && !options.Preview && config.MigrateLegacyKeyAsync(stop.Token).GetAwaiter().GetResult())
             SafeLog(log, "QWeather key re-saved in the native format.");
         using var weather = preview != null || options.Shots != null ? null :
-            new WeatherService(options.Profile, config.WeatherPreferences, config.QWeatherCredentials);
+            new WeatherService(options.Profile, config.WeatherPreferences, config.QWeatherCredentials, getApiKeys: config.ApiKeys);
         var settings = preview?.Config ?? config.Data;
         if (options.Language is { Length: > 0 } overrideLang) settings = settings.With(("language", overrideLang));
         var card = new CardState();
@@ -177,7 +177,7 @@ internal static class Program
                         await weather.ClearLearningAsync().ConfigureAwait(false);
                         await weather.RefreshAllAsync(true, stop.Token).ConfigureAwait(false);
                     }));
-                else if (Different("qweather", "weights", "providers") || coordsChanged)
+                else if (Different("qweather", "apiKeys", "weights", "providers") || coordsChanged)
                     Observe(Task.Run(() => weather.RefreshAllAsync(true, stop.Token)));
                 BackfillLocationNames(data);
             }

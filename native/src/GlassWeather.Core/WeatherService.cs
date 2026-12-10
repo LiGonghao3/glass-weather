@@ -36,6 +36,7 @@ public sealed class WeatherService : IDisposable
     private readonly HashSet<string> inflight = [];
     private readonly Func<WeatherPreferences> getConfig;
     private readonly Func<QWeatherCredentials?> getCredentials;
+    private readonly Func<ApiKeys> getApiKeys;
     private readonly WeatherClient client;
     private readonly WeatherFusion fusion;
     private readonly TimeProvider time;
@@ -57,10 +58,12 @@ public sealed class WeatherService : IDisposable
     private sealed record RawSource(JsonElement Data, long At, double Lat, double Lon);
 
     public WeatherService(string profile, Func<WeatherPreferences> getConfig, Func<QWeatherCredentials?> getCredentials,
-        WeatherClient? client = null, FusionPriors? priors = null, TimeProvider? time = null, AlertService? alerts = null)
+        WeatherClient? client = null, FusionPriors? priors = null, TimeProvider? time = null, AlertService? alerts = null,
+        Func<ApiKeys>? getApiKeys = null)
     {
         this.getConfig = getConfig;
         this.getCredentials = getCredentials;
+        this.getApiKeys = getApiKeys ?? (() => ApiKeys.None);
         this.time = time ?? TimeProvider.System;
         // warnings come from the network like everything else; a test that brings its own client brings its own alerts too
         this.alerts = alerts ?? (client == null ? new AlertService(time: this.time) : null);
@@ -161,7 +164,7 @@ public sealed class WeatherService : IDisposable
                 var error = source.NonEmpty("error");
                 if (error == null)
                 {
-                    memory[id] = new(source, now, loc.Lat, loc.Lon);
+                    if (!source.Flag("cachedAt")) memory[id] = new(source, now, loc.Lat, loc.Lon);
                     return source;
                 }
 
@@ -169,7 +172,7 @@ public sealed class WeatherService : IDisposable
                     now - last.At > MaxFallbackAge || last.Lat != loc.Lat || last.Lon != loc.Lon) return source;
                 var data = last.Data;
                 var hourly = data.Get("hourly").Rows().ToArray();
-                var current = id.StartsWith("om_", StringComparison.Ordinal) ? OpenMeteo.CurrentFromHourly(hourly, now)
+                var current = id.StartsWith("om_", StringComparison.Ordinal) || id == "tio" ? OpenMeteo.CurrentFromHourly(hourly, now)
                     : id == "nws" && !data.Flag("observed") ? NationalWeatherService.CurrentFromHourly(hourly, now)
                     : data.Get("current");
                 if (current.ValueKind == JsonValueKind.Undefined) current = Null;
@@ -187,8 +190,23 @@ public sealed class WeatherService : IDisposable
         bool askMinutely;
         lock (gate) askMinutely = minutelyNa.GetValueOrDefault(minutelyKey) <= now;
         var alertTask = FetchAlertsAsync(loc, previous, now, token);
+        var apiKeys = getApiKeys();
+        // Tomorrow.io's free quota allows one call per location every 30 minutes: in between its last answer is used again,
+        // "now" read again from its hours
+        var keysNow = apiKeys;
+        JsonElement? reused = null;
+        if (apiKeys.Tomorrow != null)
+            lock (gate)
+                if (raw.TryGetValue(loc.Id, out var memory) && memory != null && memory.TryGetValue("tio", out var last) && last != null &&
+                    last.Data.HasValue() && now - last.At < Tomorrow.MinIntervalMinutes * 60_000L && last.Lat == loc.Lat && last.Lon == loc.Lon)
+                {
+                    var current = OpenMeteo.CurrentFromHourly(last.Data.Get("hourly").Rows().ToArray(), now);
+                    reused = last.Data.With(("current", current), ("cachedAt", last.At));
+                    keysNow = apiKeys with { Tomorrow = null };
+                }
         var batch = await client.FetchAsync(loc.Coordinates, now, credentials, config.Providers,
-            (int?)previous.Num("tzOffset"), includeMinutely: askMinutely, token: token).ConfigureAwait(false);
+            (int?)previous.Num("tzOffset"), includeMinutely: askMinutely, token: token, apiKeys: keysNow).ConfigureAwait(false);
+        if (reused is { } kept) batch = batch with { Sources = [.. batch.Sources, kept] };
         token.ThrowIfCancellationRequested();
         var minutely = batch.Minutely;
         if (batch.MinutelyRequested)
@@ -207,7 +225,7 @@ public sealed class WeatherService : IDisposable
         // the last one known for these coordinates stands in when a request fails. Unknown stays null, never 0 m.
         var samePlace = previous.Num("lat") == loc.Lat && previous.Num("lon") == loc.Lon;
         var elevation = batch.Elevation ?? (samePlace ? previous.Num("elevation") : null);
-        var corrected = await CorrectAsync(loc, used, batch, elevation, credentials, config, now, errors, token).ConfigureAwait(false);
+        var corrected = await CorrectAsync(loc, used, batch, elevation, credentials, apiKeys, config, now, errors, token).ConfigureAwait(false);
         var fused = fusion.Fuse(corrected, new(now, batch.TzOffset, config.Weights, elevation));
         fused = fused with { Current = Nowcast.Apply(fused.Current, minutely, now) };
         var (warnings, alertErrors) = await alertTask.ConfigureAwait(false);
@@ -245,7 +263,7 @@ public sealed class WeatherService : IDisposable
     // then subtract at this location. Nothing here may make a refresh fail; on any error it is reported and the
     // uncorrected sources are fused.
     private async Task<IReadOnlyList<JsonElement>> CorrectAsync(WeatherLocation loc, IReadOnlyList<JsonElement> used,
-        WeatherBatch batch, double? elevation, QWeatherCredentials? credentials, WeatherPreferences config, long now,
+        WeatherBatch batch, double? elevation, QWeatherCredentials? credentials, ApiKeys apiKeys, WeatherPreferences config, long now,
         List<string> errors, CancellationToken token)
     {
         if (bias == null) return used;
@@ -288,7 +306,7 @@ public sealed class WeatherService : IDisposable
             {
                 var state = states[st.Id];
                 if (now - (state.LastFcAt ?? 0) < 3 * Hour) continue;
-                var got = await client.FetchStationForecastsAsync(st, now, batch.TzOffset, credentials, config.Providers, token)
+                var got = await client.FetchStationForecastsAsync(st, now, batch.TzOffset, credentials, config.Providers, token, apiKeys)
                     .ConfigureAwait(false);
                 bias.Record(state, got, now);
                 pop?.Record(state, got, now);

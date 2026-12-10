@@ -73,6 +73,13 @@ public sealed class GoldenTests
             "fusion/fuse.fuseCategory" => ToJson(WeatherFusion.FuseCategory(a[0].Rows().Select(v => (v.Text("cat"), v.Num("w") ?? 0)),
                 Number(1) ?? 0.4)),
             "codes.dailyCat" => ToJson(WeatherCodes.DailyCategory(a[0].Rows(), Text(1), (int)(Number(2) ?? 0))),
+            "providers/owm.owmToCat" => ToJson(OpenWeatherMap.ToCategory(Number(0))),
+            "providers/owm.parseCurrent" => OpenWeatherMap.ParseCurrent(a[0]),
+            "providers/owm.parseForecast" => OpenWeatherMap.ParseForecast(a[0], Number(1)),
+            "providers/tomorrow.tomorrowToCat" => ToJson(Tomorrow.ToCategory(Number(0))),
+            "providers/tomorrow.parseForecast" => Tomorrow.ParseForecast(a[0], (int)(Number(1) ?? 0), Time(2)),
+            "providers/weatherapi.weatherApiToCat" => ToJson(WeatherApi.ToCategory(Number(0))),
+            "providers/weatherapi.parseForecast" => WeatherApi.ParseForecast(a[0]),
             "providers/metar.metarWet" => ToJson(Metar.Wet(a.Length > 0 ? a[0] : default)),
             "provider.fetch" => await Fetch(a),
             _ => throw new InvalidOperationException("Unmapped operation " + op)

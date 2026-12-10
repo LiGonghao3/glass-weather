@@ -13,13 +13,14 @@ public sealed class ConfigStore : IDisposable
 {
     public const int SchemaVersion = 3;
     private const string FileName = "config.json";
-    private static readonly HashSet<string> NestedMerge = ["qweather", "weights", "glass", "providers", "units"];
+    private static readonly HashSet<string> NestedMerge = ["qweather", "apiKeys", "weights", "glass", "providers", "units"];
     private static readonly JsonElement Defaults = JsonDocument.Parse("""
         {
           "schemaVersion": 3,
           "locations": [],
           "homeId": null,
           "qweather": { "host": "", "keyEnc": "" },
+          "apiKeys": {},
           "weights": { "qw": 1, "om_best": 1, "om_cma": 1, "om_ecmwf": 1, "om_gfs": 1, "om_icon": 1, "om_jma": 1 },
           "glass": { "blur": 4, "refraction": 1, "dispersion": 0.14, "tint": 0.07, "dark": 0.35, "fadeLocked": true },
           "providers": {},
@@ -415,6 +416,23 @@ public sealed class ConfigStore : IDisposable
         return host != null && key.Length > 0 ? new(host, key) : null;
     }
 
+    // keys of the other API platforms, stored encrypted like QWeather's: apiKeys.{owm|tio|wapi}
+    public static readonly string[] ApiKeyIds = ["owm", "tio", "wapi"];
+
+    public string GetApiKey(string id) => QWeatherKey.Decode(Data.Get("apiKeys").Text(id), Profile);
+
+    public ApiKeys ApiKeys()
+    {
+        string? Key(string id) => GetApiKey(id) is { Length: > 0 } key ? key : null;
+        return new(Key("owm"), Key("tio"), Key("wapi"));
+    }
+
+    public Task SetApiKeyAsync(string id, string? key, CancellationToken token = default)
+    {
+        if (!ApiKeyIds.Contains(id)) throw new ArgumentOutOfRangeException(nameof(id));
+        return SetAsync(ToJson(new Dictionary<string, object> { ["apiKeys"] = new Dictionary<string, string> { [id] = QWeatherKey.Encode(key) } }), token);
+    }
+
     public Task SetQWeatherKeyAsync(string? key, CancellationToken token = default) =>
         SetAsync(ToJson(new { qweather = new { keyEnc = QWeatherKey.Encode(key) } }), token);
 
@@ -441,7 +459,9 @@ public sealed class ConfigStore : IDisposable
     {
         var current = Volatile.Read(ref snapshot);
         var weather = current.Data.Get("qweather");
+        var apiKeys = current.Data.Get("apiKeys");
         return current.Data.With(("qweather", new { host = weather.Text("host"), hasKey = weather.Flag("keyEnc") }),
+            ("apiKeys", ApiKeyIds.ToDictionary(id => id, id => apiKeys.Flag(id))),
             ("recovered", current.Recovery));
     }
 
@@ -449,6 +469,7 @@ public sealed class ConfigStore : IDisposable
     {
         var data = Object(Data);
         (data["qweather"] as JsonObject)?.Remove("keyEnc");
+        data.Remove("apiKeys");
         data.Remove("position");
         data.Remove("nativePosition");
         data["schemaVersion"] = SchemaVersion;
@@ -470,6 +491,7 @@ public sealed class ConfigStore : IDisposable
         var (imported, _) = Migrate(data);
         if (imported["qweather"] is JsonObject qw) qw.Remove("keyEnc");
         else imported.Remove("qweather");
+        imported.Remove("apiKeys");
         foreach (var name in new[] { "exportedAt", "app", "position", "nativePosition" }) imported.Remove(name);
         await ApplyAsync(ToJson(imported), token).ConfigureAwait(false);
         return new(true);

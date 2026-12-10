@@ -21,6 +21,7 @@ public static class EngineText
         (new(@"此地点不适用"), "err.notApplicable", null),
         (new(@"(\d+) km 内没有发布报文的机场"), "err.noStation", "km"),
         (new(@"附近机场最近 \d+ 小时没有报文"), "err.stationSilent", null),
+        (new(@"^未配置 (.+) Key$"), "err.apiKeyMissing", "name"),
         (new(@"未配置和风天气"), "err.qwNotConfigured", null),
         (new(@"和风天气 API Host 无效"), "err.qwBadHost", null),
         (new(@"搜索服务暂时连不上|OpenStreetMap 搜索不可用"), "err.searchUnavailable", null),

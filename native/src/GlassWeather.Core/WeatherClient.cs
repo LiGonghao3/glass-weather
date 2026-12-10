@@ -14,6 +14,9 @@ public sealed class WeatherClient
 {
     private readonly OpenMeteo models;
     private readonly QWeather qweather;
+    private readonly OpenWeatherMap owm;
+    private readonly Tomorrow tomorrow;
+    private readonly WeatherApi weatherApi;
     private readonly ProviderRegistry providers;
     private readonly PlaceSearch places;
     private readonly TimeSpan headStart;
@@ -28,6 +31,9 @@ public sealed class WeatherClient
         http ??= new WeatherHttp();
         models = new(http);
         qweather = new(http);
+        owm = new(http);
+        tomorrow = new(http);
+        weatherApi = new(http);
         providers = new(http);
         places = placeSearch ?? new(http, clock);
         headStart = osmHeadStart ?? TimeSpan.FromMilliseconds(350);
@@ -43,7 +49,7 @@ public sealed class WeatherClient
 
     public async Task<WeatherBatch> FetchAsync(Coordinates loc, long now, QWeatherCredentials? credentials = null,
         JsonElement providerConfig = default, int? fallbackOffset = null, bool includeExtras = true,
-        bool includeMinutely = true, CancellationToken token = default)
+        bool includeMinutely = true, CancellationToken token = default, ApiKeys? apiKeys = null)
     {
         var (keys, modelNa) = OpenMeteo.Select(loc);
         var (local, localNa) = providers.Select(loc, providerConfig);
@@ -62,13 +68,15 @@ public sealed class WeatherClient
         var elevation = modelResults.Select(s => s.Num("elevation")).OfType<double>().Select(n => (double?)n).FirstOrDefault();
         var forecastTask = credentials == null ? Task.FromResult(Null)
             : Wrap("qw", QWeather.Label, null, () => qweather.FetchForecastAsync(credentials, loc, (int)tzOffset, now, token), token);
+        var apiResults = Task.WhenAll(ApiForecasts(apiKeys, loc, (int)tzOffset, now, token));
         var extrasTask = FinishExtras();
         var localResults = Task.WhenAll(localTasks);
-        await Task.WhenAll(forecastTask, extrasTask, localResults).ConfigureAwait(false);
+        await Task.WhenAll(forecastTask, apiResults, extrasTask, localResults).ConfigureAwait(false);
 
         var sources = new List<JsonElement>(modelResults);
         sources.AddRange(modelNa);
         if (credentials != null) sources.Add(await forecastTask.ConfigureAwait(false));
+        sources.AddRange(await apiResults.ConfigureAwait(false));
         sources.AddRange(await localResults.ConfigureAwait(false));
         sources.AddRange(localNa);
         var (air, minutely, errors, minutelyFailed) = await extrasTask.ConfigureAwait(false);
@@ -107,10 +115,33 @@ public sealed class WeatherClient
         }
     }
 
-    // Forecasts at a learning airport's position (bias correction): every model, QWeather and the local services
-    // except METAR. Failures are left out; this never throws for a provider error.
+    // The other API platforms, one model-like vote each (service.js apiForecasts). The caller leaves Tomorrow.io's key out
+    // while its last answer is younger than Tomorrow.MinIntervalMinutes (free quota).
+    private Task<JsonElement>[] ApiForecasts(ApiKeys? keys, Coordinates loc, int tzOffset, long now, CancellationToken token)
+    {
+        var jobs = new List<Task<JsonElement>>();
+        if (keys?.OpenWeatherMap is { } o)
+            jobs.Add(Wrap("owm", OpenWeatherMap.Label, "owm", () => owm.FetchForecastAsync(o, loc, tzOffset, token), token));
+        if (keys?.WeatherApi is { } w)
+            jobs.Add(Wrap("wapi", WeatherApi.Label, "wapi", () => weatherApi.FetchForecastAsync(w, loc, token), token));
+        if (keys?.Tomorrow is { } t)
+            jobs.Add(Wrap("tio", Tomorrow.Label, "tio", () => tomorrow.FetchForecastAsync(t, loc, tzOffset, now, token), token));
+        return jobs.ToArray();
+    }
+
+    public Task<string> TestApiKeyAsync(string id, string key, long now, CancellationToken token = default) => id switch
+    {
+        "owm" => owm.TestAsync(key, token),
+        "tio" => tomorrow.TestAsync(key, now, token),
+        "wapi" => weatherApi.TestAsync(key, token),
+        _ => throw new ArgumentOutOfRangeException(nameof(id))
+    };
+
+    // Forecasts at a learning airport's position (bias correction): every model, QWeather, OpenWeatherMap, WeatherAPI.com
+    // and the local services except METAR (Tomorrow.io's hourly quota is kept for the locations). Failures are left out;
+    // this never throws for a provider error.
     public async Task<IReadOnlyList<JsonElement>> FetchStationForecastsAsync(AirportStation station, long now, int tzOffset,
-        QWeatherCredentials? credentials, JsonElement providerConfig, CancellationToken token)
+        QWeatherCredentials? credentials, JsonElement providerConfig, CancellationToken token, ApiKeys? apiKeys = null)
     {
         var loc = new Coordinates(station.Lat, station.Lon);
         var jobs = new List<Task<IReadOnlyList<JsonElement>>>
@@ -119,6 +150,10 @@ public sealed class WeatherClient
         };
         if (credentials != null)
             jobs.Add(Quiet(async () => [await qweather.FetchForecastAsync(credentials, loc, tzOffset, now, token).ConfigureAwait(false)]));
+        if (apiKeys?.OpenWeatherMap is { } o)
+            jobs.Add(Quiet(async () => [await owm.FetchForecastAsync(o, loc, tzOffset, token).ConfigureAwait(false)]));
+        if (apiKeys?.WeatherApi is { } w)
+            jobs.Add(Quiet(async () => [await weatherApi.FetchForecastAsync(w, loc, token).ConfigureAwait(false)]));
         foreach (var p in providers.Select(loc, providerConfig).Use.Where(p => p.Id != "metar"))
             jobs.Add(Quiet(async () => [await p.Fetch(loc, now, token).ConfigureAwait(false)]));
         return (await Task.WhenAll(jobs).ConfigureAwait(false)).SelectMany(r => r).ToArray();

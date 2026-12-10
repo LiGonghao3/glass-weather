@@ -16,22 +16,27 @@ internal sealed class SourcesPage(SettingsContext ctx) : Page(ctx)
 {
     // order of the weight sliders (settings.js SOURCE_LABELS)
     private static readonly string[] WeightIds =
-        ["qw", "hko", "nws", "dwd", "metar", "om_best", "om_ecmwf", "om_gfs", "om_icon", "om_jma", "om_ukmo", "om_mf", "om_gem", "om_cma", "om_knmi", "om_dmi", "om_metno", "om_ch", "om_it"];
+        ["qw", "owm", "tio", "wapi", "hko", "nws", "dwd", "metar", "om_best", "om_ecmwf", "om_gfs", "om_icon", "om_jma", "om_ukmo", "om_mf", "om_gem", "om_cma", "om_knmi", "om_dmi", "om_metno", "om_ch", "om_it"];
 
     private readonly ComboBox location = new() { MinWidth = 140 };
     private readonly StackPanel horizonTabs = new();
     private readonly StackPanel table = new() { Margin = new(0, 6, 0, 0) };
     private readonly TextBlock clearStatus = StatusLine();
     private readonly ComboBox refresh = new() { MinWidth = 120 };
-    private readonly Border qwState = new() { CornerRadius = new(6), Padding = new(10, 6, 10, 6), Margin = new(0, 10, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
-    private readonly TextBlock qwStateText = new() { FontSize = 12.5 };
-    private readonly TextBox qwHost = Input("abc1234xyz.re.qweatherapi.com");
-    private readonly PasswordBox qwKey = new();
-    private readonly TextBlock qwStatus = StatusLine();
     private readonly StackPanel providers = new();
     private readonly StackPanel weights = new() { Margin = new(0, 4, 0, 0) };
+    private readonly List<PlatformRow> platforms = [];
     private string horizon = "now";
     private string? locationId;
+
+    // API platforms: id, name when there is no `src.{id}`, where the key is made, where the prices are
+    private static readonly (string Id, string Label, string KeyUrl, string PriceUrl)[] Platforms =
+    [
+        ("qw", "QWeather", "https://console.qweather.com/", "https://dev.qweather.com/docs/finance/pricing/"),
+        ("owm", OpenWeatherMap.Label, "https://home.openweathermap.org/api_keys", "https://openweathermap.org/price"),
+        ("tio", Tomorrow.Label, "https://app.tomorrow.io/development/keys", "https://www.tomorrow.io/weather-api/"),
+        ("wapi", WeatherApi.Label, "https://www.weatherapi.com/my/", "https://www.weatherapi.com/pricing.aspx"),
+    ];
 
     protected override void Build(StackPanel page)
     {
@@ -51,8 +56,23 @@ internal sealed class SourcesPage(SettingsContext ctx) : Page(ctx)
         horizonTabs.Margin = new(0, 10, 0, 0);
         body.Children.Add(horizonTabs);
         body.Children.Add(table);
-        body.Children.Add(Row(Btn(Tr.T("src.clear"), ClearLearning)));
+        body.Children.Add(Row(Btn(Tr.T("src.openLearning"), OpenLearning), Btn(Tr.T("src.clear"), ClearLearning, "GhostButton")));
         body.Children.Add(clearStatus);
+
+        // ---- API platforms: the user's own key, worldwide
+        g = Group(page, Tr.T("src.group.api"));
+        Add(g, Hint(Tr.T("src.api.hint"), new(0)), new(16, 10, 16, 10));
+        foreach (var (id, label, keyUrl, priceUrl) in Platforms)
+        {
+            var row = new PlatformRow(this, id, SettingsContext.SourceName(id, label), keyUrl, priceUrl);
+            platforms.Add(row);
+            Add(g, row.View);
+        }
+
+        // ---- local services: official, no key, used where they cover the place
+        g = Group(page, Tr.T("src.group.local"));
+        Add(g, Hint(Tr.T("src.local.hint"), new(0)), new(16, 10, 16, 10));
+        Add(g, providers, new(0));
 
         // ---- refresh
         g = Group(page, Tr.T("src.group.refresh"));
@@ -64,25 +84,6 @@ internal sealed class SourcesPage(SettingsContext ctx) : Page(ctx)
             if (!Ctx.Rendering && Value(refresh) is { } v) await Ctx.Safe(() => Ctx.Save(new { refreshMinutes = int.Parse(v, System.Globalization.CultureInfo.InvariantCulture) }, render: false));
         };
 
-        // ---- QWeather
-        g = Group(page, Tr.Maybe("src.qw") ?? "QWeather");
-        var qw = Add(g, new StackPanel());
-        qw.Children.Add(Hint(Tr.T("qw.desc"), new(0)));
-        qwState.Child = qwStateText;
-        qwState.SetResourceReference(Border.BackgroundProperty, "Hover");
-        qw.Children.Add(qwState);
-        qwHost.SpellCheck.IsEnabled = false;
-        qw.Children.Add(Field("API Host", qwHost, Link(Tr.T("qw.host.where"), "https://console.qweather.com/setting")));
-        qwKey.PasswordChanged += (_, _) => KeyHint();
-        qwKey.Loaded += (_, _) => KeyHint();
-        qw.Children.Add(Field("API Key", qwKey, Run(Tr.T("qw.key.where"))));
-        qw.Children.Add(Row(Btn(Tr.T("qw.test"), TestQw), Btn(Tr.T("common.save"), SaveQw, "PrimaryButton"), Btn(Tr.T("qw.clearKey"), ClearQw, "GhostButton")));
-        qw.Children.Add(qwStatus);
-
-        // ---- local services
-        g = Group(page, Tr.T("src.group.local"));
-        Add(g, providers, new(0));
-
         // ---- advanced
         g = Group(page, null);
         Add(g, Details(Tr.T("src.weights"), Hint(Tr.T("src.weights.hint"), new(0, 0, 0, 6)), weights));
@@ -91,7 +92,7 @@ internal sealed class SourcesPage(SettingsContext ctx) : Page(ctx)
     public override void Render()
     {
         RenderTable();
-        RenderQw();
+        foreach (var p in platforms) p.Render();
         RenderProviders();
         Quiet(() =>
         {
@@ -100,8 +101,8 @@ internal sealed class SourcesPage(SettingsContext ctx) : Page(ctx)
             foreach (var id in WeightIds)
             {
                 var key = id;
-                weights.Children.Add(SliderRow(Ctx, SettingsContext.SourceName(id, id), 0, 3, 0.1, Cfg.Get("weights").Num(id) ?? 1,
-                    v => Ctx.Save(new { weights = new Dictionary<string, double> { [key] = v } }, render: false)));
+                weights.Children.Add(SliderRow(Ctx, SettingsContext.SourceName(id, Platforms.FirstOrDefault(p => p.Id == id).Label ?? id), 0, 3, 0.1,
+                    Cfg.Get("weights").Num(id) ?? 1, v => Ctx.Save(new { weights = new Dictionary<string, double> { [key] = v } }, render: false)));
             }
         });
     }
@@ -205,83 +206,168 @@ internal sealed class SourcesPage(SettingsContext ctx) : Page(ctx)
         return r == 0 ? "±" + Tr.Num(0, decimals) : (r > 0 ? "+" : "−") + Tr.Num(Math.Abs(r), decimals);
     }
 
+    private string LearningDir => Path.Combine(Ctx.Config.Profile, "bias");
+
+    private Task OpenLearning()
+    {
+        Directory.CreateDirectory(LearningDir);
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(LearningDir) { UseShellExecute = true })?.Dispose();
+        return Task.CompletedTask;
+    }
+
     // the widget forgets its in-memory stores when it sees `biasClearedAt` change; the files are removed here too,
     // so it also works while the widget is not running
     private async Task ClearLearning()
     {
         if (!Ctx.Offscreen && MessageBox.Show(Owner, Tr.T("src.clear.confirm"), Tr.T("src.clear"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
             return;
-        var dir = Path.Combine(Ctx.Config.Profile, "bias");
-        try { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
+        try { if (Directory.Exists(LearningDir)) Directory.Delete(LearningDir, recursive: true); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         await Ctx.Save(new { biasClearedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() }, render: false);
         Status(clearStatus, Tr.T("src.cleared"), "Ok");
     }
 
-    // ------------------------------------------------------------------ QWeather
-    private void RenderQw()
+    // ------------------------------------------------------------------ API platforms
+    // One row per platform. Saved: name, state, links and test / change / remove. The inputs show only while adding or
+    // changing a key, so a saved key is never an empty box with a hint in it.
+    private sealed class PlatformRow
     {
-        var q = Cfg.Get("qweather");
-        var host = q.Text("host") ?? "";
-        var hasKey = q.Flag("keyEnc");
-        if (!qwHost.IsKeyboardFocusWithin) qwHost.Text = host;
-        qwKey.Tag = hasKey ? Tr.T("qw.key.saved") : Tr.T("qw.key.placeholder");
-        KeyHint();
-        var (text, brush) = host.Length > 0 && hasKey ? (Tr.T("qw.state.on"), "Ok")
-            : hasKey ? (Tr.T("qw.state.noHost"), "Warn")
-            : host.Length > 0 ? (Tr.T("qw.state.noKey"), "Warn")
-            : (Tr.T("qw.state.off"), "Fg2");
-        qwStateText.Text = text;
-        qwStateText.SetResourceReference(TextBlock.ForegroundProperty, brush);
-    }
+        private readonly SourcesPage page;
+        private readonly string id;
+        private readonly TextBlock state = new() { FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center, Margin = new(8, 0, 0, 0) };
+        private readonly StackPanel actions = new() { Orientation = Orientation.Horizontal };
+        private readonly Button add, test, change, remove;
+        private readonly StackPanel editor = new() { Visibility = Visibility.Collapsed };
+        private readonly TextBox host = Input("abc1234xyz.re.qweatherapi.com");
+        private readonly PasswordBox key = new();
+        private readonly TextBlock status = StatusLine();
+        private bool editing;
 
-    private void KeyHint()
-    {
-        qwKey.ApplyTemplate();
-        if (qwKey.Template?.FindName("Hint", qwKey) is TextBlock hint)
+        public StackPanel View { get; } = new();
+        private bool IsQw => id == "qw";
+        private SettingsContext Ctx => page.Ctx;
+
+        public PlatformRow(SourcesPage page, string id, string name, string keyUrl, string priceUrl)
         {
-            hint.Text = qwKey.Tag as string ?? "";
-            hint.Visibility = qwKey.Password.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            this.page = page;
+            this.id = id;
+            var title = new StackPanel { Orientation = Orientation.Horizontal };
+            title.Children.Add(new TextBlock { Text = name, VerticalAlignment = VerticalAlignment.Center });
+            title.Children.Add(state);
+            var line = Hint(Run((IsQw ? Tr.T("api.feat.qw") : Tr.T("api.feat.forecast")) + " · "), Link(Tr.T("api.getKey"), keyUrl), Run(" · "),
+                Link(Tr.T("api.pricing"), priceUrl));
+            var left = new StackPanel();
+            left.Children.Add(title);
+            line.Margin = new(0, 2, 0, 0);
+            left.Children.Add(line);
+            add = page.Btn(Tr.T("api.add"), () => { Edit(true); return Task.CompletedTask; });
+            test = page.Btn(Tr.T("qw.test"), Test);
+            change = page.Btn(Tr.T("api.change"), () => { Edit(true); return Task.CompletedTask; }, "GhostButton");
+            remove = page.Btn(Tr.T("api.remove"), Remove, "GhostButton");
+            foreach (var b in new[] { add, test, change, remove }) { b.Margin = new(6, 0, 0, 0); actions.Children.Add(b); }
+            View.Children.Add(FillRow(left, actions));
+            ((FrameworkElement)View.Children[0]).Margin = new(0);
+
+            if (IsQw)
+            {
+                host.SpellCheck.IsEnabled = false;
+                editor.Children.Add(Field("API Host", host, Link(Tr.T("api.host.where"), "https://dev.qweather.com/docs/configuration/api-config/")));
+            }
+            key.PasswordChanged += (_, _) => KeyHint();
+            key.Loaded += (_, _) => KeyHint();
+            editor.Children.Add(Field("API Key", key));
+            editor.Children.Add(Row(page.Btn(Tr.T("common.save"), Save, "PrimaryButton"), page.Btn(Tr.T("common.cancel"), () => { Edit(false); return Task.CompletedTask; }, "GhostButton")));
+            View.Children.Add(editor);
+            View.Children.Add(status);
         }
-    }
 
-    private async Task<(bool Ok, string Text)> TryQw(string host, string key)
-    {
-        try { return (true, await Ctx.Weather.TestQWeatherAsync(new(host, key), Ctx.Token)); }
-        catch (QWeatherException e) { return (false, (e.Status > 0 ? $"HTTP {e.Status} · " : "") + EngineText.Error(e.Message)); }
-        catch (Exception e) when (e is HttpRequestException or TimeoutException or TaskCanceledException) { return (false, EngineText.Error(e.Message)); }
-    }
+        private string SavedHost => page.Cfg.Get("qweather").Text("host") ?? "";
+        private bool HasKey => IsQw ? page.Cfg.Get("qweather").Flag("keyEnc") : page.Cfg.Get("apiKeys").Flag(id);
+        private bool Configured => HasKey && (!IsQw || SavedHost.Length > 0);
 
-    private async Task TestQw()
-    {
-        Status(qwStatus, Tr.T("qw.testing"), "Fg2");
-        var host = QWeather.NormalizeHost(qwHost.Text);
-        var key = qwKey.Password.Trim();
-        var saved = Cfg.Get("qweather");
-        if (host.Length == 0 && (saved.Text("host") ?? "").Length == 0) { Status(qwStatus, Tr.T("qw.needHost"), "Err"); return; }
-        if (key.Length == 0 && !saved.Flag("keyEnc")) { Status(qwStatus, Tr.T("qw.needKey"), "Err"); return; }
-        var (ok, text) = await TryQw(host.Length > 0 ? host : saved.Text("host")!, key.Length > 0 ? key : Ctx.Config.GetQWeatherKey());
-        Status(qwStatus, ok ? Tr.T("qw.ok", ("sample", text)) : Tr.T("qw.failed", ("reason", text)), ok ? "Ok" : "Err");
-    }
+        public void Render()
+        {
+            var (text, brush) = Configured ? (Tr.T("qw.state.on"), "Ok")
+                : IsQw && HasKey ? (Tr.T("qw.state.noHost"), "Warn")
+                : IsQw && SavedHost.Length > 0 ? (Tr.T("qw.state.noKey"), "Warn")
+                : (Tr.T("qw.state.off"), "Fg2");
+            state.Text = "· " + text;
+            state.SetResourceReference(TextBlock.ForegroundProperty, brush);
+            var known = HasKey || (IsQw && SavedHost.Length > 0);
+            add.Visibility = !known && !editing ? Visibility.Visible : Visibility.Collapsed;
+            test.Visibility = Configured && !editing ? Visibility.Visible : Visibility.Collapsed;
+            change.Visibility = known && !editing ? Visibility.Visible : Visibility.Collapsed;
+            remove.Visibility = known && !editing ? Visibility.Visible : Visibility.Collapsed;
+            editor.Visibility = editing ? Visibility.Visible : Visibility.Collapsed;
+            key.Tag = HasKey ? Tr.T("api.key.keep") : Tr.T("qw.key.placeholder");
+            KeyHint();
+        }
 
-    private async Task SaveQw()
-    {
-        var host = QWeather.NormalizeHost(qwHost.Text);
-        var key = qwKey.Password.Trim();
-        await Ctx.Config.SetQWeatherAsync(host, key.Length > 0 ? key : null, Ctx.Token);
-        qwKey.Password = "";
-        RenderQw();
-        if (host.Length == 0 || !Cfg.Get("qweather").Flag("keyEnc")) { Status(qwStatus, Tr.T("qw.saved"), "Fg2"); return; }
-        Status(qwStatus, Tr.T("qw.testing"), "Fg2");
-        var (ok, text) = await TryQw(host, Ctx.Config.GetQWeatherKey());
-        Status(qwStatus, ok ? Tr.T("qw.ok", ("sample", text)) : Tr.T("qw.savedFailed", ("reason", text)), ok ? "Ok" : "Err");
-    }
+        private void Edit(bool on)
+        {
+            editing = on;
+            key.Password = "";
+            if (on && IsQw) host.Text = SavedHost;
+            if (on) status.Visibility = Visibility.Collapsed;
+            Render();
+            if (on) (IsQw && SavedHost.Length == 0 ? host : (Control)key).Focus();
+        }
 
-    private async Task ClearQw()
-    {
-        await Ctx.Config.SetQWeatherKeyAsync(null, Ctx.Token);
-        RenderQw();
-        Status(qwStatus, Tr.T("qw.keyCleared"), "Fg2");
+        private void KeyHint()
+        {
+            key.ApplyTemplate();
+            if (key.Template?.FindName("Hint", key) is TextBlock hint)
+            {
+                hint.Text = key.Tag as string ?? "";
+                hint.Visibility = key.Password.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            }
+        }
+
+        private async Task Save()
+        {
+            var newKey = key.Password.Trim();
+            if (IsQw)
+            {
+                var h = QWeather.NormalizeHost(host.Text);
+                if (h.Length == 0) { Status(status, Tr.T("qw.needHost"), "Err"); return; }
+                if (newKey.Length == 0 && !HasKey) { Status(status, Tr.T("qw.needKey"), "Err"); return; }
+                await Ctx.Config.SetQWeatherAsync(h, newKey.Length > 0 ? newKey : null, Ctx.Token);
+            }
+            else
+            {
+                if (newKey.Length == 0 && !HasKey) { Status(status, Tr.T("qw.needKey"), "Err"); return; }
+                if (newKey.Length > 0) await Ctx.Config.SetApiKeyAsync(id, newKey, Ctx.Token);
+            }
+            Edit(false);
+            await Test();
+        }
+
+        private async Task Remove()
+        {
+            if (IsQw) await Ctx.Config.SetQWeatherAsync("", "", Ctx.Token);
+            else await Ctx.Config.SetApiKeyAsync(id, null, Ctx.Token);
+            editing = false;
+            Render();
+            Status(status, Tr.T("api.removed"), "Fg2");
+        }
+
+        private async Task Test()
+        {
+            if (!Configured) { Render(); return; }
+            Status(status, Tr.T("qw.testing"), "Fg2");
+            string? sample = null, reason = null;
+            try
+            {
+                sample = IsQw ? await Ctx.Weather.TestQWeatherAsync(new(SavedHost, Ctx.Config.GetQWeatherKey()), Ctx.Token)
+                    : await Ctx.Weather.TestApiKeyAsync(id, Ctx.Config.GetApiKey(id), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), Ctx.Token);
+            }
+            catch (QWeatherException e) { reason = (e.Status > 0 ? $"HTTP {e.Status} · " : "") + EngineText.Error(e.Message); }
+            catch (Exception e) when (e is InvalidOperationException or HttpRequestException or TimeoutException or TaskCanceledException or JsonException)
+            {
+                reason = EngineText.Error(e.Message);
+            }
+            Status(status, sample != null ? Tr.T("qw.ok", ("sample", sample)) : Tr.T("qw.failed", ("reason", reason ?? "")), sample != null ? "Ok" : "Err");
+        }
     }
 
     // ------------------------------------------------------------------ local services
