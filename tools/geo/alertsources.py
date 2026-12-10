@@ -33,6 +33,8 @@ SKIP = {'us-noaa-nws-en-marine': 'sea areas only',
 NWS_EXTRA = ['PR', 'VI', 'GU', 'AS', 'MP']
 # services that warn for more than the one country they are registered under
 ALSO = {'cw-meteo-en': ['sx']}   # Meteorological Department Curaçao: Curaçao and Sint Maarten
+# registered positions known to be off (checked by hand): Viet Nam's is 15.08,107.05, just inside Laos
+POSITION_OFF = {'vi-nchmf-xx'}
 
 
 def cached(name, url):
@@ -50,6 +52,27 @@ def parts(geom):
         xs = [p[0] for p in poly[0]]
         ys = [p[1] for p in poly[0]]
         yield [min(ys), max(ys), min(xs), max(xs)]
+
+
+def grid_near(lat, lon, reach=3):
+    """Countries near a position by Geo/countries.txt (tools/geo/countries.py), as the app looks them up."""
+    global GRID
+    if 'GRID' not in globals():
+        path = os.path.join(ROOT, 'native/src/GlassWeather.Core/Geo/countries.txt')
+        GRID = open(path, encoding='utf-8').read().split('\n')
+    codes = GRID[0][len('countries '):].split(',')
+    row, col, out = int((lat + 90) / 0.1), int((lon + 180) / 0.1), set()
+    for point in filter(None, GRID[1][len('small '):].split(',')):
+        code, plat, plon = point.split(':')
+        if abs(float(plat) - lat) <= (reach + 1) * 0.1 and abs(float(plon) - lon) <= (reach + 1) * 0.1:
+            out.add(code)
+    for r in range(max(0, row - reach), min(1799, row + reach) + 1):
+        for run in filter(None, GRID[2 + r].split(',')):
+            span, index = run.split(':')
+            first, last = map(int, span.split('-'))
+            if any(first <= (col + d) % 3600 <= last for d in range(-reach, reach + 1)):
+                out.add(codes[int(index) - 1])
+    return out
 
 
 def plain(name):
@@ -70,7 +93,7 @@ def main():
                 if p.get(key):
                     by_name[plain(p[key])] = code.lower()
     sources = [s['source'] for s in json.load(open(cached('wmo-sources.json', WMO), encoding='utf-8'))['sources']]
-    out, skipped, nobox, unnamed = [], [], [], []
+    out, skipped, nobox, unnamed, misplaced = [], [], [], [], []
     for s in sorted(sources, key=lambda s: s['sourceId']):
         sid, cc = s['sourceId'], s['authorityCountry'].lower()
         # a territory's service is registered under its sovereign (British Virgin Islands under GB): it warns where it is
@@ -95,6 +118,12 @@ def main():
         if len(feeds) > 1 and mode != 'nws':
             rank = lambda u: (0 if '/zh' in u or 'lang=zh' in u else 1 if '/en' in u or 'lang=en' in u or '-en' in u else 2)
             feeds = sorted(feeds, key=rank)[:1]
+        # the service's registered position must be in (or near) a country it is placed in; a position at sea says nothing
+        if s.get('latlng') and sid not in POSITION_OFF:
+            lat, lon = map(float, s['latlng'].split(','))
+            near = grid_near(lat, lon)
+            if near and not near & set(served):
+                misplaced.append(f"{sid}: placed in {served}, registered at {s['latlng']} in {sorted(near)}")
         out.append({'id': sid, 'name': name, 'country': cc, 'match': mode, 'feeds': feeds, 'countries': served})
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, 'w', encoding='utf-8', newline='\n') as f:
@@ -103,6 +132,8 @@ def main():
     print(f'{len(out)} services, {os.path.getsize(OUT)} bytes; skipped {len(skipped)}, no country shape {nobox}')
     for sid, why in skipped:
         print('  skipped', sid, '-', why)
+    for line in misplaced:
+        print('  MISPLACED', line)
     for line in unnamed:
         print('  country name not found in Natural Earth:', line)
 
