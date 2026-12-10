@@ -153,6 +153,34 @@ internal static class CardContent
             ? (info.Icon is "snow" ? "雪" : info.Icon is "sleet" ? "雨夹雪" : "雨") : ChanceWord(rain);
         return ($"{LocalTime(time, page.Offset).Hour} 点前后可能有{what}（{Value(rain.Num("pop"))}%）", true);
     }
+    // ---- official weather warnings (WeatherService "alerts"): shown only while one is in force ----
+    public static JsonElement[] Warnings(CardPage page) => page.Result.Get("alerts").Rows()
+        .Where(a => (a.Epoch("expires") ?? (a.Epoch("sent") ?? 0) + 24 * 3_600_000L) > page.Now).ToArray();
+    public static Color4 WarningColor(string? level, float alpha = 1) => Color(level switch
+    {
+        "red" => 0xff453a, "orange" => 0xff9f0a, "yellow" => 0xffd60a, "blue" => 0x3b9dff, _ => 0x8e8e93
+    }, alpha);
+    // "至 17:00" today, "至 12日 17:00" later; a warning without an end says when it was issued
+    public static string WarningTime(JsonElement alert, CardPage page)
+    {
+        if (alert.Epoch("expires") is { } end)
+        {
+            var e = LocalTime(end, page.Offset);
+            return "至 " + (e.Date == LocalTime(page.Now, page.Offset).Date ? "" : e.Day.ToString(CultureInfo.InvariantCulture) + "日 ") +
+                e.ToString("HH:mm", CultureInfo.InvariantCulture);
+        }
+        return alert.Epoch("sent") is { } sent ? LocalClock(sent, page.Offset, "") + " 发布" : "";
+    }
+    // who issued it and, when it says more, where: "右玉县气象台", "NWS Little Rock AR · Jackson, AR; Woodruff, AR"
+    public static string WarningSource(JsonElement alert)
+    {
+        var issuer = alert.NonEmpty("issuer") ?? "";
+        var area = alert.NonEmpty("area");
+        // the CMA's area is the issuer's own county; DWD's is the literal "polygonal event area"
+        if (area == null || area.Contains("polygon", StringComparison.OrdinalIgnoreCase) ||
+            issuer.StartsWith(area.TrimEnd('县', '区', '市', '旗'), StringComparison.Ordinal)) return issuer;
+        return issuer.Length == 0 ? area : issuer + " · " + area;
+    }
     public static string Updated(JsonElement result, long now)
     {
         if (result.Epoch("updatedAt") is not { } time || time == 0) return "";

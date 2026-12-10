@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss xmlns:dc="http://purl.org/dc/elements/1.1/" version="2.0">
+  <channel>
+    <title>Official Warnings</title>
+    <link>https://www.dwd.de/DWD/warnungen/cap-feed/en/rss.xml</link>
+    <description>Official Warnings from the Deutscher Wetterdienst</description>
+    <copyright>public domain</copyright>
+    <pubDate>Thu, 10 Dec 2026 09:43:00 GMT</pubDate>
+    <managingEditor>opendata@dwd.de (Deutscher Wetterdienst)</managingEditor>
+    <dc:date>2026-12-10T09:43:00Z</dc:date>
+    <dc:rights>public domain</dc:rights>
+    <item>
+      <title>(Alert) Official WARNING of GALE-FORCE GUSTS</title>
+      <link>https://www.dwd.de/DWD/warnungen/cap-feed/en/2.49.0.0.276.0.DWD.PVW.1796892660000.a44027d9-e731-4440-9394-31872ff1d194.ENG.xml</link>
+      <description>There is a risk of gale-force gusts (level 2 of 4).
+Height range: &gt; 600 m; Max. gusts: ~ 70 km/h; Wind direction: south-west then west; Increased gusts: in exposed locations &lt; 80 km/h - Affected areas: Gemeinde Beuren, Gemeinde Mühlhausen im Täle, Gemeinde Altheim (Alb), Gemeinde Altheim, Gemeinde Kuchen, Gemeinde Eningen unter Achalm, Gemeinde Allmendingen, Gemeinde Bissingen an der Teck, Gemeinde Straßberg, Stadt Gammertingen...</description>
+      <pubDate>Thu, 10 Dec 2026 08:51:00 GMT</pubDate>
+      <author>opendata@dwd.de</author>
+      <guid isPermaLink="false">https://www.dwd.de/DWD/warnungen/cap-feed/en/2.49.0.0.276.0.DWD.PVW.1796892660000.a44027d9-e731-4440-9394-31872ff1d194.ENG.xml</guid>
+      <dc:date>2026-12-10T08:51:00Z</dc:date>
+    </item>
+    <item>
+      <title>(Update) Official NEAR GALE WARNING</title>
+      <link>https://www.dwd.de/DWD/warnungen/cap-feed/en/2.49.0.0.276.0.DWD.PVW.1796891580000.72be4ad3-bd59-4032-b9cd-a44066df1c5b.ENG.xml</link>
+      <description>There is a risk of near gale. - Affected areas: Östlich Fehmarn bis Rügen</description>
+      <pubDate>Thu, 10 Dec 2026 08:33:00 GMT</pubDate>
+      <author>opendata@dwd.de</author>
+      <guid isPermaLink="false">https://www.dwd.de/DWD/warnungen/cap-feed/en/2.49.0.0.276.0.DWD.PVW.1796891580000.72be4ad3-bd59-4032-b9cd-a44066df1c5b.ENG.xml</guid>
+      <dc:date>2026-12-10T08:33:00Z</dc:date>
+    </item>
+    <item>
+      <title>(Update) Official NEAR GALE WARNING</title>
+      <link>https://www.dwd.de/DWD/warnungen/cap-feed/en/2.49.0.0.276.0.DWD.PVW.1796891580000.a3ed69db-1caf-406f-9e7f-2365c9e8831f.ENG.xml</link>
+      <description>There is a risk of near gale. - Affected areas: Helgoland</description>
+      <pubDate>Thu, 10 Dec 2026 08:33:00 GMT</pubDate>
+      <author>opendata@dwd.de</author>
+      <guid isPermaLink="false">https://www.dwd.de/DWD/warnungen/cap-feed/en/2.49.0.0.276.0.DWD.PVW.1796891580000.a3ed69db-1caf-406f-9e7f-2365c9e8831f.ENG.xml</guid>
+      <dc:date>2026-12-10T08:33:00Z</dc:date>
+    </item>
+    <item>
+      <title>(Alert) Official NEAR GALE WARNING</title>
+      <link>https://www.dwd.de/DWD/warnungen/cap-feed/en/2.49.0.0.276.0.DWD.PVW.1796891580000.c5a0826b-93d1-407a-b37b-6dce5f68ede6.ENG.xml</link>
+      <description>There is a risk of near gale. - Affected areas: Nordfriesische Küste</description>
+      <pubDate>Thu, 10 Dec 2026 08:33:00 GMT</pubDate>
+      <author>opendata@dwd.de</author>
+      <guid isPermaLink="false">https://www.dwd.de/DWD/warnungen/cap-feed/en/2.49.0.0.276.0.DWD.PVW.1796891580000.c5a0826b-93d1-407a-b37b-6dce5f68ede6.ENG.xml</guid>
+      <dc:date>2026-12-10T08:33:00Z</dc:date>
+    </item>
+  </channel>
+</rss>

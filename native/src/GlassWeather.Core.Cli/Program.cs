@@ -6,16 +6,18 @@ using GlassWeather.Core;
 using GlassWeather.Core.Fusion;
 using GlassWeather.Core.Providers;
 
-const string usage = "Usage: GlassWeather.Core.Cli <lat> <lon> [--json] [--profile=<directory>]";
+const string usage = "Usage: GlassWeather.Core.Cli <lat> <lon> [--json] [--alerts] [--profile=<directory>]";
 Console.OutputEncoding = Encoding.UTF8;
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 var positional = new List<string>();
 var json = false;
+var alertsOnly = false;
 for (var i = 0; i < args.Length; i++)
 {
     var arg = args[i];
     if (arg is "--help" or "-h") { Console.WriteLine(usage); return 0; }
     if (arg == "--json") json = true;
+    else if (arg == "--alerts") alertsOnly = true;
     // The CLI is stateless. Accept the isolated profile argument used by the headless test commands.
     else if (arg.StartsWith("--profile=", StringComparison.Ordinal) && arg.Length > "--profile=".Length) { }
     else if (arg.StartsWith("--", StringComparison.Ordinal)) return UsageError("Unknown or incomplete option: " + arg);
@@ -34,6 +36,14 @@ using var stop = new CancellationTokenSource();
 Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Cancel(); };
 try
 {
+    if (alertsOnly)
+    {
+        // official warnings in force here (no fusion): which services cover the position, and what they say
+        var result = await new GlassWeather.Core.Alerts.AlertService().FetchAsync(lat, lon, stop.Token);
+        var options = new JsonSerializerOptions(WeatherJson.Options) { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+        Console.WriteLine(JsonSerializer.Serialize(result, options));
+        return 0;
+    }
     var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
     var batch = await new WeatherClient().FetchAsync(new(lat, lon), now, credentials, includeExtras: false, token: stop.Token);
     if (!batch.Sources.Any(s => !s.Flag("error") && !s.Flag("na")))

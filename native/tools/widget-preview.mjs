@@ -29,6 +29,13 @@ const cache = Object.fromEntries(locations.map((location, n) => {
       items: Array.from({ length: 24 }, (_, i) => ({
         t: base + i * 5 * 60000, precip: i > 5 && i < 19 ? Math.max(0, .75 - Math.abs(i - 12) * .12) : 0, type: 'rain',
       })) } : null,
+    // two warnings in force in Guangzhou, none elsewhere (the card shows the block only while one is in force)
+    alerts: n === 0 ? [
+      { id: 'demo-1', source: 'cn-cma-xx', sourceName: 'China Meteorological Administration', title: '暴雨橙色预警',
+        level: 'orange', event: '暴雨', issuer: '天河区气象台', area: '天河区', sent: base - 2 * hour, expires: base + 10 * hour },
+      { id: 'demo-2', source: 'cn-cma-xx', sourceName: 'China Meteorological Administration', title: '雷雨大风黄色预警',
+        level: 'yellow', event: '雷雨大风', issuer: '广州市气象台', area: '广州市', sent: base - hour, expires: base + 30 * hour },
+    ] : [],
     air: { aqi: 44 + n * 8, category: n === 0 ? '优' : '良', standard: 'US', pm25: 12, pm10: 24, source: 'Open-Meteo (CAMS)' },
     sources: [
       { source: 'om_ecmwf', label: 'ECMWF IFS', status: 'ok', share: .29 },

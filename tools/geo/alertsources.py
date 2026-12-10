@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+"""Generates native/src/GlassWeather.Core/Alerts/alert-sources.json: which official warning feeds exist and where.
+
+Every national weather service that publishes CAP warnings is listed in WMO's register (severeweather.wmo.int/json/
+sources.json); no region or service gets its own rules beyond how its warnings name their area:
+- "polygon": the warnings carry CAP polygons or circles; a position is inside or not (most services).
+- "cn":      the China Meteorological Administration names no shapes, only county codes; see tools/geo/cnzones.py.
+- "territory": every warning covers the whole territory (Hong Kong Observatory).
+- "nws":     the US National Weather Service is asked for the warnings at a point (api.weather.gov), because its CAP
+             warnings mostly name forecast zones, not shapes.
+Services whose warnings only name region codes we have no shapes for yet are left out and listed at the end of the run
+(MeteoAlarm's NUTS3 codes in Europe, Australia's AMOC areas, Met Éireann's EMMA ids).
+
+"countries" decide which feeds are downloaded for a position: the country the position is in, or one within about
+20 km (Geo/countries.txt, tools/geo/countries.py). Whether a warning applies is decided by its own area.
+Run: python tools/geo/alertsources.py
+"""
+import json, os, urllib.request
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+CACHE = os.path.join(ROOT, 'tools/geo/.cache')
+OUT = os.path.join(ROOT, 'native/src/GlassWeather.Core/Alerts/alert-sources.json')
+UA = {'User-Agent': 'glass-weather-dev/0.1 (data prep; tools/geo/alertsources.py)'}
+WMO = 'https://severeweather.wmo.int/json/sources.json'
+NE = 'https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_admin_0_countries.geojson'
+
+# how each service names its areas, when it is not "polygon" (checked on live warnings, 2026-12-10)
+MODES = {'cn-cma-xx': 'cn', 'hk-hko-xx': 'territory', 'us-noaa-nws-en': 'nws'}
+SKIP = {'us-noaa-nws-en-marine': 'sea areas only',
+        'au-bom-en': 'AMOC area codes, no shapes yet',
+        'ie-met-en': 'EMMA ids, no shapes yet'}
+# the NWS also warns for these territories
+NWS_EXTRA = ['PR', 'VI', 'GU', 'AS', 'MP']
+
+
+def cached(name, url):
+    path = os.path.join(CACHE, name)
+    if not os.path.exists(path):
+        os.makedirs(CACHE, exist_ok=True)
+        with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=300) as r:
+            open(path, 'wb').write(r.read())
+    return path
+
+
+def parts(geom):
+    polys = geom['coordinates'] if geom['type'] == 'MultiPolygon' else [geom['coordinates']]
+    for poly in polys:
+        xs = [p[0] for p in poly[0]]
+        ys = [p[1] for p in poly[0]]
+        yield [min(ys), max(ys), min(xs), max(xs)]
+
+
+def main():
+    countries, by_name = {}, {}
+    for f in json.load(open(cached('ne_50m_admin_0_countries.geojson', NE), encoding='utf-8'))['features']:
+        p = f['properties']
+        code = (p.get('ISO_A2_EH') if p.get('ISO_A2_EH') not in (None, '-99') else p.get('ISO_A2')) or ''
+        if code and code != '-99':
+            countries.setdefault(code.lower(), []).extend(parts(f['geometry']))
+            for key in ('NAME', 'NAME_LONG', 'ADMIN'):
+                if p.get(key):
+                    by_name[p[key].lower()] = code.lower()
+    sources = [s['source'] for s in json.load(open(cached('wmo-sources.json', WMO), encoding='utf-8'))['sources']]
+    out, skipped, nobox = [], [], []
+    for s in sorted(sources, key=lambda s: s['sourceId']):
+        sid, cc = s['sourceId'], s['authorityCountry'].lower()
+        # a territory's service is registered under its sovereign (British Virgin Islands under GB): it warns where it is
+        cc = by_name.get((s.get('countryName') or '').lower(), cc)
+        feeds = [u.strip() for u in s['capAlertFeed'].split(',') if u.strip()]
+        if sid in SKIP or any('meteoalarm.org' in u for u in feeds):
+            skipped.append((sid, SKIP.get(sid, 'MeteoAlarm NUTS3 codes, no shapes yet')))
+            continue
+        mode = MODES.get(sid, 'polygon')
+        if mode == 'nws':
+            feeds = ['https://api.weather.gov/alerts/active?point={lat},{lon}']
+        served = [cc] + ([c.lower() for c in NWS_EXTRA] if mode == 'nws' else [])
+        if not countries.get(cc):
+            nobox.append(sid)
+            continue
+        name = next((b['name'] for b in s['byLanguage'] if b['code'] == 'en'), s['byLanguage'][0]['name'])
+        # one feed per language is enough: prefer Chinese, then English (the card is in Chinese)
+        if len(feeds) > 1 and mode != 'nws':
+            rank = lambda u: (0 if '/zh' in u or 'lang=zh' in u else 1 if '/en' in u or 'lang=en' in u or '-en' in u else 2)
+            feeds = sorted(feeds, key=rank)[:1]
+        out.append({'id': sid, 'name': name, 'country': cc, 'match': mode, 'feeds': feeds, 'countries': served})
+    os.makedirs(os.path.dirname(OUT), exist_ok=True)
+    with open(OUT, 'w', encoding='utf-8', newline='\n') as f:
+        f.write('{"note": "generated by tools/geo/alertsources.py from the WMO register of CAP feeds; do not edit",\n'
+                ' "sources": [\n' + ',\n'.join('  ' + json.dumps(o, ensure_ascii=False) for o in out) + '\n]}\n')
+    print(f'{len(out)} services, {os.path.getsize(OUT)} bytes; skipped {len(skipped)}, no country shape {nobox}')
+    for sid, why in skipped:
+        print('  skipped', sid, '-', why)
+
+
+if __name__ == '__main__':
+    main()

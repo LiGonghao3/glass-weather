@@ -14,5 +14,6 @@
     <ProjectReference Include="../../src/GlassWeather.Core/GlassWeather.Core.csproj" />
     <Content Include="$(WeatherGoldenDirectory)/weather.json" Link="golden/weather.json" CopyToOutputDirectory="Always" />
     <Content Include="../../../test/fixtures/*.json" Link="fixtures/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../fixtures/alerts/*" Link="fixtures/alerts/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

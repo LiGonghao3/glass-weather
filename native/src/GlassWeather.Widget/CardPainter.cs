@@ -93,7 +93,9 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
         var minutes = page.Result.Get("minutely").Get("items").Rows().Take(120).ToArray();
         var hours = page.Result.Get("hourly").Rows().Take(25).ToArray();
         var days = page.Result.Get("daily").Rows().Take(7).ToArray();
-        float y = 0, minuteY = 0, hourY = 0, dayY = 0;
+        var warnings = Warnings(page);
+        float y = 0, warningY = 0, minuteY = 0, hourY = 0, dayY = 0;
+        if (warnings.Length > 0) { warningY = y + 10; y = warningY + WarningsHeight(warnings.Length); }
         if (minutes.Length > 0) { minuteY = y + 10; y = minuteY + 94; }
         if (hours.Length > 0) { hourY = y + 10; y = hourY + BodyY + HourHeight + 11; }
         if (days.Length > 0) { dayY = y + 10; y = dayY + BodyY + 30 * days.Length + 11; }
@@ -104,6 +106,7 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
         var height = footerY + footerHeight + 12;
         var panel = Raster(Width, height, scale, target, () =>
         {
+            if (warnings.Length > 0) DrawWarnings(page, warnings, warningY);
             if (minutes.Length > 0) DrawMinutes(minutes, minuteY);
             if (hours.Length > 0) Block(hourY, BodyY + HourHeight + 11, "逐小时预报", "滚轮横向滑动");
             if (days.Length > 0) DrawDays(page, days, dayY);
@@ -169,11 +172,22 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
         var tagWidth = tag == null ? 0 : MathF.Min(116, Measure(tag, 10.5f, 300, FontWeight.SemiBold).Width) + 12;
         var name = Text(page.Location.Location.Name, left, 14, MathF.Max(1, right - left - tagWidth - (tag == null ? 0 : 5)),
             20, 13.5f, FontWeight.SemiBold, White);
+        var after = left + name.Width;
         if (tag != null && right - tagWidth >= 18)
         {
             var tagLeft = MathF.Min(left + name.Width + 5, right - tagWidth);
             RoundRect(tagLeft, 15.5f, tagWidth, 17, 8, Color(0xff9f0a, .35f));
             Text(tag, tagLeft + 6, 15.5f, tagWidth - 12, 17, 10.5f, FontWeight.SemiBold, White);
+            after = tagLeft + tagWidth;
+        }
+        // nothing in force: the header stays as it was
+        if (Warnings(page) is [var worst, ..] && right - after - 5 >= 40)
+        {
+            // "暴雨橙色预警" -> "暴雨橙色": the colour already says it is a warning, and the header is narrow
+            var label = System.Text.RegularExpressions.Regex.Replace(worst.Text("title") ?? "预警", "(?<=色)(预警|預警|警告)(信号|信號)?$", "");
+            var pillWidth = MathF.Min(right - after - 5, Measure(label, 10.5f, 300, FontWeight.SemiBold).Width + 12);
+            RoundRect(after + 5, 15.5f, pillWidth, 17, 8, WarningColor(worst.Text("level"), .85f));
+            Text(label, after + 11, 15.5f, pillWidth - 12, 17, 10.5f, FontWeight.SemiBold, White);
         }
         if (!c.HasValue())
         {
@@ -227,6 +241,33 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
         RoundRect(PanelX, y, PanelWidth, h, 16, BlockFill, BlockEdge);
         Text(label, InnerX, y + HeadingY, 135, 15, 11, FontWeight.SemiBold, Fg2, tracking: .3f);
         Text(right, InnerX + 135, y + HeadingY, InnerWidth - 135, 15, 11, FontWeight.Normal, Fg3, TextAlignment.Trailing, tracking: .3f);
+    }
+
+    // at most three warnings, worst first (the engine sorts them); the rest are counted
+    private const int WarningRows = 3;
+    private const float WarningRowHeight = 40;
+
+    private static float WarningsHeight(int count) =>
+        BodyY + WarningRowHeight * Math.Min(count, WarningRows) + (count > WarningRows ? 18 : 0) + 4;
+
+    private void DrawWarnings(CardPage page, JsonElement[] warnings, float y)
+    {
+        Block(y, WarningsHeight(warnings.Length), "天气预警", warnings.Length > 1 ? $"{warnings.Length} 条" : null);
+        for (var i = 0; i < Math.Min(warnings.Length, WarningRows); i++)
+        {
+            var w = warnings[i];
+            var row = y + BodyY + WarningRowHeight * i;
+            if (i != 0) Line(InnerX, row - 3, InnerX + InnerWidth, row - 3, BlockFill);
+            RoundRect(InnerX, row + 2, 4, 30, 2, WarningColor(w.Text("level")));
+            var time = WarningTime(w, page);
+            var timeWidth = time.Length == 0 ? 0 : MathF.Min(110, Measure(time, 10.5f, 200).Width) + 6;
+            Text(w.Text("title"), InnerX + 12, row, InnerWidth - 12 - timeWidth, 18, 13, FontWeight.SemiBold, White);
+            if (time.Length > 0) Text(time, InnerX + InnerWidth - timeWidth, row, timeWidth, 18, 10.5f, FontWeight.Normal, Fg3, TextAlignment.Trailing);
+            Text(WarningSource(w), InnerX + 12, row + 18, InnerWidth - 12, 15, 10.5f, FontWeight.Normal, Fg2);
+        }
+        if (warnings.Length > WarningRows)
+            Text($"还有 {warnings.Length - WarningRows} 条", InnerX + 12, y + BodyY + WarningRowHeight * WarningRows - 2, InnerWidth - 12, 15,
+                10.5f, FontWeight.Normal, Fg3);
     }
 
     private void DrawMinutes(JsonElement[] minutes, float y)

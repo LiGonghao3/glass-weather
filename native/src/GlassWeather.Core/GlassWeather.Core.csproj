@@ -8,6 +8,9 @@
   <ItemGroup>
     <InternalsVisibleTo Include="GlassWeather.Core.Tests" />
     <EmbeddedResource Include="Geo/mainland.txt" LogicalName="mainland.txt" />
+    <EmbeddedResource Include="Geo/cn-counties.txt" LogicalName="cn-counties.txt" />
+    <EmbeddedResource Include="Geo/countries.txt" LogicalName="countries.txt" />
+    <EmbeddedResource Include="Alerts/alert-sources.json" LogicalName="alert-sources.json" />
     <Content Include="../../../src/core/fusion/priors.json" Link="priors.json"
              CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>

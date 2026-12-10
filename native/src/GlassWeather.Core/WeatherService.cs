@@ -1,4 +1,5 @@
 using System.Text.Json;
+using GlassWeather.Core.Alerts;
 using GlassWeather.Core.Fusion;
 using GlassWeather.Core.Providers;
 using GlassWeather.Core.Storage;
@@ -46,17 +47,20 @@ public sealed class WeatherService : IDisposable
     private readonly string biasDir;
     private readonly Dictionary<string, BiasState> biasStates = [];
     private readonly SemaphoreSlim biasGate = new(1);      // one bias step at a time: locations may share an airport
+    private readonly AlertService? alerts;
     private bool started;
     private bool disposed;
 
     private sealed record RawSource(JsonElement Data, long At, double Lat, double Lon);
 
     public WeatherService(string profile, Func<WeatherPreferences> getConfig, Func<QWeatherCredentials?> getCredentials,
-        WeatherClient? client = null, FusionPriors? priors = null, TimeProvider? time = null)
+        WeatherClient? client = null, FusionPriors? priors = null, TimeProvider? time = null, AlertService? alerts = null)
     {
         this.getConfig = getConfig;
         this.getCredentials = getCredentials;
         this.time = time ?? TimeProvider.System;
+        // warnings come from the network like everything else; a test that brings its own client brings its own alerts too
+        this.alerts = alerts ?? (client == null ? new AlertService(time: this.time) : null);
         this.client = client ?? new(clock: this.time);
         log = new NativeLog(profile, this.time);
         priors ??= FusionPriors.LoadDefault();
@@ -179,6 +183,7 @@ public sealed class WeatherService : IDisposable
         var minutelyKey = $"{Fixed(loc.Lat, 2)},{Fixed(loc.Lon, 2)}";
         bool askMinutely;
         lock (gate) askMinutely = minutelyNa.GetValueOrDefault(minutelyKey) <= now;
+        var alertTask = FetchAlertsAsync(loc, previous, now, token);
         var batch = await client.FetchAsync(loc.Coordinates, now, credentials, config.Providers,
             (int?)previous.Num("tzOffset"), includeMinutely: askMinutely, token: token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
@@ -202,8 +207,35 @@ public sealed class WeatherService : IDisposable
         var corrected = await CorrectAsync(loc, used, batch, elevation, credentials, config, now, errors, token).ConfigureAwait(false);
         var fused = fusion.Fuse(corrected, new(now, batch.TzOffset, config.Weights, elevation));
         fused = fused with { Current = Nowcast.Apply(fused.Current, minutely, now) };
-        return WeatherJson.ToJson(fused).With(("air", batch.Air), ("minutely", minutely), ("errors", errors),
+        var (warnings, alertErrors) = await alertTask.ConfigureAwait(false);
+        errors.AddRange(alertErrors);
+        return WeatherJson.ToJson(fused).With(("air", batch.Air), ("minutely", minutely), ("errors", errors), ("alerts", warnings),
             ("elevation", elevation), ("updatedAt", Now), ("lat", loc.Lat), ("lon", loc.Lon), ("failed", false));
+    }
+
+    // Official warnings never make a refresh fail. A service that could not be reached keeps showing what it said last
+    // time for this place, until that expires (a day after it was sent when it named no end).
+    private async Task<(JsonElement Alerts, IReadOnlyList<string> Errors)> FetchAlertsAsync(WeatherLocation loc, JsonElement previous,
+        long now, CancellationToken token)
+    {
+        if (alerts == null) return (Null, []);
+        var samePlace = previous.Num("lat") == loc.Lat && previous.Num("lon") == loc.Lon;
+        IEnumerable<JsonElement> Kept(Func<JsonElement, bool> which) => samePlace
+            ? previous.Get("alerts").Rows().Where(a => which(a) && (a.Epoch("expires") ?? (a.Epoch("sent") ?? 0) + 24 * Hour) > now)
+            : [];
+        try
+        {
+            var result = await alerts.FetchAsync(loc.Lat, loc.Lon, token).ConfigureAwait(false);
+            var failed = result.FailedSources.ToHashSet();
+            var list = result.Alerts.Select(WeatherJson.ToJson).Concat(Kept(a => failed.Contains(a.Text("source") ?? ""))).ToArray();
+            return (WeatherJson.ToJson(list), result.Errors);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+        catch (Exception ex)
+        {
+            await log.TryAppendAsync($"Alerts failed ({ex.GetType().Name}).").ConfigureAwait(false);
+            return (WeatherJson.ToJson(Kept(_ => true).ToArray()), ["预警: " + ex.Message]);
+        }
     }
 
     // ---- local bias correction (service.js fetchOne, docs/plan-b-local.md section 3): learn at the nearest airport,

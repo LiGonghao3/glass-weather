@@ -83,10 +83,14 @@ public static class MapOffset
         return (north * 180 / (a * (1 - ee) / (magic * root) * pi), east * 180 / (a / root * Math.Cos(radians) * pi));
     }
 
-    private static bool Inside((double Lat, double Lon)[] polygon, double lat, double lon)
+    /// <summary>Hong Kong and Macao have their own weather services (and no GCJ-02 offset).</summary>
+    public static bool InHongKong(double lat, double lon) => Inside(HongKong, lat, lon);
+    public static bool InMacao(double lat, double lon) => Inside(Macao, lat, lon);
+
+    internal static bool Inside(IReadOnlyList<(double Lat, double Lon)> polygon, double lat, double lon)
     {
         var inside = false;
-        for (int i = 0, j = polygon.Length - 1; i < polygon.Length; j = i++)
+        for (int i = 0, j = polygon.Count - 1; i < polygon.Count; j = i++)
             if (polygon[i].Lat > lat != polygon[j].Lat > lat &&
                 lon < (polygon[j].Lon - polygon[i].Lon) * (lat - polygon[i].Lat) / (polygon[j].Lat - polygon[i].Lat) + polygon[i].Lon)
                 inside = !inside;

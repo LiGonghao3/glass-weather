@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<rss xmlns:cap="urn:oasis:names:tc:emergency:cap:1.1" version="2.0">
+  <channel>
+    <link href="https://severeweather.wmo.int/v2/cap-alerts/cn-cma-xx/rss.xml" rel="alternate" title="RSS" type="application/rss+xml"/>
+    <title>Latest Official Public alerts in English for China Meteorological Administration</title>
+    <link>https://severeweather.wmo.int/v2/cap-alerts/cn-cma-xx/rss.xml</link>
+    <description>This feed lists the most recent Official Public alerts in English for China Meteorological Administration</description>
+    <language>en</language>
+    <copyright>public domain</copyright>
+    <pubDate>Thu, 10 Dec 2026 09:23:09 +0000</pubDate>
+    <lastBuildDate>Thu, 13 Jul 2023 06:51:04 +0000</lastBuildDate>
+    <docs>http://blogs.law.harvard.edu/tech/rss</docs>
+    <image>
+      <title>Latest Official Public alerts in English for China Meteorological Administration</title>
+      <url>https://severeweather.wmo.int/v2/cap-alerts/cn-cma-xx/capLogo.jpg</url>
+      <link>https://severeweather.wmo.int/v2/cap-alerts/cn-cma-xx/rss.xml</link>
+    </image>
+    <item>
+      <title>Dongtou District Meteorological Observatory lifts the yellow warning for strong winds [level III/severe]</title>
+      <description>At 17:12 on December 10, 2026, the Dongtou District Meteorological Observatory in Wenzhou City issued a yellow warning signal for strong winds.</description>
+      <link>https://severeweather.wmo.int/v2/cap-alerts/cn-cma-xx/2026/12/10/09/12/00-cf9bcae35ae7da200fc414f692bcf8fe.xml</link>
+      <pubDate>Thu, 10 Dec 2026 09:23:09 +0000</pubDate>
+      <guid isPermaLink="false">33030541600000_20261210171239</guid>
+      <cap:expires>Sat, 12 Dec 2026 09:12:00 +0000</cap:expires>
+      <cap:event>gale</cap:event>
+      <cap:severity>Moderate</cap:severity>
+      <cap:areaDesc>Dongtou District</cap:areaDesc>
+    </item>
+    <item>
+      <title>Huairen Meteorological Observatory issues yellow warning for road icing [Level III/Heavy]</title>
+      <description>At 17:05 on December 10, 2026, the Huairen Meteorological Observatory downgraded and issued a yellow warning signal for road icing, with the warning area covering all townships, towns (streets). Due to the influence of snow accumulation, it is expected that the warning area may experience road icing that may affect traffic within the next 24 hours. Please prepare relevant units and personnel for prevention. Defense guidelines: 1. Transportation, public security and other departments should prepare for road icing according to their responsibilities; Drivers should pay attention to road conditions and drive safely; Pedestrians should try to avoid riding bicycles when going out and pay attention to anti-skid measures.</description>
+      <link>https://severeweather.wmo.int/v2/cap-alerts/cn-cma-xx/2026/12/10/09/05/00-faa16c0fb0215806c1959e041384b42.xml</link>
+      <pubDate>Thu, 10 Dec 2026 09:17:12 +0000</pubDate>
+      <guid isPermaLink="false">14068141600000_20261210170500</guid>
+      <cap:event>Icy Road</cap:event>
+      <cap:severity>Moderate</cap:severity>
+      <cap:areaDesc>Huairen city</cap:areaDesc>
+    </item>
+    <item>
+      <title>Wangqing County Meteorological Observatory issues blue warning signal for road ice and snow [Level IV/General]</title>
+      <description>At 17:00 on December 10th, Wangqing County Meteorological Observatory issued a blue warning signal for road ice and snow: It is expected that in the next 24 hours, due to the influence of rain and snow weather, there will be road icing or snow accumulation that affects traffic in our county. The County Emergency Management Bureau and the County Meteorological Bureau jointly remind people to pay attention to prevention work.</description>
+      <link>https://severeweather.wmo.int/v2/cap-alerts/cn-cma-xx/2026/12/10/09/00/00-f550e94fbd1f71fea7e666fa0d61f4ec.xml</link>
+      <pubDate>Thu, 10 Dec 2026 09:11:10 +0000</pubDate>
+      <guid isPermaLink="false">22242441600000_20261210170116</guid>
+      <cap:expires>Fri, 11 Dec 2026 09:00:00 +0000</cap:expires>
+      <cap:event>Road ice and snow</cap:event>
+      <cap:severity>Minor</cap:severity>
+      <cap:areaDesc>Wangqing County</cap:areaDesc>
+    </item>
+    <item>
+      <title>Youyu County Meteorological Observatory issues orange warning for road icing [Level II/Severe]</title>
+      <description>At 16:54 on December 10, 2026, the Youyu County Meteorological Observatory continued to issue an orange warning signal for road icing, with the warning area covering all townships, towns (streets). Due to the influence of snow on the ground, it is expected that there will be road icing in the warning area that has a significant impact on traffic within the next 24 hours. Please prepare relevant units and personnel for prevention. Defense guidelines: 1. Traffic, public security and other departments should do a good job in emergency response to road icing according to their responsibilities; Drivers must take anti-skid measures, obey commands, and drive slowly; Three pedestrians should pay attention to anti-skid when going out.</description>
+      <link>https://severeweather.wmo.int/v2/cap-alerts/cn-cma-xx/2026/12/10/08/54/00-6c266f7aa296c6be81ede774edbd7df5.xml</link>
+      <pubDate>Thu, 10 Dec 2026 09:05:15 +0000</pubDate>
+      <guid isPermaLink="false">14062341600000_20261210165400</guid>
+      <cap:event>Icy Road</cap:event>
+      <cap:severity>Severe</cap:severity>
+      <cap:areaDesc>Youyu County</cap:areaDesc>
+    </item>
+    <item>
+      <title>Huairen Meteorological Observatory lifts yellow fog warning [Level III/Heavy]</title>
+      <description>The Huairen Meteorological Observatory issued a yellow warning signal for heavy fog at 05:57 on December 10, 2026. The warning area covers all townships, towns (streets). It is expected that fog with visibility less than 500 meters may appear in the warning area within the next 24 hours. Please prepare relevant units and personnel for prevention. Defense guidelines: 1. Relevant departments and units should prepare for fog prevention according to their responsibilities; Airports, highways, ferry terminals and other units should strengthen traffic management to ensure safety; Drivers should pay attention to changes in fog and drive carefully; Pay attention to safety during outdoor activities.</description>
+      <link>https://severeweather.wmo.int/v2/cap-alerts/cn-cma-xx/2026/12/10/08/25/00-b2e5a3e0cf4312ba92dda35b582d0ba.xml</link>
+      <pubDate>Thu, 10 Dec 2026 08:35:20 +0000</pubDate>
+      <guid isPermaLink="false">14068141600000_20261210162500</guid>
+      <cap:event>Dense fog</cap:event>
+      <cap:severity>Moderate</cap:severity>
+      <cap:areaDesc>Huairen city</cap:areaDesc>
+    </item>
+    <item>
+      <title>Youyu County Meteorological Observatory issues a yellow warning for cold wave [Level III/Severe]</title>
+      <description>The Youyu County Meteorological Observatory issued a yellow warning signal for cold wave at 08:19 on December 10, 2026, with the warning area covering all townships, towns (streets). It is expected that the minimum temperature in the warning area will drop by more than 10 ℃ within the next 48 hours. Please prepare relevant units and personnel for prevention. Defense guidelines: 1. The government and relevant departments should do a good job in preventing cold waves according to their responsibilities; 2. Pay attention to adding clothes to keep warm and take care of the elderly, weak, and sick; Take cold prevention measures for livestock, poultry, crops, etc.</description>
+      <link>https://severeweather.wmo.int/v2/cap-alerts/cn-cma-xx/2026/12/10/00/19/00-69a451eb5c0dc2796af2502b2d5d78fe.xml</link>
+      <pubDate>Thu, 10 Dec 2026 00:29:11 +0000</pubDate>
+      <guid isPermaLink="false">14062341600000_20261210081900</guid>
+      <cap:event>cold wave</cap:event>
+      <cap:severity>Moderate</cap:severity>
+      <cap:areaDesc>Youyu County</cap:areaDesc>
+    </item>
+    <item>
+      <title>Huairen Meteorological Observatory issues blue warning for cold wave [Level IV/General]</title>
+      <description>The Huairen Meteorological Observatory issued a blue warning signal for cold wave at 08:09 on December 10, 2026, with the warning area covering all townships, towns (streets). It is expected that the minimum temperature in the warning area will drop by 8 ℃ or more within the next 48 hours. Please prepare relevant units and personnel for prevention. Defense guidelines: 1. The government and relevant departments should prepare for the cold wave according to their responsibilities; 2. Pay attention to adding clothes to keep warm.</description>
+      <link>https://severeweather.wmo.int/v2/cap-alerts/cn-cma-xx/2026/12/10/00/09/00-596e02d81236fa898f47b32497a811ec.xml</link>
+      <pubDate>Thu, 10 Dec 2026 00:17:11 +0000</pubDate>
+      <guid isPermaLink="false">14068141600000_20261210080900</guid>
+      <cap:event>cold wave</cap:event>
+      <cap:severity>Minor</cap:severity>
+      <cap:areaDesc>Huairen city</cap:areaDesc>
+    </item>
+    <item>
+      <title>Huairen Meteorological Observatory issues yellow warning for heavy fog [Level III/Heavy]</title>
+      <description>The Huairen Meteorological Observatory issued a yellow warning signal for heavy fog at 05:57 on December 10, 2026. The warning area covers all townships, towns (streets). It is expected that fog with visibility less than 500 meters may appear in the warning area within the next 24 hours. Please prepare relevant units and personnel for prevention. Defense guidelines: 1. Relevant departments and units should prepare for fog prevention according to their responsibilities; Airports, highways, ferry terminals and other units should strengthen traffic management to ensure safety; Drivers should pay attention to changes in fog and drive carefully; Pay attention to safety during outdoor activities.</description>
+      <link>https://severeweather.wmo.int/v2/cap-alerts/cn-cma-xx/2026/12/09/21/57/00-2081e07e990d88cd3cd0bea9023b7d57.xml</link>
+      <pubDate>Wed, 09 Dec 2026 22:05:10 +0000</pubDate>
+      <guid isPermaLink="false">14068141600000_20261210055700</guid>
+      <cap:event>Dense fog</cap:event>
+      <cap:severity>Moderate</cap:severity>
+      <cap:areaDesc>Huairen city</cap:areaDesc>
+    </item>
+    <item>
+      <title>Dongtou District Meteorological Observatory issues a yellow warning for strong winds [Level III/Severe]</title>
+      <description>At 01:00 on December 10, 2026, the Dongtou District Meteorological Observatory in Wenzhou City continued to issue a yellow warning signal for strong winds: due to the influence of cold air, it is expected that our district (Luxi Township, Damen Town, Yuanjue Street, Niyu Street, Beiao Street, Dongping Street, Coastal) will still be affected by 8-9 level winds from today to tomorrow. Attention should be paid to prevention by all relevant parties.</description>
+      <link>https://severeweather.wmo.int/v2/cap-alerts/cn-cma-xx/2026/12/09/17/00/00-eed4911eab6f6a14d7b5e70abe9eb0c9.xml</link>
+      <pubDate>Wed, 09 Dec 2026 17:08:08 +0000</pubDate>
+      <guid isPermaLink="false">33030541600000_20261210005847</guid>
+      <cap:expires>Fri, 11 Dec 2026 17:00:00 +0000</cap:expires>
+      <cap:event>gale</cap:event>
+      <cap:severity>Moderate</cap:severity>
+      <cap:areaDesc>Dongtou District</cap:areaDesc>
+    </item>
+    <item>
+      <title>Hunyuan County Meteorological Observatory lifts blue blizzard warning [Level IV/General]</title>
+      <description>At 06:14 on December 10, 2026, the Hunyuan County Meteorological Observatory issued a blue warning signal for blizzards in the following areas: Xiahancun Township, Yong an Town, Wucheng Township, Qianfuling Township, Caicun Town, Shagetuo Town, Dongfang Chengcheng Township, Darenzhuang Township, and Qingciyao Town. The snowfall in some towns within the warning area has exceeded 4 millimeters, and it is expected that snowfall will continue for the next 12 hours. Please prepare relevant units and personnel for prevention. Defense Guidelines: 1. The government and relevant departments should prepare for snow disasters and frost damage according to their responsibilities; Transportation, railway, power, communication and other departments should conduct inspections and maintenance of roads, railways, and lines, and do a good job in road cleaning and snow melting; Pedestrians should pay attention to cold and anti slip measures, drivers should drive carefully, and vehicles should take anti slip measures; 4. Agricultural and pastoral areas, as well as breeding and animal husbandry industries, should reserve feed and prepare for snow and ice disasters; 5. Reinforce temporary structures such as sheds that are prone to snow pressure.</description>
+      <link>https://severeweather.wmo.int/v2/cap-alerts/cn-cma-xx/2026/12/10/09/10/00-5ab3ca8be7e9b9257dd93d09b53ba32.xml</link>
+      <pubDate>Thu, 10 Dec 2026 09:20:09 +0000</pubDate>
+      <guid isPermaLink="false">14022541600000_20261210171000</guid>
+      <cap:event>Blizzard</cap:event>
+      <cap:severity>Minor</cap:severity>
+      <cap:areaDesc>Hunyuan County</cap:areaDesc>
+    </item>
+    <item>
+      <title>Yushu Meteorological Observatory lifts yellow warning signal for road icing [III/large]</title>
+      <description>At 17:00 on December 10, 2026, the Yushu Meteorological Observatory issued a yellow warning signal for road icing in the urban area, Anchong Township, Longbao Town, Shanglaxiu Township, Zhongda Township, Xialaxiu Town, Batang Township, and Xiaosumang Township of Yushu City.</description>
+      <link>https://severeweather.wmo.int/v2/cap-alerts/cn-cma-xx/2026/12/10/09/00/00-1fb61b24c4ea712f01f64a397f2041be.xml</link>
+      <pubDate>Thu, 10 Dec 2026 09:14:13 +0000</pubDate>
+      <guid isPermaLink="false">63270141600000_20261210170000</guid>
+      <cap:expires>Thu, 10 Dec 2026 09:00:00 +0000</cap:expires>
+      <cap:event>Icy Road</cap:event>
+      <cap:severity>Moderate</cap:severity>
+      <cap:areaDesc>Yushu</cap:areaDesc>
+    </item>
+    <item>
+      <title>Miyun District Meteorological Observatory lifts yellow warning for road icing [III/Heavy]</title>
+      <description>It is expected that there will be light snow from west to east in Miyun from early morning to morning on the 10th; Due to surface temperatures below 0 ℃, some areas may experience road icing. Please pay attention to traffic safety.</description>
+      <link>https://severeweather.wmo.int/v2/cap-alerts/cn-cma-xx/2026/12/10/08/55/00-1906f338b6575ccdb87dbcec6cddfad2.xml</link>
+      <pubDate>Thu, 10 Dec 2026 09:02:21 +0000</pubDate>
+      <guid isPermaLink="false">11022841600000_20261210165116</guid>
+      <cap:expires>Sun, 13 Dec 2026 08:55:00 +0000</cap:expires>
+      <cap:event>Icy Road</cap:event>
+      <cap:severity>Moderate</cap:severity>
+      <cap:areaDesc>Beijing</cap:areaDesc>
+    </item>
+    <item>
+      <title>Huairou District Meteorological Observatory lifts yellow warning for road icing [III/Heavy]</title>
+      <description>It is expected that there will be light snow in Huairou District from early morning to early morning on the 10th; Due to surface temperatures below 0 ℃, some areas may experience road icing. Please pay attention to traffic safety.</description>
+      <link>https://severeweather.wmo.int/v2/cap-alerts/cn-cma-xx/2026/12/10/08/55/00-c3a0a7e620417958bf4fc5bef3c74f51.xml</link>
+      <pubDate>Thu, 10 Dec 2026 09:02:21 +0000</pubDate>
+      <guid isPermaLink="false">11011641600000_20261210165146</guid>
+      <cap:expires>Sun, 13 Dec 2026 08:55:00 +0000</cap:expires>
+      <cap:event>Icy Road</cap:event>
+      <cap:severity>Moderate</cap:severity>
+      <cap:areaDesc>Huairou District</cap:areaDesc>
+    </item>
+  </channel>
+</rss>

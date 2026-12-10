@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<alert xmlns="urn:oasis:names:tc:emergency:cap:1.2">
+	<identifier>33030541600000_20261210171239</identifier>
+	<sender>Dongtou_District_Meteorological_Observatory</sender>
+	<sent>2026-12-10T17:12:00+08:00</sent>
+	<status>Actual</status>
+	<msgType>Cancel</msgType>
+	<scope>Public</scope>
+	<note>At 17:12 on December 10, 2026, the Dongtou District Meteorological Observatory in Wenzhou City issued a yellow warning signal for strong winds.</note>
+	<references>Dongtou_District_Meteorological_Observatory,33030541600000_20261207203125,2026-12-10T17:12:00+08:00</references>
+	<info>
+		<language>en-US</language>
+		<category>Met</category>
+		<event>gale</event>
+		<urgency>Unknown</urgency>
+		<severity>Moderate</severity>
+		<certainty>Unknown</certainty>
+		<effective>2026-12-10T17:12:00+08:00</effective>
+		<expires>2026-12-12T17:12:00+08:00</expires>
+		<senderName>Wang Bo</senderName>
+		<headline>Dongtou District Meteorological Observatory lifts the yellow warning for strong winds [level III/severe]</headline>
+		<description>At 17:12 on December 10, 2026, the Dongtou District Meteorological Observatory in Wenzhou City issued a yellow warning signal for strong winds.</description>
+		<instruction>1. Timely understand the dynamics of strong wind warning and defense notifications; 2. Prepare windproof measures for households, individuals, and public places; 3. The ship returns to port to avoid wind, and personnel evacuate to shore; 4. Personnel working at heights, by the sea, or on water should prepare for wind protection and suspend their work as necessary; 5. Fishery and agricultural breeders should strengthen offshore aquaculture facilities such as fishing nets and cages.</instruction>
+		<area>
+			<areaDesc>Dongtou District</areaDesc>
+			<geocode>
+				<valueName>CPEAS Geographic Code</valueName>
+				<value>330305005000</value>
+			</geocode>
+		</area>
+	</info>
+	<info>
+		<language>zh-CN</language>
+		<category>Met</category>
+		<event>大风</event>
+		<urgency>Unknown</urgency>
+		<severity>Moderate</severity>
+		<certainty>Unknown</certainty>
+		<effective>2026-12-10T17:12:00+08:00</effective>
+		<expires>2026-12-12T17:12:00+08:00</expires>
+		<senderName>王波</senderName>
+		<headline>洞头区气象台解除大风黄色预警[Ⅲ级/较重]</headline>
+		<description>温州市洞头区气象台2026年12月10日17时12分解除大风黄色预警信号。</description>
+		<instruction>1.及时了解大风预警动态和防御通知； 2.准备好家庭、个人及公共场所的防风措施； 3.船舶回港避风，人员撤离上岸； 4.高空、海边、水上作业人员做好防风准备，视情况暂停作业； 5.渔农业养殖户做好渔排网箱等海上养殖设施加固工作。</instruction>
+		<area>
+			<areaDesc>霓屿街道</areaDesc>
+			<geocode>
+				<valueName>CPEAS Geographic Code</valueName>
+				<value>330305005000</value>
+			</geocode>
+		</area>
+	</info>
+</alert>

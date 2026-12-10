@@ -1,0 +1,131 @@
+{
+    "@context": [
+        "https://geojson.org/geojson-ld/geojson-context.jsonld",
+        {
+            "@version": "1.1",
+            "wx": "https://api.weather.gov/ontology#",
+            "@vocab": "https://api.weather.gov/ontology#"
+        }
+    ],
+    "type": "FeatureCollection",
+    "features": [
+        {
+            "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.0063a4afa056121e897ea3d2b764864626b52546.001.1",
+            "type": "Feature",
+            "geometry": {
+                "type": "Polygon",
+                "coordinates": [
+                    [
+                        [
+                            -91.33,
+                            35.1
+                        ],
+                        [
+                            -91.28,
+                            35.22
+                        ],
+                        [
+                            -91.23,
+                            35.39
+                        ],
+                        [
+                            -91.13,
+                            35.38
+                        ],
+                        [
+                            -91.17,
+                            35.21
+                        ],
+                        [
+                            -91.22,
+                            35.08
+                        ],
+                        [
+                            -91.33,
+                            35.1
+                        ]
+                    ]
+                ]
+            },
+            "properties": {
+                "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.0063a4afa056121e897ea3d2b764864626b52546.001.1",
+                "@type": "wx:Alert",
+                "id": "urn:oid:2.49.0.1.840.0.0063a4afa056121e897ea3d2b764864626b52546.001.1",
+                "areaDesc": "Jackson, AR; Woodruff, AR",
+                "geocode": {
+                    "SAME": [
+                        "005067",
+                        "005147"
+                    ],
+                    "UGC": [
+                        "ARC067",
+                        "ARC147"
+                    ]
+                },
+                "affectedZones": [
+                    "https://api.weather.gov/zones/county/ARC067",
+                    "https://api.weather.gov/zones/county/ARC147"
+                ],
+                "references": [],
+                "sent": "2026-12-09T19:41:00-06:00",
+                "effective": "2026-12-09T19:41:00-06:00",
+                "onset": "2026-12-10T18:00:00-06:00",
+                "expires": "2026-12-10T07:45:00-06:00",
+                "ends": null,
+                "status": "Actual",
+                "messageType": "Alert",
+                "category": "Met",
+                "severity": "Severe",
+                "certainty": "Observed",
+                "urgency": "Immediate",
+                "event": "Flood Warning",
+                "sender": "w-nws.webmaster@noaa.gov",
+                "senderName": "NWS Little Rock AR",
+                "headline": "Flood Warning issued December 9 at 7:41PM CST by NWS Little Rock AR",
+                "description": "...The Flood Warning is extended for the following rivers in\nArkansas...\n\nCache River Near Patterson affecting Woodruff and Jackson Counties.\n\nFor the Cache River...including Patterson...Minor flooding is\nforecast.\n\n* WHAT...Minor flooding is forecast.\n\n* WHERE...Cache River near Patterson.\n\n* WHEN...From Thursday evening until further notice.\n\n* IMPACTS...At 10.0 feet, Pastureland and cropland not protected by\nlevees in Jackson and Woodruff counties affected. Water is over\nportions of State Highway 37 and deep along the shoulders of State\nHighway 18 near Grubbs. Water over portions of Woodruff County Road\n775 north of State Highway 260.\n\n* ADDITIONAL DETAILS...\n- At 7:15 PM CST Wednesday the stage was 7.6 feet.\n- Bankfull stage is 9.0 feet.\n- Forecast...The river is expected to rise above flood stage\nThursday evening and continue rising to 10.0 feet Sunday morning.\nAdditional rises are possible thereafter.\n- Flood stage is 9.0 feet.\n- Flood History...This crest compares to a previous crest of 10.0\nfeet on 03/28/2022.\n- http://www.weather.gov/safety/flood",
+                "instruction": "Motorists should not attempt to drive around barricades or drive cars\nthrough flooded areas.\n\nCaution is urged when walking near riverbanks.\n\nRiver forecasts are based on current conditions and rainfall\nforecasted to occur over the next 24 hours. During periods of\nflooding...Evening forecasts are reissued with updated rainfall\nforecasts.\n\nObserved and forecasted stage data plots are available on our\nAdvanced Hydrologic Prediction Service web page at...\nwww.weather.gov/lzk\n\nUnder the Current Conditions section...Select River and Lakes AHPS.\n\nThe next statement will be issued Thursday morning at 745 AM CST.",
+                "response": "Avoid",
+                "note": null,
+                "parameters": {
+                    "AWIPSidentifier": [
+                        "FLSLZK"
+                    ],
+                    "WMOidentifier": [
+                        "WGUS84 KLZK 100141"
+                    ],
+                    "NWSheadline": [
+                        "FLOOD WARNING NOW IN EFFECT FROM THURSDAY EVENING UNTIL FURTHER NOTICE"
+                    ],
+                    "BLOCKCHANNEL": [
+                        "EAS",
+                        "NWEM",
+                        "CMAS"
+                    ],
+                    "EAS-ORG": [
+                        "WXR"
+                    ],
+                    "VTEC": [
+                        "/O.EXT.KLZK.FL.W.0015.261211T0000Z-000000T0000Z/"
+                    ],
+                    "expiredReferences": [
+                        "w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.794c4297ca843b03fed1702e6a2db401af59d2dd.001.1,2026-12-08T18:26:00-06:00 w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.4098bdc899896f7aaae814216dc8f257d542afb6.001.1,2026-12-08T10:44:00-06:00 w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.cfba4d85dc2e5eb36a44c4f42da057c0d70bd06c.001.1,2026-12-07T21:15:00-06:00 w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.285164ba151d45897db9b8e0e7e2155847e9da27.001.1,2026-12-07T10:33:00-06:00 w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.1e2d82ead9505547851e02be585cc14321f6bea0.001.1,2026-12-06T20:22:00-06:00"
+                    ]
+                },
+                "scope": "Public",
+                "code": "IPAWSv1.0",
+                "language": "en-US",
+                "web": "http://www.weather.gov",
+                "eventCode": {
+                    "SAME": [
+                        "FLS"
+                    ],
+                    "NationalWeatherService": [
+                        "FLW"
+                    ]
+                }
+            }
+        }
+    ],
+    "title": "Current watches, warnings, and advisories for 35.211 N, 91.241 W",
+    "updated": "2026-12-10T09:53:39+00:00"
+}

@@ -19,6 +19,7 @@
 
 | 文档 | 内容 |
 |---|---|
+| [alerts.md](alerts.md) | 天气预警：数据从哪来、怎么判断覆盖到这里、卡片怎么显示、覆盖范围和决定不做的地区 |
 | [plan-b-local.md](plan-b-local.md) | 本地订正的方案（B 方案）。开头的方框列出了后来每次回测的改动 |
 | [current-weights.md](current-weights.md) | 测试权重的来历（"现在"里的观测权重仍按此文第 2 节的实测） |
 | [../native/README.md](../native/README.md) | 原生程序的结构、构建、测试、安装、调试参数 |

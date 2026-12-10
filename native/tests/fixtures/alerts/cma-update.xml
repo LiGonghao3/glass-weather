@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<alert xmlns="urn:oasis:names:tc:emergency:cap:1.2">
+	<identifier>14062341600000_20261210165400</identifier>
+	<sender>Youyu_County_Meteorological_Observatory</sender>
+	<sent>2026-12-10T16:54:00+08:00</sent>
+	<status>Actual</status>
+	<msgType>Update</msgType>
+	<scope>Public</scope>
+	<note></note>
+	<references>Youyu_County_Meteorological_Observatory,14062341600000_20261205075600,2026-12-10T16:54:00+08:00</references>
+	<info>
+		<language>en-US</language>
+		<category>Met</category>
+		<event>Icy Road</event>
+		<urgency>Unknown</urgency>
+		<severity>Severe</severity>
+		<certainty>Unknown</certainty>
+		<effective>2026-12-10T16:55:33+08:00</effective>
+		<senderName>yyxqxj</senderName>
+		<headline>Youyu County Meteorological Observatory issues orange warning for road icing [Level II/Severe]</headline>
+		<description>At 16:54 on December 10, 2026, the Youyu County Meteorological Observatory continued to issue an orange warning signal for road icing, with the warning area covering all townships, towns (streets). Due to the influence of snow on the ground, it is expected that there will be road icing in the warning area that has a significant impact on traffic within the next 24 hours. Please prepare relevant units and personnel for prevention. Defense guidelines: 1. Traffic, public security and other departments should do a good job in emergency response to road icing according to their responsibilities; Drivers must take anti-skid measures, obey commands, and drive slowly; Three pedestrians should pay attention to anti-skid when going out.</description>
+		<instruction></instruction>
+		<area>
+			<areaDesc>Youyu County</areaDesc>
+			<geocode>
+				<valueName>CPEAS Geographic Code</valueName>
+				<value>140623000000</value>
+			</geocode>
+		</area>
+	</info>
+	<info>
+		<language>zh-CN</language>
+		<category>Met</category>
+		<event>道路结冰</event>
+		<urgency>Unknown</urgency>
+		<severity>Severe</severity>
+		<certainty>Unknown</certainty>
+		<effective>2026-12-10T16:55:33+08:00</effective>
+		<senderName>yyxqxj</senderName>
+		<headline>右玉县气象台发布道路结冰橙色预警[Ⅱ级/严重]</headline>
+		<description>右玉县气象台2026年12月10日16时54分继续发布道路结冰橙色预警信号，预警区域：所有乡、镇（街道）。受地面积雪影响，预计未来24小时内预警区域有对交通有较大影响的道路结冰。请有关单位和人员做好防范准备。防御指南：1交通、公安等部门要按照职责做好道路结冰应急工作；2驾驶人员必须采取防滑措施，听从指挥，慢速行使；3行人出门注意防滑。</description>
+		<area>
+			<areaDesc>右玉县</areaDesc>
+			<geocode>
+				<valueName>CPEAS Geographic Code</valueName>
+				<value>140623000000</value>
+			</geocode>
+		</area>
+	</info>
+</alert>
