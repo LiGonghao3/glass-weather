@@ -1,7 +1,7 @@
 // Multi-source fusion: weighted means with robust outlier rejection for numbers,
 // weighted voting for conditions ("better to over-report rain than miss it").
 // Design notes: docs/fusion-design.md. Test evidence: docs/backtest-2026-11-19.md.
-const { CATEGORIES, windDirZh, beaufort } = require('../codes');
+const { CATEGORIES, DETAIL_ORDER, windDirZh, beaufort } = require('../codes');
 const {
   BASE_WEIGHTS, WEIGHTS_ARE_TEST, LAPSE, MAX_OBS_AGE_MIN, forecastWeight, modelMeanVar, obsVar, obsToModelRatio, OBS_WEIGHTING,
 } = require('./priors');
@@ -77,6 +77,27 @@ function fuseCategory(items, wetShare = 0.4) {
   return Object.keys(score).sort((a, b) => score[b] - score[a] || CATEGORIES[b].sev - CATEGORIES[a].sev)[0];
 }
 
+// items: [{cat, detail, w}], cat: the fused category. The finer word (docs/settings-i18n.md 6.1) shown only when most of
+// the weight that voted for `cat` also gives that detail; sources without one count as "plain", and plain wins ties, so
+// one source alone never adds a stronger claim (大暴雨) to what the others say.
+function catAndDetail(items, wetShare) {
+  const cat = fuseCategory(items, wetShare);
+  return { cat, detail: fuseDetail(items, cat) };
+}
+
+function fuseDetail(items, cat) {
+  if (!cat) return null;
+  const score = new Map([[null, 0]]);
+  for (const i of items) if (i.cat === cat && i.w > 0) score.set(i.detail || null, (score.get(i.detail || null) || 0) + i.w);
+  let best = null;
+  for (const [d, w] of score) {
+    if (d === null) continue;
+    const b = score.get(best);
+    if (w > b + 1e-9 || (best !== null && Math.abs(w - b) <= 1e-9 && DETAIL_ORDER.indexOf(d) > DETAIL_ORDER.indexOf(best))) best = d;
+  }
+  return best;
+}
+
 // which error model a current-conditions field uses (priors.js MODEL_CURRENT / OBS)
 const ERR_FIELD = { temp: 'temp', feels: 'temp', humidity: 'humidity', wind: 'wind', windDeg: 'wind', pressure: 'pressure' };
 
@@ -116,7 +137,7 @@ function fuse(sources, { userWeights = {}, now = Date.now(), tzOffset = 0, eleva
       max: fuseNumber(pick('max'), 'max').value,
       min: fuseNumber(pick('min'), 'min').value,
       pop: fuseNumber(pick('pop'), 'pop').value,
-      cat: fuseCategory(L.map(x => ({ cat: x.d.cat, w: wf(x.src) })), PRECIP_CALL.dailyWetShare),
+      ...catAndDetail(L.map(x => ({ cat: x.d.cat, detail: x.d.detail, w: wf(x.src) })), PRECIP_CALL.dailyWetShare),
       sunrise: qw?.sunrise || om.sunrise, sunset: qw?.sunset || om.sunset,
       uv: fuseNumber(pick('uv'), 'uv').value,
     };
@@ -144,7 +165,7 @@ function fuse(sources, { userWeights = {}, now = Date.now(), tzOffset = 0, eleva
       t,
       temp: fuseNumber(L.map(x => ({ v: x.h.temp, w: wf(x.src) * (x.h.lw ?? 1), s: x.src.source })), 'temp').value,
       pop: fuseNumber(L.map(x => ({ v: x.h.pop, w: wf(x.src), s: x.src.source })), 'pop').value,
-      cat: fuseCategory(L.map(x => ({ cat: x.h.cat, w: wf(x.src) })), PRECIP_CALL.hourlyWetShare),
+      ...catAndDetail(L.map(x => ({ cat: x.h.cat, detail: x.h.detail, w: wf(x.src) })), PRECIP_CALL.hourlyWetShare),
       isDay: isDayAt(t),
     };
   });
@@ -192,14 +213,16 @@ function fuse(sources, { userWeights = {}, now = Date.now(), tzOffset = 0, eleva
   const windDeg = fuseAngle(field('windDeg'));
   const qwc = C.find(s => s.source === 'qw' && !s.staleAgeMs)?.current;
   const tempRejected = new Set(temp.rejected);
-  const cat = fuseCategory(C.filter(s => !tempRejected.has(s.source)).map(s => ({ cat: s.current.cat, w: wc(s) })));
+  const votes = C.filter(s => !tempRejected.has(s.source)).map(s => ({ cat: s.current.cat, detail: s.current.detail, w: wc(s) }));
+  const cat = fuseCategory(votes);
+  const detail = fuseDetail(votes, cat);
   const current = C.length ? {
     temp: temp.value, spread: temp.n > 1 ? temp.spread : null, n: temp.n,
     feels: fuseNumber(field('feels'), 'feels').value,
     humidity: fuseNumber(field('humidity'), 'humidity').value,
     pressure: fuseNumber(field('pressure'), 'pressure').value,
     wind, windDeg, windDir: windDirZh(windDeg), windScale: beaufort(wind),
-    cat, catZh: cat ? (qwc && qwc.cat === cat && qwc.text ? qwc.text : CATEGORIES[cat].zh) : '',
+    cat, detail, catZh: cat ? (qwc && qwc.cat === cat && qwc.text ? qwc.text : CATEGORIES[cat].zh) : '',
     uv: qwc?.uv ?? daily[0]?.uv ?? null, visibility: qwc?.visibility ?? null,
     isDay: isDayAt(now),
   } : null;
@@ -256,4 +279,4 @@ function fuse(sources, { userWeights = {}, now = Date.now(), tzOffset = 0, eleva
   return { current, hourly, daily, tzOffset, sources: report, testWeights: WEIGHTS_ARE_TEST };
 }
 
-module.exports = { fuse, BASE_WEIGHTS, fuseNumber, fuseCategory, staleFactor, SANE };
+module.exports = { fuse, BASE_WEIGHTS, fuseNumber, fuseCategory, fuseDetail, staleFactor, SANE };

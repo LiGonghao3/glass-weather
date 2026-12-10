@@ -1,6 +1,6 @@
 // node test/fusion.test.js — robustness checks for the fusion engine (no network, no Electron)
 const assert = require('node:assert');
-const { fuse, fuseNumber, staleFactor, fuseCategory } = require('../src/core/fusion/fuse');
+const { fuse, fuseNumber, staleFactor, fuseCategory, fuseDetail } = require('../src/core/fusion/fuse');
 const { applyNowcast } = require('../src/core/fusion/nowcast');
 const P = require('../src/core/fusion/priors.json');
 
@@ -280,6 +280,22 @@ t('per-horizon shares: the real temperature weights, with skill factors, rejecti
     assert.equal(share(four, 'om_cma')[k], 0);
     assert.ok(Math.abs(four.reduce((a, s) => a + share(four, s.source)[k], 0) - 1) < 1e-9);
   }
+});
+
+t('fuseDetail: the finer word needs most of the weight behind the fused category; plain wins ties', () => {
+  const { fromWmo, detailFromWmo, detailFromQWeather, fromQWeather } = require('../src/core/codes');
+  // every detail comes with the category of the same code
+  assert.equal(fromWmo(82), 'storm'); assert.equal(detailFromWmo(82), 'heavyShower');
+  assert.equal(fromWmo(99), 'thunder'); assert.equal(detailFromWmo(99), 'thunderHail');
+  assert.equal(detailFromWmo(61), null); assert.equal(detailFromWmo(53), null);
+  assert.equal(fromQWeather(512), 'haze'); assert.equal(detailFromQWeather(512), 'heavyHaze');
+  assert.equal(detailFromQWeather(305), null); assert.equal(detailFromQWeather(undefined), null);
+  const v = (cat, detail, w = 1) => ({ cat, detail, w });
+  assert.equal(fuseDetail([v('thunder', 'thunderHail'), v('thunder', 'thunderHail'), v('thunder', null)], 'thunder'), 'thunderHail');
+  assert.equal(fuseDetail([v('thunder', 'thunderHail'), v('thunder', null)], 'thunder'), null, 'one against one: plain');
+  assert.equal(fuseDetail([v('thunder', 'thunderHail', 3), v('rain', null, 5)], 'thunder'), 'thunderHail', 'only voters for the category count');
+  assert.equal(fuseDetail([v('heavyRain', 'heavyShower'), v('heavyRain', 'extremeRain')], 'heavyRain'), 'extremeRain', 'tie: the more severe word');
+  assert.equal(fuseDetail([v('rain', 'x')], null), null);
 });
 
 t('fuseCategory: rain needs 50 % of the weight for an hour and 70 % for a day (backtest #5)', () => {

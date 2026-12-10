@@ -47,6 +47,38 @@ function fromWmo(code) {
   return 'overcast';
 }
 
+// Finer weather words under the categories (docs/settings-i18n.md 6.1). Display only: fusion votes on `cat` and then
+// picks a detail among the sources that voted for the winning category (fuse.js fuseDetail). Each detail is produced
+// together with its category from the same source code, so the two always agree. Ordered from mild to severe (tie-breaks).
+const DETAIL_ORDER = ['mist', 'moderateHaze', 'floatingDust', 'lightShower', 'snowGrains', 'freezingDrizzle', 'denseFog',
+  'freezingFog', 'heavyHaze', 'blowingSand', 'sleetShower', 'snowShower', 'heavyShower', 'severeFog', 'severeHaze', 'sandstorm',
+  'heavyThunder', 'thunderHail', 'severeSandstorm', 'heavyStorm', 'severeStorm', 'extremeRain'];
+
+// WMO code → detail (null when the category says it all). 51–55 stay plain light rain (backtest #5).
+function detailFromWmo(code) {
+  const c = Number(code);
+  if (c === 48) return 'freezingFog';
+  if (c === 56 || c === 57) return 'freezingDrizzle';
+  if (c === 77) return 'snowGrains';
+  if (c === 80) return 'lightShower';
+  if (c === 82) return 'heavyShower';
+  if (c === 85 || c === 86) return 'snowShower';
+  if (c === 96 || c === 99) return 'thunderHail';
+  return null;
+}
+
+// QWeather code → detail. Ranges like 小到中雨 (314–318) are forecaster summaries and stay plain.
+const QW_DETAIL = {
+  301: 'heavyShower', 351: 'heavyShower', 303: 'heavyThunder', 304: 'thunderHail', 308: 'extremeRain', 311: 'heavyStorm',
+  312: 'severeStorm', 406: 'sleetShower', 456: 'sleetShower', 407: 'snowShower', 457: 'snowShower', 500: 'mist',
+  509: 'denseFog', 510: 'severeFog', 515: 'severeFog', 511: 'moderateHaze', 512: 'heavyHaze', 513: 'severeHaze',
+  503: 'blowingSand', 504: 'floatingDust', 507: 'sandstorm', 508: 'severeSandstorm',
+};
+function detailFromQWeather(code) {
+  const c = Number(code);
+  return Number.isFinite(c) ? QW_DETAIL[c] ?? null : null;
+}
+
 // QWeather icon/condition codes, with a text fallback
 function fromQWeather(code, text) {
   const c = Number(code);
@@ -165,4 +197,5 @@ function dailyCat(hourly, date, tzOffset = 0) {
   return SKY_OF_RANK[day[Math.floor((day.length - 1) / 2)]];
 }
 
-module.exports = { CATEGORIES, fromWmo, fromQWeather, fromText, windDirZh, beaufort, aqiCategory, COMPASS_ZH, dailyCat };
+module.exports = { CATEGORIES, DETAIL_ORDER, fromWmo, fromQWeather, fromText, detailFromWmo, detailFromQWeather, windDirZh, beaufort,
+  aqiCategory, COMPASS_ZH, dailyCat };

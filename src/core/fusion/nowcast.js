@@ -18,7 +18,7 @@ function applyNowcast(current, minutely, now = Date.now()) {
   const mm = Math.max(...wet.map((m) => m.precip));
   const snowy = wet.some((m) => m.type === 'snow') || (current.temp != null && current.temp <= 0.5 && !wet.some((m) => m.type === 'rain'));
   const cat = snowy ? snowCat(mm) : rainCat(mm);
-  return { ...current, cat, catZh: CATEGORIES[cat].zh, catFrom: 'nowcast' };
+  return { ...current, cat, detail: null, catZh: CATEGORIES[cat].zh, catFrom: 'nowcast' };
 }
 
 module.exports = { applyNowcast };

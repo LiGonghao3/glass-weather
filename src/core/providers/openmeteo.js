@@ -1,4 +1,4 @@
-const { fromWmo, dailyCat } = require('../codes');
+const { fromWmo, detailFromWmo, dailyCat } = require('../codes');
 const http = require('../http');
 
 // `upstream` = which model family the data really comes from. Sources of one family share one vote in the fusion
@@ -67,7 +67,7 @@ function currentFromHourly(hourly, now) {
   return {
     time: now, temp: lerp('temp'), feels: lerp('feels'), humidity: lerp('humidity'), wind: lerp('wind'),
     windDeg: near.windDeg, gust: lerp('gust'), pressure: lerp('pressure'), precip: near.precip,
-    cat: near.cat, isDay: near.isDay,
+    cat: near.cat, detail: near.detail, isDay: near.isDay,
   };
 }
 
@@ -81,6 +81,7 @@ function parseModel(j, key, now) {
   const hourly = (h.time || []).map((t, i) => ({
     t: toEpoch(t), temp: num(hv.temperature_2m[i]), humidity: num(hv.relative_humidity_2m[i]), feels: num(hv.apparent_temperature[i]),
     cat: hv.weather_code[i] == null ? null : fromWmo(hv.weather_code[i]),
+    detail: hv.weather_code[i] == null ? null : detailFromWmo(hv.weather_code[i]),
     pop: num(hv.precipitation_probability[i]), precip: num(hv.precipitation[i]), pressure: num(hv.pressure_msl[i]),
     wind: num(hv.wind_speed_10m[i]), windDeg: num(hv.wind_direction_10m[i]), gust: num(hv.wind_gusts_10m[i]),
     isDay: hv.is_day[i] == null ? null : !!hv.is_day[i],
@@ -89,11 +90,17 @@ function parseModel(j, key, now) {
   // a model whose hourly run ends mid-day would report a partial day's max/min: keep only fully covered days
   const hoursPerDate = {};
   (h.time || []).forEach((t, i) => { if (hv.temperature_2m[i] != null) hoursPerDate[t.slice(0, 10)] = (hoursPerDate[t.slice(0, 10)] || 0) + 1; });
+  const dayOf = (date, i) => {
+    const fromHours = dailyCat(hourly, date, off);
+    if (fromHours) return { cat: fromHours, detail: null };
+    const code = dv.weather_code[i];
+    return code == null ? { cat: null, detail: null } : { cat: fromWmo(code), detail: detailFromWmo(code) };
+  };
   const daily = (d.time || []).map((date, i) => ({
     date, max: num(dv.temperature_2m_max[i]), min: num(dv.temperature_2m_min[i]),
     // daytime median of this model's own hours (codes.js dailyCat, backtest #4); Open-Meteo's daily code is the day's
-    // worst hour and is only the fallback when the hours are missing
-    cat: dailyCat(hourly, date, off) ?? (dv.weather_code[i] == null ? null : fromWmo(dv.weather_code[i])),
+    // worst hour and is only the fallback when the hours are missing (and then also gives the detail)
+    ...dayOf(date, i),
     pop: num(dv.precipitation_probability_max[i]),
     sunrise: dv.sunrise[i] ? toEpoch(dv.sunrise[i]) : null, sunset: dv.sunset[i] ? toEpoch(dv.sunset[i]) : null,
     uv: num(dv.uv_index_max[i]),

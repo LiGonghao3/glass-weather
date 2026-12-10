@@ -1,6 +1,6 @@
 // QWeather (和风天气) client: v1 weather + air quality, v7 minutely precipitation, v2 GeoAPI.
 // Auth: per-developer API Host + `X-QW-Api-Key` header.
-const { fromQWeather } = require('../codes');
+const { fromQWeather, detailFromQWeather } = require('../codes');
 const http = require('../http');
 
 const num = v => (v == null || v === '' || Number.isNaN(Number(v)) ? null : Number(v));
@@ -49,11 +49,12 @@ async function fetchForecast(cfg, loc, tzOffset = 0) {
     wind: kmh(cur.wind?.speed), windDeg: num(cur.wind?.direction?.degree), windScale: num(cur.wind?.scale),
     gust: kmh(cur.windGust), pressure: val(cur.pressure), precip: val(cur.precipitation?.amount),
     visibility: val(cur.visibility), uv: num(cur.uvIndex),
-    cat: fromQWeather(cur.condition?.code, cur.condition?.text), text: cur.condition?.text || null,
+    cat: fromQWeather(cur.condition?.code, cur.condition?.text), detail: detailFromQWeather(cur.condition?.code),
+    text: cur.condition?.text || null,
   } : null;
   const hourly = (hr?.hours || []).map(h => ({
     t: Date.parse(h.forecastTime), temp: val(h.temperature),
-    cat: fromQWeather(h.condition?.code, h.condition?.text),
+    cat: fromQWeather(h.condition?.code, h.condition?.text), detail: detailFromQWeather(h.condition?.code),
     pop: pct(num(h.precipitation?.probability)), precip: val(h.precipitation?.amount),
   })).filter(x => x.temp != null && Number.isFinite(x.t));
   const daily = (dy?.days || []).map(d => {
@@ -61,7 +62,8 @@ async function fetchForecast(cfg, loc, tzOffset = 0) {
     const pops = [num(day.precipitation?.probability), num(night.precipitation?.probability)].filter(v => v != null);
     return {
       date: localDate(d.forecastStartTime), max: val(d.temperatureMax), min: val(d.temperatureMin),
-      cat: fromQWeather(day.condition?.code, day.condition?.text), text: day.condition?.text || null,
+      cat: fromQWeather(day.condition?.code, day.condition?.text), detail: detailFromQWeather(day.condition?.code),
+      text: day.condition?.text || null,
       pop: pops.length ? pct(Math.max(...pops)) : null,
       sunrise: d.astro?.sunrise ? Date.parse(d.astro.sunrise) : null,
       sunset: d.astro?.sunset ? Date.parse(d.astro.sunset) : null,
