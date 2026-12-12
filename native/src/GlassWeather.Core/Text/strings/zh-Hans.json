@@ -123,7 +123,7 @@
   "card.sources.spread.one": " · {n} 个数据源 ±{spread}°",
   "card.sources.spread.other": " · {n} 个数据源 ±{spread}°",
   "card.sources.stale": "沿用旧数据：{list}",
-  "card.sources.weighted": "数据源（按权重）：{list}",
+  "card.sources.weighted": "按权重的数据源：{list}",
   "card.toast.locked": "位置已锁定 · 右键解锁",
   "card.today": "今天",
   "card.updated.hours.one": "{n} 小时前更新",

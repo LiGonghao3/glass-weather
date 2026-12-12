@@ -23,6 +23,20 @@ internal static class CardType
         Caption = new(11),      // block headings, tags, alert time and issuer, hours, source footer
         Small = new(10);        // metric names and notes, units, chart axis, precipitation chances
     public const float DisplayTracking = -2, HeadingTracking = .3f;
+
+    /// <summary>Han, kana and hangul blur below 11 px at 100 % scaling, where Latin at 10 px stays crisp.</summary>
+    public static readonly TextSize CjkMinimum = Caption;
+
+    /// <summary>The size a string is drawn at: <paramref name="size"/>, raised to <see cref="CjkMinimum"/> when the
+    /// string contains CJK characters.</summary>
+    public static TextSize For(TextSize size, string text)
+    {
+        if (size.Px >= CjkMinimum.Px) return size;
+        foreach (var ch in text)
+            if ((int)ch is >= 0x1100 and <= 0x11FF or >= 0x2E80 and <= 0x9FFF or >= 0xAC00 and <= 0xD7AF or >= 0xF900 and <= 0xFAFF)
+                return CjkMinimum;
+        return size;
+    }
 }
 
 /// <summary>The context menu follows the system ramp, like the settings window.</summary>

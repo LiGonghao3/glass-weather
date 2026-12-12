@@ -191,9 +191,9 @@ internal sealed class SourcesPage(SettingsContext ctx) : Page(ctx)
                     dz != 0 ? Tr.T("src.obs.height", ("dz", (dz > 0 ? "+" : "−") + Tr.Num(Math.Abs(dz)))) : null,
                     Tr.T("common.minAgo", ("n", Math.Round(o.Num("ageMin") ?? 0))),
                 };
-                name.Children.Add(Wrap(Tr.T("src.obs", ("where", string.Join(" · ", parts.OfType<string>()))), Ramp.Caption, "Fg2"));
+                name.Children.Add(Wrap(KeepUnits(Tr.T("src.obs", ("where", string.Join(" · ", parts.OfType<string>())))), Ramp.Caption, "Fg2"));
             }
-            if (BiasLine(s.Get("bias"), units) is { } bias) name.Children.Add(Wrap(bias, Ramp.Caption, "Fg2"));
+            if (BiasLine(s.Get("bias"), units) is { } bias) name.Children.Add(Wrap(KeepUnits(bias), Ramp.Caption, "Fg2"));
             var temp = now && s.Num("temp") is { } t && status != "failed" ? Tr.Num(units.TempValue(t), 1) + "°" : "";
             var statusCell = Cell(text, brush, Ramp.Caption);
             var error = s.Text("error");
@@ -228,6 +228,9 @@ internal sealed class SourcesPage(SettingsContext ctx) : Page(ctx)
         var line = string.Join(" · ", parts);
         return where != null ? Tr.T("src.bias.line", ("parts", line), ("where", where)) : Tr.T("src.bias.lineShort", ("parts", line));
     }
+
+    // "14 km", "17 分钟前": a number stays on the line of the word after it (no-break space instead of a space)
+    private static string KeepUnits(string text) => System.Text.RegularExpressions.Regex.Replace(text, @"(?<=\d) (?=\S)", "\u00A0");
 
     private static string Signed(double v, int decimals = 1)
     {

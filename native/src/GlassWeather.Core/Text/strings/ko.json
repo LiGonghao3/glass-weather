@@ -72,7 +72,7 @@
   "aqi.6": "위험",
   "banner.backup": "설정 파일이 손상되어 백업에서 복원했습니다.",
   "banner.defaults": "설정 파일이 손상되어 기본 설정으로 복원했습니다. 원본 파일은 데이터 폴더에 있습니다.",
-  "card.air.usStandard": "{text} (미국 기준)",
+  "card.air.usStandard": "{text} (미국)",
   "card.aqi.separator": " · ",
   "card.daily.title": "7일 예보",
   "card.detail.airQuality": "대기질",

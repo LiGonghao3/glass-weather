@@ -572,6 +572,7 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
     private (float Width, float Height) Measure(string text, TextSize size, float width, FontWeight weight = FontWeight.Normal, bool wrap = false)
     {
         var lang = Fonts.ResolveLanguage(text, Tr.Current);
+        size = CardType.For(size, text);
         using var layout = write.CreateTextLayout(text, FormatFor(size, weight, wrap, lang), width, 2048);
         var m = layout.Metrics;
         return (m.WidthIncludingTrailingWhitespace, m.Height);
@@ -582,6 +583,7 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
     {
         if (string.IsNullOrEmpty(text) || w <= 0) return (0, wrap ? 14 : h);
         var lang = Fonts.ResolveLanguage(text, Tr.Current);
+        size = CardType.For(size, text);
         // h is the CSS line-height: the line is centred in it, but glyphs taller than it are NOT clipped (CSS overflow is
         // visible). A 58 px digit has a ~77 px line, so clipping to h used to cut the bottom of the temperature.
         using var layout = write.CreateTextLayout(text, FormatFor(size, weight, wrap, lang), w, 2048);

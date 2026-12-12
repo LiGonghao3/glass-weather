@@ -123,7 +123,7 @@
   "card.sources.spread.one": " · {n} 個資料來源 ±{spread}°",
   "card.sources.spread.other": " · {n} 個資料來源 ±{spread}°",
   "card.sources.stale": "沿用舊資料：{list}",
-  "card.sources.weighted": "資料來源（依權重）：{list}",
+  "card.sources.weighted": "依權重的資料來源：{list}",
   "card.toast.locked": "位置已鎖定 · 按右鍵解鎖",
   "card.today": "今天",
   "card.updated.hours.one": "{n} 小時前更新",
