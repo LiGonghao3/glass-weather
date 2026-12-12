@@ -13,3 +13,5 @@ tools/e2e/probe-main.log
 
 # weight-training data (raw downloads, archives, pairs) — never committed
 /data/
+
+__pycache__/

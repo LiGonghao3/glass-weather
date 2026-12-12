@@ -318,7 +318,12 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
         var low = days.Min(d => d.Num("min") ?? 0);
         var high = days.Max(d => d.Num("max") ?? 0);
         var range = Math.Max(1, high - low);
-        const float trackX = InnerX + 38 + 26 + 34 + 30, trackWidth = InnerWidth - 38 - 26 - 34 - 30 - 30;
+        // The temperature columns grow to the widest value shown (e.g. "-13°"), taking the room from the bar.
+        const float minX = InnerX + 38 + 26 + 34;
+        var minWidth = Math.Max(22, days.Max(d => Measure(Temp(d.Num("min")) + "°", CardType.Body, 4096).Width));
+        var maxWidth = Math.Max(30, days.Max(d => Measure(Temp(d.Num("max")) + "°", CardType.Body, 4096, FontWeight.SemiBold).Width + 8));
+        var trackX = minX + minWidth + 8;
+        var trackWidth = InnerX + InnerWidth - maxWidth - trackX;
         for (var i = 0; i < days.Length; i++)
         {
             var day = days[i];
@@ -330,8 +335,8 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
             Svg(ForecastIcon(day, true), InnerX + 38, row + 3, 24);
             if (day.Num("pop") >= ChanceShownFrom)
                 Text(Value(day.Num("pop")) + "%", InnerX + 64, row, 34, 30, CardType.Small, FontWeight.Normal, Blue);
-            Text(Temp(min) + "°", InnerX + 98, row, 22, 30, CardType.Body, FontWeight.Normal, Fg2, TextAlignment.Trailing);
-            Text(Temp(max) + "°", trackX + trackWidth, row, 30, 30, CardType.Body, FontWeight.SemiBold, White, TextAlignment.Trailing);
+            Text(Temp(min) + "°", minX, row, minWidth, 30, CardType.Body, FontWeight.Normal, Fg2, TextAlignment.Trailing);
+            Text(Temp(max) + "°", trackX + trackWidth, row, maxWidth, 30, CardType.Body, FontWeight.SemiBold, White, TextAlignment.Trailing);
             var ty = row + 12.5f;
             RoundRect(trackX, ty, trackWidth, 5, 3, Chip);
             var a = (float)(((min ?? 0) - low) / range);
