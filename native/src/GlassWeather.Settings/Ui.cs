@@ -188,21 +188,44 @@ internal static class Ui
         return g;
     }
 
+    /// <summary>Text tabs over a hairline; the 2 px accent underline is one bar that slides to the selected tab.</summary>
     public static Border Tabs(FrameworkElement owner, IEnumerable<(string Id, string Label)> tabs, string selected, Action<string> onSelect)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal };
+        var overlay = new Canvas { IsHitTestVisible = false };
+        var underline = new Border { Height = TabUnderline, Visibility = Visibility.Hidden };
+        underline.SetResourceReference(Border.BackgroundProperty, "Accent");
+        overlay.Children.Add(underline);
+        var slide = new SlidingIndicator(underline, Orientation.Horizontal);
+        void Place(FrameworkElement tab, bool animate, bool relayout = false)
+        {
+            if (tab.ActualWidth == 0) return;   // not laid out yet; SizeChanged places it
+            var at = tab.TranslatePoint(new Point(0, 0), overlay);
+            Canvas.SetTop(underline, at.Y + tab.ActualHeight - TabUnderline);
+            if (relayout) slide.Retarget(at.X, tab.ActualWidth);
+            else slide.MoveTo(at.X, tab.ActualWidth, animate);
+        }
         var group = Guid.NewGuid().ToString("N");
         foreach (var (id, label) in tabs)
         {
             var tab = new RadioButton { Content = label, GroupName = group, IsChecked = id == selected, Style = (Style)owner.FindResource("TabButton") };
             var value = id;
-            tab.Checked += (_, _) => onSelect(value);
+            tab.Checked += (_, _) => { Place(tab, animate: true); onSelect(value); };
+            // placed once laid out; any tab changing width (the selected one turns SemiBold, the old one back) moves the
+            // selected tab's place, and a slide under way follows it
+            tab.SizeChanged += (_, _) => { if (row.Children.OfType<RadioButton>().FirstOrDefault(r => r.IsChecked == true) is { } on) Place(on, false, relayout: true); };
+            tab.Loaded += (_, _) => { if (tab.IsChecked == true) Place(tab, animate: false); };
             row.Children.Add(tab);
         }
-        var border = new Border { Child = row, BorderThickness = new(0, 0, 0, 1), Margin = new(0, 0, 0, 2) };
+        var grid = new Grid();
+        grid.Children.Add(row);
+        grid.Children.Add(overlay);
+        var border = new Border { Child = grid, BorderThickness = new(0, 0, 0, 1), Margin = new(0, 0, 0, 2) };
         border.SetResourceReference(Border.BorderBrushProperty, "Line");
         return border;
     }
+
+    private const double TabUnderline = 2;
 
     /// <summary>A collapsed section with a disclosure triangle.</summary>
     public static StackPanel Details(string summary, params UIElement[] content)

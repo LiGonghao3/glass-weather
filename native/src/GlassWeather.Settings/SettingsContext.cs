@@ -120,6 +120,8 @@ internal abstract class Page(SettingsContext ctx)
     protected JsonElement Cfg => Ctx.Cfg;
     protected Window Owner => Ctx.Window;
 
+    public bool IsBuilt => view != null;
+
     public StackPanel View
     {
         get

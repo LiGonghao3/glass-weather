@@ -4,7 +4,6 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Markup;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using GlassWeather.Core;
 using GlassWeather.Core.Storage;
@@ -27,6 +26,7 @@ internal sealed class SettingsWindow : Window
     private readonly Canvas navOverlay = new() { IsHitTestVisible = false };
     private readonly Border indicator = new() { Width = 3, Height = IndicatorHeight, CornerRadius = Radii.NavIndicator, Visibility = Visibility.Hidden };
     private const double IndicatorHeight = 16;
+    private readonly SlidingIndicator slide;
     private readonly ScrollViewer scroller = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
     private readonly StackPanel content = new() { MaxWidth = 720, Margin = new(28, 24, 28, 40) };
     private readonly Border banner = new() { Padding = new(12, 10, 12, 10), Margin = new(0, 0, 0, 14), CornerRadius = Radii.Card, BorderThickness = new(1) };
@@ -38,6 +38,7 @@ internal sealed class SettingsWindow : Window
     public SettingsWindow(ConfigStore config, bool offscreen = false, string? page = null, string? language = null)
     {
         ctx = new SettingsContext(config, offscreen, this);
+        slide = new SlidingIndicator(indicator, Orientation.Vertical);
         Tr.Use(language ?? config.Data.Text("language"));
         if (page != null && Nav.Any(n => n.Id == page)) current = page;
         Width = 860; Height = 640; MinWidth = 640; MinHeight = 480;
@@ -118,7 +119,7 @@ internal sealed class SettingsWindow : Window
             };
             var target = id;
             // build the page first, so building it does not eat the first frames of the slide
-            item.Checked += (_, _) => { Show(target); MoveIndicator(item, animate: true); };
+            item.Checked += (_, _) => { MoveIndicator(item, animate: true); Show(target); };
             nav.Children.Add(item);
         }
         RenderBanner();
@@ -128,63 +129,32 @@ internal sealed class SettingsWindow : Window
         {
             if (nav.Children.OfType<RadioButton>().FirstOrDefault(r => r.IsChecked == true) is { } selected) MoveIndicator(selected, animate: false);
         }, DispatcherPriority.Loaded);
+        // build the other pages while the window is idle, so the first visit to a page does not stall the slide
+        foreach (var (id, _) in Nav) Dispatcher.BeginInvoke(() => { if (!pages.ContainsKey(id)) _ = Page(id).View; }, DispatcherPriority.ApplicationIdle);
     }
 
-    // The bar sits vertically centred on the item. Moving, the leading end goes first and the bar stretches on the way
-    // (Motion.NavLead / NavTrail of the distance at the halfway point), then it settles at its own length.
-    private void MoveIndicator(FrameworkElement item, bool animate)
+    // the bar sits vertically centred on the item
+    private void MoveIndicator(FrameworkElement item, bool animate) =>
+        slide.MoveTo(item.TranslatePoint(new Point(0, 0), navOverlay).Y + (item.ActualHeight - IndicatorHeight) / 2, IndicatorHeight, animate);
+
+    private Page Page(string id)
     {
-        var to = item.TranslatePoint(new Point(0, 0), navOverlay).Y + (item.ActualHeight - IndicatorHeight) / 2;
-        var from = Canvas.GetTop(indicator);
-        indicator.Visibility = Visibility.Visible;
-        if (!animate || double.IsNaN(from) || from == to || !SystemParameters.ClientAreaAnimation)
+        if (pages.TryGetValue(id, out var page)) return page;
+        page = id switch
         {
-            indicator.BeginAnimation(Canvas.TopProperty, null);
-            indicator.BeginAnimation(HeightProperty, null);
-            Canvas.SetTop(indicator, to);
-            indicator.Height = IndicatorHeight;
-            return;
-        }
-        var d = to - from;
-        var down = d > 0;
-        var lead = from + (down ? IndicatorHeight : 0) + d * Motion.NavLead;   // leading end at halfway
-        var trail = from + (down ? 0 : IndicatorHeight) + d * Motion.NavTrail; // trailing end at halfway
-        var midTop = Math.Min(lead, trail);
-        var midHeight = Math.Abs(lead - trail);
-        var half = KeyTime.FromTimeSpan(Motion.NavIndicator / 2);
-        var end = KeyTime.FromTimeSpan(Motion.NavIndicator);
-        var ease = new SineEase { EasingMode = EasingMode.EaseInOut };
-        DoubleAnimationUsingKeyFrames Frames(double start, double mid, double stop) => new()
-        {
-            KeyFrames =
-            {
-                new EasingDoubleKeyFrame(start, KeyTime.FromTimeSpan(TimeSpan.Zero)),
-                new EasingDoubleKeyFrame(mid, half, ease),
-                new EasingDoubleKeyFrame(stop, end, ease),
-            },
+            "locations" => new LocationsPage(ctx), "sources" => new SourcesPage(ctx), "appearance" => new AppearancePage(ctx),
+            "general" => new GeneralPage(ctx), _ => new AboutPage(ctx),
         };
-        // starts from where the bar is now, also halfway through a previous slide; the animations hold their end values
-        // (the base values stay put, so no frame shows the bar at the end before it starts moving)
-        var startTop = Canvas.GetTop(indicator);
-        var startHeight = indicator.ActualHeight > 0 ? indicator.ActualHeight : IndicatorHeight;
-        indicator.BeginAnimation(Canvas.TopProperty, Frames(startTop, midTop, to));
-        indicator.BeginAnimation(HeightProperty, Frames(startHeight, midHeight, IndicatorHeight));
+        return pages[id] = page;
     }
 
     private void Show(string id)
     {
         current = id;
-        if (!pages.TryGetValue(id, out var page))
-        {
-            page = id switch
-            {
-                "locations" => new LocationsPage(ctx), "sources" => new SourcesPage(ctx), "appearance" => new AppearancePage(ctx),
-                "general" => new GeneralPage(ctx), _ => new AboutPage(ctx),
-            };
-            pages[id] = page;
-        }
-        else page.Render();
-        pageHost.Content = page.View;
+        var page = Page(id);
+        var built = page.IsBuilt;
+        pageHost.Content = page.View;   // builds and renders on the first visit
+        if (built) page.Render();
         scroller.ScrollToTop();
     }
 

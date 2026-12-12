@@ -98,7 +98,8 @@
     </Style.Triggers>
   </Style>
 
-  <!-- .tab / .tab.on: text tabs with a 2px accent underline -->
+  <!-- .tab / .tab.on: text tabs; the 2px accent underline is one sliding bar drawn by Ui.Tabs (the transparent bottom
+       border keeps its room) -->
   <Style x:Key="TabButton" TargetType="RadioButton">
     <Setter Property="Foreground" Value="{DynamicResource Fg2}" />
     <Setter Property="FontSize" Value="{x:Static text:FluentType.Body}" />
@@ -114,7 +115,6 @@
           </Border>
           <ControlTemplate.Triggers>
             <Trigger Property="IsChecked" Value="True">
-              <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}" />
               <Setter Property="Foreground" Value="{DynamicResource Fg}" />
               <Setter Property="FontWeight" Value="SemiBold" />
             </Trigger>

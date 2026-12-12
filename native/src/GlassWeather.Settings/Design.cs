@@ -37,13 +37,31 @@ internal static class Radii
         NavIndicator = new(1.5);        // half the selected-page bar's width
 }
 
-/// <summary>Motion (design/foundations.md). Skipped when Windows has animations turned off.</summary>
+/// <summary>Motion (design/foundations.md section 3a). Skipped when Windows has animations turned off.</summary>
 internal static class Motion
 {
-    /// <summary>The selected-page bar sliding to the new page: the leading end goes first and the bar stretches on the
-    /// way, then settles at its own length (like the Windows 11 navigation view).</summary>
-    public static readonly TimeSpan NavIndicator = TimeSpan.FromMilliseconds(300);
+    /// <summary>A selection bar sliding to the new item (<see cref="SlidingIndicator"/>): the leading end moves at once
+    /// over <see cref="SlideLead"/>, the trailing end starts <see cref="SlideTrailDelay"/> later and takes
+    /// <see cref="SlideTrail"/>, so the bar stretches on the way.</summary>
+    public static readonly TimeSpan SlideLead = TimeSpan.FromMilliseconds(280),
+        SlideTrailDelay = TimeSpan.FromMilliseconds(50),
+        SlideTrail = TimeSpan.FromMilliseconds(280);
 
-    /// <summary>Share of the distance each end has covered halfway through: the leading end 3/4, the trailing end 1/4.</summary>
-    public const double NavLead = .75, NavTrail = .25;
+    /// <summary>Fast out, slow in: cubic-bezier(0.2, 0.8, 0.2, 1). About a fifth of the way in the first frame, so the bar
+    /// leaves with the click without jumping, then a long settle. (0.1, 0.9, …) covered 40 % in one frame and read as a jump.</summary>
+    public static double FastOut(double x) => CubicBezier(x, .2, .8, .2, 1);
+
+    private static double CubicBezier(double x, double x1, double y1, double x2, double y2)
+    {
+        if (x <= 0) return 0;
+        if (x >= 1) return 1;
+        static double At(double t, double a, double b) => 3 * a * (1 - t) * (1 - t) * t + 3 * b * (1 - t) * t * t + t * t * t;
+        double lo = 0, hi = 1, u = x;
+        for (var i = 0; i < 30; i++)   // bisection on x(t); 30 steps is far below a pixel
+        {
+            u = (lo + hi) / 2;
+            if (At(u, x1, x2) < x) lo = u; else hi = u;
+        }
+        return At(u, y1, y2);
+    }
 }
