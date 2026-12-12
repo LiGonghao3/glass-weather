@@ -57,7 +57,7 @@ public sealed class StringsTests
             Assert.True(Holes(text).All(mine.Contains), $"{code} {key} drops a placeholder: {table[key]}");
             Assert.True(mine.All(h => Holes(text).Contains(h) || Holes(english[key]).Contains(h)), $"{code} {key} uses an unknown placeholder: {table[key]}");
         }
-        Assert.All(table, p => Assert.False(string.IsNullOrWhiteSpace(p.Value) && p.Key != "card.aqi.separator", $"{code} {p.Key} is empty"));
+        Assert.All(table, p => Assert.False(string.IsNullOrWhiteSpace(p.Value), $"{code} {p.Key} is empty"));
     }
 
     [Fact]

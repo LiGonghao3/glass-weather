@@ -20,7 +20,11 @@ internal readonly record struct CardBounds(float X, float Y, float Width, float 
     public bool Contains(float x, float y) => x >= X && y >= Y && x < X + Width && y < Y + Height;
 }
 
-internal sealed record PanelGeometry(CardPage? Page, float Height, CardBounds Hours, int HourCount, float FooterY)
+/// <summary>A clickable line of the expanded panel (the attribution a data platform asks for), in panel coordinates.</summary>
+internal readonly record struct CardLink(CardBounds Bounds, string Url);
+
+internal sealed record PanelGeometry(CardPage? Page, float Height, CardBounds Hours, int HourCount, float FooterY,
+    IReadOnlyList<CardLink>? Links = null)
 {
     public const float FooterButtonWidth = 28, RefreshX = 262, SettingsX = 298;
     public static PanelGeometry Empty { get; } = new(null, 0, default, 0, 0);
@@ -28,9 +32,9 @@ internal sealed record PanelGeometry(CardPage? Page, float Height, CardBounds Ho
     public float MaxHorizontal => Math.Max(0, HourCount * 44 - 2 - Hours.Width);
 }
 
-internal enum CardAction { None, City, Refresh, Settings }
+internal enum CardAction { None, City, Refresh, Settings, Link }
 internal sealed record CardView(CardPage Page, CardPage? Previous, long SwitchedAt, int Direction, bool Hover, int DotHover,
-    bool DotsHover, CardAction ButtonHover, float Vertical, float Horizontal, long ToastAt)
+    bool DotsHover, CardAction ButtonHover, float Vertical, float Horizontal, long ToastAt, int LinkHover = -1)
 {
     public static CardView Empty { get; } = new(new(null, 0, 0, 0), null, 0, 0, false, -1, false, CardAction.None, 0, 0, 0);
 }

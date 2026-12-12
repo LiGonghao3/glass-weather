@@ -53,4 +53,6 @@
 - **按条款原文署名**：OpenWeatherMap 免费到专业档要求「Weather data provided by OpenWeather」并链接 openweathermap.org；Tomorrow.io 要求「Powered by Tomorrow.io」。署名原文不翻译。
 - **新接入一个数据源**：先查它的许可证和条款里的署名要求，加进上面对应的一组，再在这里登记。
 
-未解决：OpenWeatherMap 的条款还要求在显示数据的地方附它的标志，Tomorrow.io 要求署名在数据附近；目前只在「关于」页署名，卡片页脚的数据源列表里有平台名称。
+- **卡片上的署名**：Tomorrow.io 要求「Powered by Tomorrow.io」醒目地放在数据旁边、点击打开 tomorrow.io；OpenWeatherMap 要求在应用看得见的地方放文字、openweathermap.org 链接和标志。所以这一页用到它们的数据时，展开后的页脚在「按权重的数据源」下面各加一行署名原文（11 px，白 72%，比数据源列表亮一档），鼠标悬停出现下划线，点击用默认浏览器打开。代码在 `CardPainter.Attributions`。
+
+未解决：OpenWeatherMap 还要求放它的标志。官方标志的下载地址和使用规则（能否改成白色、最小尺寸）没查到，品牌页 openweather.co.uk/brand 返回 404；拿到官方素材和规则之前不放，也不自己画仿制品。

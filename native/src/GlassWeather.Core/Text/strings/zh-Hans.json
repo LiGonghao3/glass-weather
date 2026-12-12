@@ -72,8 +72,6 @@
   "aqi.6": "严重污染",
   "banner.backup": "配置文件损坏，已从备份恢复。",
   "banner.defaults": "配置文件损坏，已恢复默认设置。原文件在数据文件夹里。",
-  "card.air.usStandard": "{text} (美标)",
-  "card.aqi.separator": " · ",
   "card.daily.title": "7 日预报",
   "card.detail.airQuality": "空气质量",
   "card.detail.colder": "比实际更冷",

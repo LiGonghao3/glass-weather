@@ -339,42 +339,42 @@
     "zh": "优",
     "en": "Good",
     "maxChars": 24,
-    "note": "空气质量指数（中国 AQI）一级：优"
+    "note": "空气质量指数（中国 AQI）一级：优。要放进详情格子（约 76 px，西文 10 px、中日韩 11 px），宁可用短的常用说法"
   },
   "aqi.2": {
     "where": "Widget -> Compact AQI metric & Expanded Air Quality tile",
     "zh": "良",
     "en": "Moderate",
     "maxChars": 24,
-    "note": "空气质量指数（中国 AQI）二级：良"
+    "note": "空气质量指数（中国 AQI）二级：良。要放进详情格子（约 76 px，西文 10 px、中日韩 11 px），宁可用短的常用说法"
   },
   "aqi.3": {
     "where": "Widget -> Compact AQI metric & Expanded Air Quality tile",
     "zh": "轻度污染",
-    "en": "Unhealthy for some",
+    "en": "Poor",
     "maxChars": 24,
-    "note": "空气质量指数（中国 AQI）三级：轻度污染"
+    "note": "空气质量指数（中国 AQI）三级：轻度污染。要放进详情格子（约 76 px，西文 10 px、中日韩 11 px），宁可用短的常用说法"
   },
   "aqi.4": {
     "where": "Widget -> Compact AQI metric & Expanded Air Quality tile",
     "zh": "中度污染",
     "en": "Unhealthy",
     "maxChars": 24,
-    "note": "空气质量指数（中国 AQI）四级：中度污染"
+    "note": "空气质量指数（中国 AQI）四级：中度污染。要放进详情格子（约 76 px，西文 10 px、中日韩 11 px），宁可用短的常用说法"
   },
   "aqi.5": {
     "where": "Widget -> Compact AQI metric & Expanded Air Quality tile",
     "zh": "重度污染",
     "en": "Very unhealthy",
     "maxChars": 24,
-    "note": "空气质量指数（中国 AQI）五级：重度污染"
+    "note": "空气质量指数（中国 AQI）五级：重度污染。要放进详情格子（约 76 px，西文 10 px、中日韩 11 px），宁可用短的常用说法"
   },
   "aqi.6": {
     "where": "Widget -> Compact AQI metric & Expanded Air Quality tile",
     "zh": "严重污染",
     "en": "Hazardous",
     "maxChars": 24,
-    "note": "空气质量指数（中国 AQI）六级：严重污染"
+    "note": "空气质量指数（中国 AQI）六级：严重污染。要放进详情格子（约 76 px，西文 10 px、中日韩 11 px），宁可用短的常用说法"
   },
   "banner.backup": {
     "where": "Settings -> Top config recovery banner",
@@ -385,19 +385,6 @@
     "where": "Settings -> Top config recovery banner",
     "zh": "配置文件损坏，已恢复默认设置。原文件在数据文件夹里。",
     "en": "The settings file was damaged, so defaults are in use. The old file is in the data folder."
-  },
-  "card.air.usStandard": {
-    "where": "Widget -> Weather card",
-    "zh": "{text} (美标)",
-    "en": "{text} (US)",
-    "placeholders": [
-      "{text}"
-    ]
-  },
-  "card.aqi.separator": {
-    "where": "Widget -> Weather card",
-    "zh": " · ",
-    "en": " · "
   },
   "card.daily.title": {
     "where": "Widget -> Weather card",

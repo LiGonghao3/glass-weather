@@ -104,7 +104,17 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
         var detailY = y + 10;
         var footerY = detailY + DetailHeight * 2 + 8 + 10;
         var lines = FooterLines(page);
-        var footerHeight = Math.Max(28, lines.Sum(line => MathF.Max(14, Measure(line.Text, CardType.Caption, 240, wrap: true).Height)));
+        // attribution lines are one unwrapped line each, so their bounds are the clickable link
+        float LineHeight((string Text, Color4 Color, string? Url) line) =>
+            MathF.Max(14, Measure(line.Text, CardType.Caption, 240, wrap: line.Url == null).Height);
+        var footerHeight = Math.Max(28, lines.Sum(LineHeight));
+        var links = new List<CardLink>();
+        var ly = footerY;
+        foreach (var line in lines)
+        {
+            if (line.Url != null) links.Add(new(new(14, ly, Measure(line.Text, CardType.Caption, 240).Width, LineHeight(line)), line.Url));
+            ly += LineHeight(line);
+        }
         var height = footerY + footerHeight + 12;
         var panel = Raster(Width, height, scale, target, () =>
         {
@@ -115,14 +125,14 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
             DrawDetails(page, days.FirstOrDefault(), detailY);
             var fy = footerY;
             foreach (var line in lines)
-                fy += MathF.Max(14, Text(line.Text, 14, fy, 240, 0, CardType.Caption, FontWeight.Normal, line.Color, wrap: true).Height);
+                fy += MathF.Max(14, Text(line.Text, 14, fy, 240, 0, CardType.Caption, FontWeight.Normal, line.Color, wrap: line.Url == null).Height);
         });
         var hourWidth = hours.Length > 0 ? hours.Length * 44 - 2 : 0;
         var hourTex = hours.Length > 0
             ? Raster(hourWidth, HourHeight, scale, target, () => DrawHours(page, hours)) : null;
         return new(page, scale, compact, panel, hourTex,
             new(page, height, hours.Length > 0 ? new(InnerX, hourY + BodyY, InnerWidth, HourHeight) : default,
-                hours.Length, footerY + (footerHeight - 28) / 2));
+                hours.Length, footerY + (footerHeight - 28) / 2, links));
     }
 
     private Texture Raster(float w, float h, float scale, ID2D1Bitmap1 target, Action draw)
@@ -227,9 +237,13 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
         var (windValue, windUnit) = Wind(c.Num("wind"));
         var wind = Metric(windX, windWidth, WindName(c), windValue);
         Text(" " + windUnit, windX + 6 + wind, 149, Math.Max(1, windWidth - 12 - wind), 16, CardType.Small, FontWeight.Normal, White);
-        Metric(windX + windWidth, unit * 1.15f, Tr.T("card.metric.airQuality"),
-            air.HasValue() ? (air.Text("display") ?? Value(air.Num("aqi"))) + " " + AqiShort(air) : "--",
-            dot: air.HasValue() ? Aqi(air.Num("aqi")) : null);
+        // "146 轻度" when it fits at the smaller size; otherwise the number alone, the dot's colour still gives the level
+        var aqiWidth = unit * 1.15f;
+        var aqiNumber = air.Text("display") ?? Value(air.Num("aqi"));
+        var aqiWithLevel = aqiNumber + " " + AqiShort(air);
+        var aqiValue = !air.HasValue() ? "--"
+            : Measure(aqiWithLevel, CardType.Caption, 300, FontWeight.SemiBold).Width <= aqiWidth - 23 ? aqiWithLevel : aqiNumber;
+        Metric(windX + windWidth, aqiWidth, Tr.T("card.metric.airQuality"), aqiValue, dot: air.HasValue() ? Aqi(air.Num("aqi")) : null);
     }
 
     private float Metric(float x, float width, string label, string value, bool divider = true, Color4? dot = null)
@@ -363,8 +377,8 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
         var temp = c.Num("temp");
         var humidity = c.Num("humidity");
         var uv = c.Num("uv");
-        var aqiDesc = string.Join(Tr.T("card.aqi.separator"), new[] { AqiCategory(air), EngineText.Pollutant(air.NonEmpty("primary")) }.OfType<string>());
-        if (air.Text("standard") == "US") aqiDesc = Tr.T("card.air.usStandard", ("text", aqiDesc));
+        // only the level: the primary pollutant and the standard did not fit the tile
+        var aqiDesc = AqiCategory(air) ?? "";
         Detail(0, Tr.T("card.detail.feelsLike"), Temp(feels) + "°", feels == null || temp == null ? "" :
             feels < temp - 1 ? Tr.T("card.detail.colder") : feels > temp + 1 ? Tr.T("card.detail.warmer") : Tr.T("card.detail.similar"));
         Detail(1, Tr.T("card.metric.humidity"), Value(humidity) + "%", humidity >= 80 ? Tr.T("card.detail.humid") :
@@ -391,16 +405,27 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
         }
     }
 
-    private static (string Text, Color4 Color)[] FooterLines(CardPage page)
+    // Attribution some API platforms' terms ask for next to their data, in their own words (not translated), linking to them.
+    // Shown only while this page has data from the platform. design/assets-licensing.md section 5.
+    private static readonly (string Source, string Text, string Url)[] Attributions =
+    [
+        ("tio", "Powered by Tomorrow.io", "https://www.tomorrow.io/"),
+        ("owm", "Weather data provided by OpenWeather", "https://openweathermap.org/"),
+    ];
+
+    private static (string Text, Color4 Color, string? Url)[] FooterLines(CardPage page)
     {
         var r = page.Result;
         var sources = r.Get("sources").Rows().ToArray();
         var separator = Tr.T("card.list.separator");
         var used = sources.Where(s => s.Num("share") > 0).Select(s => $"{SourceShort(s)} {Value(s.Num("share") * 100)}%");
-        var lines = new List<(string, Color4)>
+        var lines = new List<(string, Color4, string?)>
         {
-            (Tr.T("card.sources.weighted", ("list", string.Join(separator, used))), Fg3)
+            (Tr.T("card.sources.weighted", ("list", string.Join(separator, used))), Fg3, null)
         };
+        foreach (var (source, text, url) in Attributions)
+            if (sources.Any(s => s.Text("source") == source && s.Text("status") is "ok" or "stale"))
+                lines.Add((text, Fg2, url));
         Add("stale", list => Tr.T("card.sources.stale", ("list", list)), s => Tr.Plural("card.source.staleAge",
             WeatherJson.Round(s.Num("ageMin") ?? 0), ("name", SourceShort(s))));
         Add("failed", list => Tr.T("card.sources.failed", ("list", list)));
@@ -408,14 +433,14 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
         var age = Updated(r, page.Now);
         if (r.Flag("failed")) age += Tr.T("card.footer.failed");
         if (r.Flag("testWeights")) age += Tr.T("card.footer.testWeights");
-        lines.Add((age, r.Flag("failed") ? Error : Fg3));
+        lines.Add((age, r.Flag("failed") ? Error : Fg3, null));
         return lines.ToArray();
 
         void Add(string status, Func<string, string> sentence, Func<JsonElement, string>? format = null)
         {
             var entries = sources.Where(s => s.Text("status") == status)
                 .Select(format ?? (s => SourceShort(s))).ToArray();
-            if (entries.Length > 0) lines.Add((sentence(string.Join(separator, entries)), Error));
+            if (entries.Length > 0) lines.Add((sentence(string.Join(separator, entries)), Error, null));
         }
     }
 
@@ -511,6 +536,11 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
         Button("refresh", PanelGeometry.RefreshX, y, view.ButtonHover == CardAction.Refresh, panelAlpha,
             busy ? (float)(now % Stopwatch.Frequency) / Stopwatch.Frequency * MathF.Tau : 0);
         Button("gear", PanelGeometry.SettingsX, y, view.ButtonHover == CardAction.Settings, panelAlpha, 0);
+        if (view.ButtonHover == CardAction.Link && page.Geometry.Links is { } links && view.LinkHover >= 0 && view.LinkHover < links.Count)
+        {
+            var b = links[view.LinkHover].Bounds;
+            Line(b.X, top + b.Y + 13, b.X + b.Width, top + b.Y + 13, Fade(Fg2, panelAlpha));
+        }
         context.PopAxisAlignedClip();
     }
 

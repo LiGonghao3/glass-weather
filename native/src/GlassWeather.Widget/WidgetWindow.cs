@@ -413,6 +413,10 @@ internal sealed class WidgetWindow : IDisposable
             var footer = layout.FooterY + CardState.CARD_H_COMPACT - Math.Clamp(view.Vertical, 0, layout.MaxVertical);
             if (new CardBounds(PanelGeometry.RefreshX, footer, 28, 28).Contains(x, y)) return (CardAction.Refresh, -1);
             if (new CardBounds(PanelGeometry.SettingsX, footer, 28, 28).Contains(x, y)) return (CardAction.Settings, -1);
+            var panelY = y - CardState.CARD_H_COMPACT + Math.Clamp(view.Vertical, 0, layout.MaxVertical);
+            if (layout.Links is { } links)
+                for (var i = 0; i < links.Count; i++)
+                    if (links[i].Bounds.Contains(x, panelY)) return (CardAction.Link, i);
         }
         return (CardAction.None, -1);
     }
@@ -424,8 +428,9 @@ internal sealed class WidgetWindow : IDisposable
         var dots = on && count > 1 && new CardBounds(CardContent.DotsLeft(count) - 2, 10, count * 14 + 8, 30).Contains(x, y);
         var hit = on ? Hit(x, y) : (CardAction.None, -1);
         var dot = hit.Item1 == CardAction.City ? hit.Item2 : -1;
-        if (view.Hover != on || view.DotsHover != dots || view.DotHover != dot || view.ButtonHover != hit.Item1)
-            Publish(view with { Hover = on, DotsHover = dots, DotHover = dot, ButtonHover = hit.Item1 });
+        var link = hit.Item1 == CardAction.Link ? hit.Item2 : -1;
+        if (view.Hover != on || view.DotsHover != dots || view.DotHover != dot || view.ButtonHover != hit.Item1 || view.LinkHover != link)
+            Publish(view with { Hover = on, DotsHover = dots, DotHover = dot, ButtonHover = hit.Item1, LinkHover = link });
         state.SetPointerOpacity(on && layer == Layer.Top && clickThrough && Style.FadeLocked ? .22f : 1);
     }
 
@@ -502,6 +507,10 @@ internal sealed class WidgetWindow : IDisposable
             case CardAction.City: SelectCity(hit.City); break;
             case CardAction.Refresh: Refresh?.Invoke(); break;
             case CardAction.Settings: OpenSettings?.Invoke(); break;
+            case CardAction.Link when Volatile.Read(ref panel).Links is { } links && hit.City < links.Count:
+                try { Process.Start(new ProcessStartInfo(links[hit.City].Url) { UseShellExecute = true })?.Dispose(); }
+                catch (Exception) { }   // no default browser: the click does nothing
+                break;
         }
     }
 
