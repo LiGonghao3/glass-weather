@@ -17,8 +17,8 @@ internal static class CardType
     public static readonly TextSize
         Display = new(58),      // current temperature
         DisplayUnit = new(34),  // the ° after it
-        Title = new(16),        // empty-state titles, detail tile values
-        Body = new(13),         // place, condition, alert titles, hourly and daily temperatures
+        Title = new(16),        // place name, empty-state titles, detail tile values
+        Body = new(13),         // condition, alert titles, hourly and daily temperatures
         Callout = new(12),      // nowcast line, compact metric values, empty-state text, toast
         Caption = new(11),      // block headings, tags, alert time and issuer, hours, source footer
         Small = new(10);        // metric names and notes, units, chart axis, precipitation chances

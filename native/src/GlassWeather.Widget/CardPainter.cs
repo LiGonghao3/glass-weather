@@ -168,28 +168,31 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
         var right = page.Count > 1 ? DotsLeft(page.Count) - 10 : Width - 20;
         if (page.Location.IsHome)
         {
-            Svg("pin", left, 18, 12, opacity: .9f);
-            left += 17;
+            Svg("pin", left, 17, 14, opacity: .9f);
+            left += 19;
         }
-        var tagWidth = tag == null ? 0 : MathF.Min(116, Measure(tag, CardType.Small, 300, FontWeight.Medium).Width) + 12;
-        var name = Text(page.Location.Location.DisplayName(), left, 14, MathF.Max(1, right - left - tagWidth - (tag == null ? 0 : 5)),
-            20, CardType.Body, FontWeight.SemiBold, White, checkOverflow: false);
+        // Header, in order of importance: the place name, the worst warning in force, then the source note. The note takes
+        // what room is left and is dropped when that is too little.
+        var worst = Warnings(page) is [var w, ..] ? w : default;
+        // "暴雨橙色预警" -> "暴雨橙色": the colour already says it is a warning, and the header is narrow
+        var warning = worst.ValueKind == JsonValueKind.Undefined ? null
+            : System.Text.RegularExpressions.Regex.Replace(AlertTitle(worst), "(?<=色)(预警|預警|警告)(信号|信號)?$", "");
+        var warningWidth = warning == null ? 0 : Measure(warning, CardType.Small, 300, FontWeight.Medium).Width + 12;
+        var name = Text(page.Location.Location.DisplayName(), left, 14, MathF.Max(60, right - left - (warning == null ? 0 : MathF.Min(warningWidth, 60) + 5)),
+            20, CardType.Title, FontWeight.SemiBold, White, checkOverflow: false);
         var after = left + name.Width;
-        if (tag != null && right - tagWidth >= 18)
+        if (warning != null && right - after - 5 >= 40)
         {
-            var tagLeft = MathF.Min(left + name.Width + 5, right - tagWidth);
-            RoundRect(tagLeft, 15.5f, tagWidth, 17, 8, TagFill);
-            Text(tag, tagLeft + 6, 15.5f, tagWidth - 12, 17, CardType.Small, FontWeight.Medium, White, checkOverflow: false);
-            after = tagLeft + tagWidth;
-        }
-        // nothing in force: the header stays as it was
-        if (Warnings(page) is [var worst, ..] && right - after - 5 >= 40)
-        {
-            // "暴雨橙色预警" -> "暴雨橙色": the colour already says it is a warning, and the header is narrow
-            var label = System.Text.RegularExpressions.Regex.Replace(AlertTitle(worst), "(?<=色)(预警|預警|警告)(信号|信號)?$", "");
-            var pillWidth = MathF.Min(right - after - 5, Measure(label, CardType.Small, 300, FontWeight.Medium).Width + 12);
+            var pillWidth = MathF.Min(right - after - 5, warningWidth);
             RoundRect(after + 5, 15.5f, pillWidth, 17, 8, WarningColor(worst.Text("level"), .85f));
-            Text(label, after + 11, 15.5f, pillWidth - 12, 17, CardType.Small, FontWeight.Medium, White, checkOverflow: false);
+            Text(warning, after + 11, 15.5f, pillWidth - 12, 17, CardType.Small, FontWeight.Medium, White, checkOverflow: false);
+            after += 5 + pillWidth;
+        }
+        if (tag != null && right - after - 5 >= 40)
+        {
+            var tagWidth = MathF.Min(right - after - 5, MathF.Min(116, Measure(tag, CardType.Small, 300, FontWeight.Medium).Width) + 12);
+            RoundRect(after + 5, 15.5f, tagWidth, 17, 8, TagFill);
+            Text(tag, after + 11, 15.5f, tagWidth - 12, 17, CardType.Small, FontWeight.Medium, White, checkOverflow: false);
         }
         if (!c.HasValue())
         {
