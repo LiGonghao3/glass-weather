@@ -332,7 +332,8 @@
     </Setter>
   </Style>
 
-  <!-- Win11 toggle switch: 40x20 pill, 12px knob; on: accent fill, white knob -->
+  <!-- Win11 toggle switch: 40x20 pill, 12px knob; on: accent fill, white knob. The knob always sits on the left; Ui.Toggle
+       slides it 20px right when on (Motion.Toggle) -->
   <Style x:Key="Toggle" TargetType="CheckBox">
     <Setter Property="Cursor" Value="Hand" />
     <Setter Property="FocusVisualStyle" Value="{x:Null}" />
@@ -348,8 +349,6 @@
               <Setter TargetName="Track" Property="Background" Value="{DynamicResource Accent}" />
               <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource Accent}" />
               <Setter TargetName="Knob" Property="Fill" Value="{DynamicResource AccentFg}" />
-              <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right" />
-              <Setter TargetName="Knob" Property="Margin" Value="0,0,4,0" />
             </Trigger>
             <Trigger Property="IsEnabled" Value="False">
               <Setter TargetName="Root" Property="Opacity" Value="0.4" />

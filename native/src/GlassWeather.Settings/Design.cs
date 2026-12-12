@@ -47,6 +47,19 @@ internal static class Motion
         SlideTrailDelay = TimeSpan.FromMilliseconds(50),
         SlideTrail = TimeSpan.FromMilliseconds(280);
 
+    /// <summary>A toggle switch's knob moving to the other end (shorter: it travels 20 px).</summary>
+    public static readonly Duration Toggle = new(TimeSpan.FromMilliseconds(200));
+
+    /// <summary><see cref="FastOut"/> for WPF animations.</summary>
+    public static readonly System.Windows.Media.Animation.IEasingFunction FastOutEase = (FastOutEasing)new FastOutEasing().GetAsFrozen();
+
+    private sealed class FastOutEasing : System.Windows.Media.Animation.EasingFunctionBase
+    {
+        public FastOutEasing() => EasingMode = System.Windows.Media.Animation.EasingMode.EaseIn;   // EaseIn: EaseInCore is used as is
+        protected override double EaseInCore(double normalizedTime) => FastOut(normalizedTime);
+        protected override System.Windows.Freezable CreateInstanceCore() => new FastOutEasing();
+    }
+
     /// <summary>Fast out, slow in: cubic-bezier(0.2, 0.8, 0.2, 1). About a fifth of the way in the first frame, so the bar
     /// leaves with the click without jumping, then a long settle. (0.1, 0.9, …) covered 40 % in one frame and read as a jump.</summary>
     public static double FastOut(double x) => CubicBezier(x, .2, .8, .2, 1);

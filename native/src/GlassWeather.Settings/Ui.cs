@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 
 namespace GlassWeather.Settings;
@@ -57,8 +58,35 @@ internal static class Ui
 
     public static TextBox Input(string placeholder) => new() { Tag = placeholder };
 
-    /// <summary>An on/off switch (CheckBox in the "Toggle" style).</summary>
-    public static CheckBox Toggle(FrameworkElement owner) => new() { Style = (Style)owner.FindResource("Toggle"), VerticalAlignment = VerticalAlignment.Center };
+    /// <summary>An on/off switch (CheckBox in the "Toggle" style). The knob slides between the ends on the fast-out curve
+    /// (design/foundations.md section 3a); it is placed without motion when the switch first appears.</summary>
+    public static CheckBox Toggle(FrameworkElement owner)
+    {
+        var box = new CheckBox { Style = (Style)owner.FindResource("Toggle"), VerticalAlignment = VerticalAlignment.Center };
+        var move = new TranslateTransform();
+        double Target() => box.IsChecked == true ? ToggleTravel : 0;
+        // placed once, at the first layout (the screenshot tool never raises Loaded); a switch moved to a rebuilt row
+        // (SourcesPage) keeps its template and transform, so a slide under way goes on
+        var placed = false;
+        box.SizeChanged += (_, _) =>
+        {
+            if (placed || box.Template.FindName("Knob", box) is not FrameworkElement knob) return;
+            placed = true;
+            knob.RenderTransform = move;
+            move.X = Target();
+        };
+        void Slide()
+        {
+            if (!placed || !SystemParameters.ClientAreaAnimation) { move.BeginAnimation(TranslateTransform.XProperty, null); move.X = Target(); return; }
+            // from wherever the knob is now (also mid-slide), so quick double clicks do not jump
+            move.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(Target(), Motion.Toggle) { EasingFunction = Motion.FastOutEase });
+        }
+        box.Checked += (_, _) => Slide();
+        box.Unchecked += (_, _) => Slide();
+        return box;
+    }
+
+    private const double ToggleTravel = 20;   // 40 track − 2 × 4 inset − 12 knob
 
     public static TextBlock StatusLine()
     {

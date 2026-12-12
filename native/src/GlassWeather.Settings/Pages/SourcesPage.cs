@@ -20,6 +20,7 @@ internal sealed class SourcesPage(SettingsContext ctx) : Page(ctx)
 
     private readonly ComboBox location = new() { MinWidth = 140 };
     private readonly StackPanel horizonTabs = new();
+    private readonly Dictionary<string, CheckBox> providerToggles = [];
     private readonly StackPanel table = new() { Margin = new(0, 6, 0, 0) };
     private readonly TextBlock clearStatus = StatusLine();
     private readonly ComboBox refresh = new() { MinWidth = 120 };
@@ -54,6 +55,9 @@ internal sealed class SourcesPage(SettingsContext ctx) : Page(ctx)
         body.Children.Add(head);
         location.SelectionChanged += (_, _) => { if (!Ctx.Rendering && location.SelectedItem is ComboBoxItem { Tag: string id }) { locationId = id; RenderTable(); } };
         horizonTabs.Margin = new(0, 10, 0, 0);
+        // built once (not in RenderTable), so the underline slides from the old tab to the new one
+        horizonTabs.Children.Add(Tabs(Owner, [("now", Tr.T("src.horizon.now")), ("h48", Tr.T("src.horizon.h48")), ("d37", Tr.T("src.horizon.d37"))],
+            horizon, h => { horizon = h; RenderTable(); }));
         body.Children.Add(horizonTabs);
         body.Children.Add(table);
         body.Children.Add(Row(Btn(Tr.T("src.openLearning"), OpenLearning), Btn(Tr.T("src.clear"), ClearLearning, "GhostButton")));
@@ -145,9 +149,6 @@ internal sealed class SourcesPage(SettingsContext ctx) : Page(ctx)
         var states = Cfg.Get("locations").Rows().Select(l => (Id: l.Text("id") ?? "", Name: PlaceNames.Display(l), Home: l.Text("id") == home)).ToList();
         Quiet(() =>
         {
-            horizonTabs.Children.Clear();
-            horizonTabs.Children.Add(Tabs(Owner, [("now", Tr.T("src.horizon.now")), ("h48", Tr.T("src.horizon.h48")), ("d37", Tr.T("src.horizon.d37"))],
-                horizon, h => { horizon = h; RenderTable(); }));
             if (!states.Any(s => s.Id == locationId)) locationId = (states.FirstOrDefault(s => s.Home) is { Id.Length: > 0 } h ? h : states.FirstOrDefault()).Id;
             location.Items.Clear();
             foreach (var s in states)
@@ -419,10 +420,15 @@ internal sealed class SourcesPage(SettingsContext ctx) : Page(ctx)
         {
             var here = locations.Where(l => p.Bbox.Any(b => l.Num("lat") is { } la && l.Num("lon") is { } lo && la >= b[0] && la <= b[1] && lo >= b[2] && lo <= b[3]))
                 .Select(l => PlaceNames.Display(l)).ToArray();
-            var toggle = Toggle(Owner);
+            // the switch outlives the rebuild its own save causes, so its knob keeps sliding
+            if (!providerToggles.TryGetValue(p.Id, out var toggle))
+            {
+                var id = p.Id;
+                var made = toggle = providerToggles[id] = Toggle(Owner);
+                made.Click += async (_, _) => await Ctx.Safe(() => Ctx.Save(new { providers = new Dictionary<string, object> { [id] = new { enabled = made.IsChecked == true } } }));
+            }
+            (toggle.Parent as Panel)?.Children.Remove(toggle);
             toggle.IsChecked = p.Enabled;
-            var id = p.Id;
-            toggle.Click += async (_, _) => await Ctx.Safe(() => Ctx.Save(new { providers = new Dictionary<string, object> { [id] = new { enabled = toggle.IsChecked == true } } }));
             var coverage = Tr.Maybe("coverage." + p.Id) is { } c ? Tr.Fill(c, [("km", Metar.MaxKm)]) : p.CoverageText;
             var line = Hint(Run(coverage + " · "), Link(Tr.T("src.website"), p.Homepage));
             if (here.Length > 0) line.Inlines.Add(Run(" · " + Tr.T("src.appliesTo", ("names", string.Join(Tr.T("common.listSep"), here)))));
