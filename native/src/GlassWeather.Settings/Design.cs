@@ -3,7 +3,7 @@ using GlassWeather.Core.Text;
 
 namespace GlassWeather.Settings;
 
-// design/foundations.md. Every text size and corner radius of the settings window is named here (colours are in
+// design/typography.md (sizes) and design/foundations.md (radii). Every text size and corner radius of the settings window is named here (colours are in
 // SettingsTheme.cs); pages, Ui.cs and SettingsTheme.xaml only refer to these (StringsTests.SettingsSizesComeFromDesign).
 
 /// <summary>A text size. A struct rather than a double, so the helpers in Ui.cs cannot be handed a bare number.</summary>

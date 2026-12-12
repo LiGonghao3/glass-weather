@@ -4,7 +4,7 @@ using Vortice.Mathematics;
 
 namespace GlassWeather.Widget;
 
-// design/foundations.md. Every text size and colour the widget draws with is named in this file; the rest of the widget
+// design/typography.md (sizes) and design/foundations.md (colours). Every text size and colour the widget draws with is named in this file; the rest of the widget
 // only refers to these names (StringsTests.WidgetSizesAndColoursComeFromDesign).
 
 /// <summary>A text size in device-independent pixels. A struct rather than a float, so a bare number cannot be passed

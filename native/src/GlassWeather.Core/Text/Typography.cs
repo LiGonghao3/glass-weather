@@ -1,7 +1,7 @@
 namespace GlassWeather.Core.Text;
 
 /// <summary>
-/// The Windows 11 type ramp (design/foundations.md), shared by the settings window and the widget's context menu so
+/// The Windows 11 type ramp (design/typography.md), shared by the settings window and the widget's context menu so
 /// both read like system UI. Sizes are device-independent pixels. The card on the glass has its own ramp (Widget CardType).
 /// </summary>
 public static class FluentType
@@ -12,7 +12,7 @@ public static class FluentType
 }
 
 /// <summary>
-/// Built-in Windows font families and optical-size mapping (design/foundations.md section 1). Every font name used by
+/// Built-in Windows font families and optical-size mapping (design/typography.md section 2). Every font name used by
 /// the widget and settings window comes from here or <see cref="Languages"/>.
 /// </summary>
 public static class UiFonts

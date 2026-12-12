@@ -4,7 +4,7 @@ using Xunit;
 
 namespace GlassWeather.Core.Tests;
 
-// design/foundations.md: text sizes, colours and corner radii are named in one place per program (Widget/Design.cs,
+// design/typography.md and design/foundations.md: text sizes, colours and corner radii are named in one place per program (Widget/Design.cs,
 // Settings/Design.cs, Settings/SettingsTheme.cs) and nowhere else, so the scales cannot drift apart again.
 public sealed class DesignTests
 {

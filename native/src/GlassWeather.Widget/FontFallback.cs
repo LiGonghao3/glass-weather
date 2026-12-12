@@ -6,7 +6,7 @@ using Vortice.DirectWrite;
 namespace GlassWeather.Widget;
 
 /// <summary>
-/// DirectWrite font selection and per-language fallback shared by the card and the context menu (design/foundations.md).
+/// DirectWrite font selection and per-language fallback shared by the card and the context menu (design/typography.md).
 /// Picks the matching Segoe UI Variable optical master (falling back to Segoe UI on Windows 10), maps Kana/Hangul/Bopomofo
 /// and Han ranges to modern CJK UI fonts, and keeps mixed-script strings (e.g. a Chinese alert in Japanese/Korean UI) in
 /// one coherent typeface instead of mixing two fonts inside the same word.
