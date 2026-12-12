@@ -43,3 +43,14 @@
 - 优先自己画，并在第 2 节写下画法。
 - 用别人的素材时，只收 MIT、Apache-2.0、ISC、BSD、SIL OFL、CC0、CC BY 这类允许再分发的许可证，在第 1 节登记出处、许可证和改动，并把许可证全文放进仓库的第三方声明。
 - 不从商业图标库、其他天气应用、搜索引擎的图片结果里取素材，改动以后也不行。
+
+## 5. 数据来源的署名
+
+设置窗口「关于」页的「数据来源」列出程序读取的服务，代码在 `native/src/GlassWeather.Settings/Pages/AboutPage.cs`。
+
+- **一直列出**：免 Key、每个用户都会用到的来源，包括 Open-Meteo（CC BY 4.0）、GeoNames（CC BY 4.0，Open-Meteo 地名搜索的数据）、OpenStreetMap（ODbL，Nominatim 和 Photon 的数据）、NOAA / NWS · Aviation Weather Center、DWD · Bright Sky、香港天文台、WMO 预警中心。
+- **存了 Key 才列出**：和风、OpenWeatherMap、Tomorrow.io、WeatherAPI.com。没用的平台不列，避免看起来像在用它的数据；添加或移除 Key 后列表自动更新。
+- **按条款原文署名**：OpenWeatherMap 免费到专业档要求「Weather data provided by OpenWeather」并链接 openweathermap.org；Tomorrow.io 要求「Powered by Tomorrow.io」。署名原文不翻译。
+- **新接入一个数据源**：先查它的许可证和条款里的署名要求，加进上面对应的一组，再在这里登记。
+
+未解决：OpenWeatherMap 的条款还要求在显示数据的地方附它的标志，Tomorrow.io 要求署名在数据附近；目前只在「关于」页署名，卡片页脚的数据源列表里有平台名称。
