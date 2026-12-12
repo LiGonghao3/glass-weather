@@ -85,7 +85,14 @@ internal sealed class SettingsWindow : Window
         {
             // weather updates from the widget, and toggles changed from the tray or the card
             Watch("weather-cache.json", () => { ctx.LoadCache(); if (pages.TryGetValue(current, out var p)) p.CacheChanged(); return Task.CompletedTask; });
-            Watch("config.json", async () => { await config.ReloadAsync(ctx.Token); AfterSave(); });
+            // (only when it differs from what this window holds: its own saves come back here too, and rendering the page again
+            // would cut short the motion they started)
+            Watch("config.json", async () =>
+            {
+                var before = config.Data;
+                await config.ReloadAsync(ctx.Token);
+                if (!System.Text.Json.JsonElement.DeepEquals(before, config.Data)) AfterSave();
+            });
         }
         Closed += (_, _) => { foreach (var w in watchers) w.Dispose(); ctx.Dispose(); };
     }

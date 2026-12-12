@@ -49,6 +49,11 @@ internal static class SettingsTheme
         colors["Scrim"] = Rgba(0, 0, 0, dark ? .45 : .3);
         colors["Danger"] = Hex(0xc42b1c);
         // .sources .share i { background: color-mix(in srgb, var(--accent) 35%, transparent) }
+        // a row lifted while it moves (the locations list): the card over the window colour, opaque, so the row it passes
+        // does not show through
+        var (card, under) = (colors["Card"], colors["Fallback"]);
+        byte Over(byte top, byte bottom) => (byte)Math.Round(top * card.A / 255.0 + bottom * (1 - card.A / 255.0));
+        colors["CardLifted"] = Color.FromRgb(Over(card.R, under.R), Over(card.G, under.G), Over(card.B, under.B));
         var a = colors["Accent"];
         colors["ShareFill"] = Color.FromArgb((byte)(255 * .35), a.R, a.G, a.B);
         foreach (var (key, color) in colors)

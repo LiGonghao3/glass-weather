@@ -4,6 +4,8 @@ using System.Net.Http;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Input;
 using GlassWeather.Core;
 using GlassWeather.Core.Geo;
@@ -61,8 +63,48 @@ internal sealed class LocationsPage(SettingsContext ctx) : Page(ctx)
             return;
         }
         var home = Ctx.HomeId();
-        for (var i = 0; i < rows.Length; i++) Add(group, Item(rows[i], i, rows.Length, home), new(10, 8, 12, 8));
+        for (var i = 0; i < rows.Length; i++) Add(group, Item(rows[i], i, rows.Length, home), new(10, 8, 12, 8)).Tag = rows[i].Text("id");
+        rowGroup = group;
+        if (reorderFrom != null) SlideRows(group);
         if (!Ctx.Offscreen) BackfillMissingNames(rows);
+    }
+
+    // ------------------------------------------------------------------ reorder motion
+    // Moving a place up or down rebuilds the list. The rows' places before the rebuild are noted (Move); after it each row
+    // starts where it was and slides to its new place on the fast-out curve (design/foundations.md section 3a). The row
+    // that was moved is lifted: drawn above the others with an opaque card fill, so the one it passes slides underneath.
+    private StackPanel? rowGroup;
+    private Dictionary<string, double>? reorderFrom;
+    private string? reorderLead;
+
+    private Dictionary<string, double> RowPlaces() =>
+        rowGroup == null ? [] : rowGroup.Children.OfType<Border>()
+            .Where(b => b.Child is FrameworkElement { Tag: string } && b.ActualHeight > 0)
+            .ToDictionary(b => (string)((FrameworkElement)b.Child).Tag, b => b.TranslatePoint(new Point(0, 0), rowGroup).Y);
+
+    private void SlideRows(StackPanel group)
+    {
+        var from = reorderFrom!;
+        var lead = reorderLead;
+        reorderFrom = null; reorderLead = null;
+        if (!SystemParameters.ClientAreaAnimation) return;
+        group.UpdateLayout();   // the new places, before the first frame shows them
+        foreach (var row in group.Children.OfType<Border>())
+        {
+            if (row.Child is not FrameworkElement { Tag: string id } || !from.TryGetValue(id, out var was)) continue;
+            var delta = was - row.TranslatePoint(new Point(0, 0), group).Y;
+            if (Math.Abs(delta) < .5) continue;
+            var move = new TranslateTransform(0, delta);
+            row.RenderTransform = move;
+            if (id == lead)
+            {
+                Panel.SetZIndex(row, 1);
+                row.SetResourceReference(Border.BackgroundProperty, "CardLifted");
+            }
+            var slide = new DoubleAnimation(0, Motion.Reorder) { EasingFunction = Motion.FastOutEase };
+            slide.Completed += (_, _) => { row.ClearValue(Border.BackgroundProperty); Panel.SetZIndex(row, 0); row.RenderTransform = null; };
+            move.BeginAnimation(TranslateTransform.YProperty, slide);
+        }
     }
 
     private Grid Item(JsonElement l, int index, int count, string? home)
@@ -130,6 +172,8 @@ internal sealed class LocationsPage(SettingsContext ctx) : Page(ctx)
     {
         var rows = Cfg.Get("locations").Rows().ToArray();
         if (i + step < 0 || i + step >= rows.Length) return Task.CompletedTask;
+        reorderFrom = RowPlaces();
+        reorderLead = rows[i].Text("id");
         (rows[i], rows[i + step]) = (rows[i + step], rows[i]);
         return Ctx.Save(new { locations = rows });
     }

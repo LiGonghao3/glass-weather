@@ -47,8 +47,11 @@ internal static class Motion
         SlideTrailDelay = TimeSpan.FromMilliseconds(50),
         SlideTrail = TimeSpan.FromMilliseconds(280);
 
+    /// <summary>Rows sliding to their new places after a reorder (the locations list), on <see cref="FastOut"/>.</summary>
+    public static readonly Duration Reorder = new(TimeSpan.FromMilliseconds(280));
+
     /// <summary>A toggle switch's knob moving to the other end (shorter: it travels 20 px).</summary>
-    public static readonly Duration Toggle = new(TimeSpan.FromMilliseconds(200));
+    public static readonly Duration Toggle = new(TimeSpan.FromMilliseconds(250));
 
     /// <summary><see cref="FastOut"/> for WPF animations.</summary>
     public static readonly System.Windows.Media.Animation.IEasingFunction FastOutEase = (FastOutEasing)new FastOutEasing().GetAsFrozen();
