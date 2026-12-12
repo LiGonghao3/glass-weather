@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Markup;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using GlassWeather.Core;
 using GlassWeather.Core.Storage;
@@ -22,7 +23,10 @@ internal sealed class SettingsWindow : Window
     private readonly SettingsContext ctx;
     private readonly List<FileSystemWatcher> watchers = [];
     private readonly Dictionary<string, Page> pages = [];
-    private readonly StackPanel nav = new() { Margin = new(8, 12, 8, 12) };
+    private readonly StackPanel nav = new();
+    private readonly Canvas navOverlay = new() { IsHitTestVisible = false };
+    private readonly Border indicator = new() { Width = 3, Height = IndicatorHeight, CornerRadius = Radii.NavIndicator, Visibility = Visibility.Hidden };
+    private const double IndicatorHeight = 16;
     private readonly ScrollViewer scroller = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
     private readonly StackPanel content = new() { MaxWidth = 720, Margin = new(28, 24, 28, 40) };
     private readonly Border banner = new() { Padding = new(12, 10, 12, 10), Margin = new(0, 0, 0, 14), CornerRadius = Radii.Card, BorderThickness = new(1) };
@@ -57,7 +61,13 @@ internal sealed class SettingsWindow : Window
         var root = new Grid();
         root.ColumnDefinitions.Add(new() { Width = new(200) });
         root.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
-        Ui.Put(root, nav, 0, nav.Margin);
+        // the navigation and, over it, the selected-page bar
+        var navHost = new Grid();
+        navHost.Children.Add(nav);
+        navHost.Children.Add(navOverlay);
+        navOverlay.Children.Add(indicator);
+        indicator.SetResourceReference(Border.BackgroundProperty, "Accent");
+        Ui.Put(root, navHost, 0, new(8, 12, 8, 12));
         Ui.Put(root, scroller, 1, new(0));
         Grid.SetColumnSpan(dialogLayer, 2);
         dialogLayer.SetResourceReference(Panel.BackgroundProperty, "Scrim");
@@ -107,11 +117,58 @@ internal sealed class SettingsWindow : Window
                 "general" => Tr.T("page.general"), _ => Tr.T("page.about"),
             };
             var target = id;
-            item.Checked += (_, _) => Show(target);
+            // build the page first, so building it does not eat the first frames of the slide
+            item.Checked += (_, _) => { Show(target); MoveIndicator(item, animate: true); };
             nav.Children.Add(item);
         }
         RenderBanner();
         Show(current);
+        // place the bar once the items have their positions
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (nav.Children.OfType<RadioButton>().FirstOrDefault(r => r.IsChecked == true) is { } selected) MoveIndicator(selected, animate: false);
+        }, DispatcherPriority.Loaded);
+    }
+
+    // The bar sits vertically centred on the item. Moving, the leading end goes first and the bar stretches on the way
+    // (Motion.NavLead / NavTrail of the distance at the halfway point), then it settles at its own length.
+    private void MoveIndicator(FrameworkElement item, bool animate)
+    {
+        var to = item.TranslatePoint(new Point(0, 0), navOverlay).Y + (item.ActualHeight - IndicatorHeight) / 2;
+        var from = Canvas.GetTop(indicator);
+        indicator.Visibility = Visibility.Visible;
+        if (!animate || double.IsNaN(from) || from == to || !SystemParameters.ClientAreaAnimation)
+        {
+            indicator.BeginAnimation(Canvas.TopProperty, null);
+            indicator.BeginAnimation(HeightProperty, null);
+            Canvas.SetTop(indicator, to);
+            indicator.Height = IndicatorHeight;
+            return;
+        }
+        var d = to - from;
+        var down = d > 0;
+        var lead = from + (down ? IndicatorHeight : 0) + d * Motion.NavLead;   // leading end at halfway
+        var trail = from + (down ? 0 : IndicatorHeight) + d * Motion.NavTrail; // trailing end at halfway
+        var midTop = Math.Min(lead, trail);
+        var midHeight = Math.Abs(lead - trail);
+        var half = KeyTime.FromTimeSpan(Motion.NavIndicator / 2);
+        var end = KeyTime.FromTimeSpan(Motion.NavIndicator);
+        var ease = new SineEase { EasingMode = EasingMode.EaseInOut };
+        DoubleAnimationUsingKeyFrames Frames(double start, double mid, double stop) => new()
+        {
+            KeyFrames =
+            {
+                new EasingDoubleKeyFrame(start, KeyTime.FromTimeSpan(TimeSpan.Zero)),
+                new EasingDoubleKeyFrame(mid, half, ease),
+                new EasingDoubleKeyFrame(stop, end, ease),
+            },
+        };
+        // starts from where the bar is now, also halfway through a previous slide; the animations hold their end values
+        // (the base values stay put, so no frame shows the bar at the end before it starts moving)
+        var startTop = Canvas.GetTop(indicator);
+        var startHeight = indicator.ActualHeight > 0 ? indicator.ActualHeight : IndicatorHeight;
+        indicator.BeginAnimation(Canvas.TopProperty, Frames(startTop, midTop, to));
+        indicator.BeginAnimation(HeightProperty, Frames(startHeight, midHeight, IndicatorHeight));
     }
 
     private void Show(string id)

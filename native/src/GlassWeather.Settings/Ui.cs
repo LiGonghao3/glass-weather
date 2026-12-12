@@ -242,21 +242,46 @@ internal static class Ui
     }
 
     /// <summary>Name, slider, value. Saves 120 ms after the last move.</summary>
+    /// <summary>A compact slider line for dense lists (the weight multipliers): small label, slider, value.</summary>
     public static Grid SliderRow(SettingsContext ctx, string label, double min, double max, double step, double value, Func<double, Task> onChange)
     {
         var g = new Grid { Margin = new(0, 1, 0, 1) };
         g.ColumnDefinitions.Add(new() { Width = new(170) });
         g.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
         g.ColumnDefinitions.Add(new() { Width = new(40) });
+        var (slider, output) = SliderParts(ctx, min, max, step, value, onChange);
         var name = new TextBlock { Text = label, FontSize = Ramp.Caption, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = label };
-        var output = new TextBlock { Text = Js(value), FontSize = Ramp.Caption, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
         ApplyOpticalFont(name, Ramp.Caption);
-        ApplyOpticalFont(output, Ramp.Caption);
-        output.SetResourceReference(TextBlock.ForegroundProperty, "Fg2");
-        var slider = new Slider { Minimum = min, Maximum = max, Value = value, SmallChange = step, LargeChange = step, TickFrequency = step, IsSnapToTickEnabled = true, VerticalAlignment = VerticalAlignment.Center };
         Put(g, name, 0, new(0, 0, 10, 0));
         Put(g, slider, 1, new(0, 0, 10, 0));
         Put(g, output, 2, new(0));
+        return g;
+    }
+
+    /// <summary>A slider as a setting of its own (one group row): the name at body size on the left, the value and a
+    /// fixed-width slider on the right, like the other settings rows.</summary>
+    public static Grid SliderSetting(SettingsContext ctx, string label, double min, double max, double step, double value, Func<double, Task> onChange)
+    {
+        var g = new Grid();
+        g.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+        g.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        g.ColumnDefinitions.Add(new() { Width = new(240) });
+        var (slider, output) = SliderParts(ctx, min, max, step, value, onChange);
+        var name = new TextBlock { Text = label, FontSize = Ramp.Body, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = label };
+        output.MinWidth = 40;
+        output.TextAlignment = TextAlignment.Right;
+        Put(g, name, 0, new(0, 0, 16, 0));
+        Put(g, output, 1, new(0, 0, 12, 0));
+        Put(g, slider, 2, new(0));
+        return g;
+    }
+
+    private static (Slider Slider, TextBlock Output) SliderParts(SettingsContext ctx, double min, double max, double step, double value, Func<double, Task> onChange)
+    {
+        var output = new TextBlock { Text = Js(value), FontSize = Ramp.Caption, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+        ApplyOpticalFont(output, Ramp.Caption);
+        output.SetResourceReference(TextBlock.ForegroundProperty, "Fg2");
+        var slider = new Slider { Minimum = min, Maximum = max, Value = value, SmallChange = step, LargeChange = step, TickFrequency = step, IsSnapToTickEnabled = true, VerticalAlignment = VerticalAlignment.Center };
         var debounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
         debounce.Tick += async (_, _) => { debounce.Stop(); await ctx.Safe(() => onChange(Math.Round(Math.Round(slider.Value / step) * step, 4))); };
         slider.ValueChanged += (_, e) =>
@@ -265,7 +290,7 @@ internal static class Ui
             if (ctx.Rendering) return;
             debounce.Stop(); debounce.Start();
         };
-        return g;
+        return (slider, output);
     }
 
     /// <summary>A number as JavaScript prints it (13.7, -103, 0.14), for slider values.</summary>

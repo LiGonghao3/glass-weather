@@ -36,3 +36,14 @@ internal static class Radii
         SliderTrack = new(2),           // half the slider track's height
         NavIndicator = new(1.5);        // half the selected-page bar's width
 }
+
+/// <summary>Motion (design/foundations.md). Skipped when Windows has animations turned off.</summary>
+internal static class Motion
+{
+    /// <summary>The selected-page bar sliding to the new page: the leading end goes first and the bar stretches on the
+    /// way, then settles at its own length (like the Windows 11 navigation view).</summary>
+    public static readonly TimeSpan NavIndicator = TimeSpan.FromMilliseconds(300);
+
+    /// <summary>Share of the distance each end has covered halfway through: the leading end 3/4, the trailing end 1/4.</summary>
+    public const double NavLead = .75, NavTrail = .25;
+}

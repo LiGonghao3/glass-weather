@@ -71,8 +71,8 @@ Windows 11 的阶梯，定义在 `native/src/GlassWeather.Settings/Design.cs` �
 |---|---|---|---|
 | `Title` | 28 | `DisplayFont`，SemiBold | 页面标题 |
 | `Subtitle` | 20 | `DisplayFont`，SemiBold | 弹窗标题、"关于"页的程序名 |
-| `Body` | 14 | `TextFont` | 正文、输入框、下拉框、复选框、导航、横幅；分组标题用 SemiBold |
-| `Caption` | 12 | `SmallFont` | 一行说明、控件上方的字段名、状态行、小按钮、表格、滑块行、标签 |
+| `Body` | 14 | `TextFont` | 正文、输入框、下拉框、复选框、导航、横幅、外观页的滑块名称；分组标题用 SemiBold |
+| `Caption` | 12 | `SmallFont` | 一行说明、控件上方的字段名、状态行、小按钮、表格、权重倍率的滑块列表、滑块的数值、标签 |
 | `Icon` / `IconSmall` | 16 / 14 | 图标字体 | 导航图标和 ★ / 图标按钮 |
 
 `DisplayFont`、`TextFont`、`SmallFont` 是三个光学版本加当前语言的汉字字体顺序（`UiFonts.WpfStack`），切换界面语言时重设。语言下拉框里每一项按它自己的语言设 `Language` 和字体，「日本語」用日文字体显示，不随当前界面语言。
