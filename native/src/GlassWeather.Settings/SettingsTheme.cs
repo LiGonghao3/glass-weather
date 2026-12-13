@@ -21,6 +21,20 @@ internal static class SettingsTheme
     private static Color Rgba(byte r, byte g, byte b, double a) => Color.FromArgb((byte)Math.Round(a * 255), r, g, b);
     private static Color Hex(uint rgb) => Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
 
+    // The Windows 11 elevation border: the brush runs over the bottom 3 px (flipped, so it is measured from the bottom
+    // whatever the height); the last px is the bottom colour, the rest of the edge the top colour.
+    private static LinearGradientBrush Edge(Color top, Color bottom)
+    {
+        var brush = new LinearGradientBrush
+        {
+            MappingMode = BrushMappingMode.Absolute, StartPoint = new(0, 0), EndPoint = new(0, 3),
+            RelativeTransform = new ScaleTransform(1, -1, .5, .5),
+            GradientStops = { new(bottom, .33), new(top, 1) },
+        };
+        brush.Freeze();
+        return brush;
+    }
+
     public static void Apply(ResourceDictionary resources, bool dark)
     {
         var colors = dark
@@ -56,12 +70,24 @@ internal static class SettingsTheme
         colors["CardLifted"] = Color.FromRgb(Over(card.R, under.R), Over(card.G, under.G), Over(card.B, under.B));
         var a = colors["Accent"];
         colors["ShareFill"] = Color.FromArgb((byte)(255 * .35), a.R, a.G, a.B);
+        // buttons (design/foundations.md section 1, after the Windows 11 control fills): the hover and pressed fills
+        // replace the rest fill; subtle buttons (ghost, icon, star) have no rest fill; the accent button goes a step
+        // lighter on hover and darker on press
+        colors["ButtonHover"] = dark ? Rgba(255, 255, 255, .08) : Rgba(249, 249, 249, .5);
+        colors["ButtonPressed"] = dark ? Rgba(255, 255, 255, .03) : Rgba(249, 249, 249, .3);
+        colors["SubtleHover"] = dark ? Rgba(255, 255, 255, .06) : Rgba(0, 0, 0, .04);
+        colors["SubtlePressed"] = dark ? Rgba(255, 255, 255, .04) : Rgba(0, 0, 0, .025);
+        colors["AccentHover"] = Color.FromArgb((byte)(255 * .9), a.R, a.G, a.B);
+        colors["AccentPressed"] = Color.FromArgb((byte)(255 * .8), a.R, a.G, a.B);
         foreach (var (key, color) in colors)
         {
             var brush = new SolidColorBrush(color);
             brush.Freeze();
             resources[key] = brush;
         }
+        // button edges: a hairline whose bottom is a little darker (lighter in dark mode), so the button sits on the card
+        resources["ButtonEdge"] = Edge(dark ? Rgba(255, 255, 255, .09) : Rgba(0, 0, 0, .06), dark ? Rgba(255, 255, 255, .07) : Rgba(0, 0, 0, .16));
+        resources["AccentEdge"] = Edge(Rgba(255, 255, 255, .08), Rgba(0, 0, 0, dark ? .14 : .4));
     }
 
     // Mica behind the whole client area (Windows 11 22H2+). Elsewhere a plain background in the same tone.

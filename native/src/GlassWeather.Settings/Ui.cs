@@ -347,3 +347,18 @@ internal static class Ui
     /// <summary>A number as JavaScript prints it (13.7, -103, 0.14), for slider values.</summary>
     public static string Js(double v) => v.ToString("0.##########", CultureInfo.InvariantCulture);
 }
+
+/// <summary>The fills a button cross-fades to on hover and press (SettingsTheme.xaml, the Button template). Set per
+/// button style: standard, subtle (ghost, icon, star) and accent.</summary>
+public static class ButtonLook
+{
+    public static readonly DependencyProperty HoverFillProperty =
+        DependencyProperty.RegisterAttached("HoverFill", typeof(Brush), typeof(ButtonLook), new(Brushes.Transparent));
+    public static readonly DependencyProperty PressedFillProperty =
+        DependencyProperty.RegisterAttached("PressedFill", typeof(Brush), typeof(ButtonLook), new(Brushes.Transparent));
+
+    public static Brush GetHoverFill(DependencyObject o) => (Brush)o.GetValue(HoverFillProperty);
+    public static void SetHoverFill(DependencyObject o, Brush value) => o.SetValue(HoverFillProperty, value);
+    public static Brush GetPressedFill(DependencyObject o) => (Brush)o.GetValue(PressedFillProperty);
+    public static void SetPressedFill(DependencyObject o, Brush value) => o.SetValue(PressedFillProperty, value);
+}

@@ -178,10 +178,27 @@ internal sealed class LocationsPage(SettingsContext ctx) : Page(ctx)
         return Ctx.Save(new { locations = rows });
     }
 
-    private Task Delete(string id)
+    private async Task Delete(string id)
     {
+        await FadeOutRow(id);
         var rows = Cfg.Get("locations").Rows().Where(l => l.Text("id") != id).ToArray();
-        return id == Ctx.HomeId() ? Ctx.Save(new { locations = rows, homeId = rows.FirstOrDefault().Text("id") }) : Ctx.Save(new { locations = rows });
+        await (id == Ctx.HomeId() ? Ctx.Save(new { locations = rows, homeId = rows.FirstOrDefault().Text("id") }) : Ctx.Save(new { locations = rows }));
+    }
+
+    // A deleted place fades out, then its row closes up and the rows below rise into the gap; the list is saved and
+    // rebuilt after that, with every row already where the rebuild puts it (design/foundations.md section 3a).
+    private Task FadeOutRow(string id)
+    {
+        var row = rowGroup?.Children.OfType<Border>().FirstOrDefault(b => b.Child is FrameworkElement { Tag: string t } && t == id);
+        if (row == null || row.ActualHeight <= 0 || !SystemParameters.ClientAreaAnimation) return Task.CompletedTask;
+        var done = new TaskCompletionSource();
+        row.IsHitTestVisible = false;
+        row.ClipToBounds = true;
+        row.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, Motion.RemoveFade) { EasingFunction = Motion.FastOutEase });
+        var close = new DoubleAnimation(row.ActualHeight, 0, Motion.RemoveClose) { BeginTime = Motion.RemoveCloseDelay, EasingFunction = Motion.FastOutEase };
+        close.Completed += (_, _) => done.TrySetResult();
+        row.BeginAnimation(FrameworkElement.HeightProperty, close);
+        return done.Task;
     }
 
     private async Task DoSearch()

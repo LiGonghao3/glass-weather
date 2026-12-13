@@ -34,7 +34,8 @@ internal static class Radii
         Card = new(8),                  // setting groups, row buttons, the banner, drop-down popups, the confirmation dialog
         ToggleTrack = new(10),          // half the toggle's height
         SliderTrack = new(2),           // half the slider track's height
-        NavIndicator = new(1.5);        // half the selected-page bar's width
+        NavIndicator = new(1.5),        // half the selected-page bar's width
+        FocusRing = new(7);             // the keyboard focus ring, 3 px outside a control (Control + 3)
 }
 
 /// <summary>Motion (design/foundations.md section 3a). Skipped when Windows has animations turned off.</summary>
@@ -49,6 +50,15 @@ internal static class Motion
 
     /// <summary>Rows sliding to their new places after a reorder (the locations list), on <see cref="FastOut"/>.</summary>
     public static readonly Duration Reorder = new(TimeSpan.FromMilliseconds(280));
+
+    /// <summary>A deleted row (the locations list): it fades out over <see cref="RemoveFade"/>; its height closes over
+    /// <see cref="RemoveClose"/>, starting <see cref="RemoveCloseDelay"/> in, so the fade reads before the gap shuts.</summary>
+    public static readonly Duration RemoveFade = new(TimeSpan.FromMilliseconds(150)), RemoveClose = new(TimeSpan.FromMilliseconds(260));
+    public static readonly TimeSpan RemoveCloseDelay = TimeSpan.FromMilliseconds(70);
+
+    /// <summary>A button changing state (rest, hover, back): the fills cross-fade. Pressing is instant
+    /// (<see cref="ButtonPress"/>), so the press shows on the same frame.</summary>
+    public static readonly Duration ButtonFade = new(TimeSpan.FromMilliseconds(83)), ButtonPress = new(TimeSpan.Zero);
 
     /// <summary>A toggle switch's knob moving to the other end (shorter: it travels 20 px).</summary>
     public static readonly Duration Toggle = new(TimeSpan.FromMilliseconds(250));

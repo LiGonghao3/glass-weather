@@ -11,54 +11,88 @@
   <FontFamily x:Key="TextFont">Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI, Yu Gothic UI, Microsoft JhengHei UI, Malgun Gothic</FontFamily>
   <FontFamily x:Key="DisplayFont">Segoe UI Variable Display, Segoe UI, Microsoft YaHei UI, Yu Gothic UI, Microsoft JhengHei UI, Malgun Gothic</FontFamily>
 
-  <!-- button: background var(input), 1px var(border), radius 6, padding 6px 14px; :hover background var(hover) -->
+  <!-- Buttons (design/foundations.md section 3b), after the Windows 11 button: a rest fill, a hover fill and a pressed fill
+       stacked; the visual states cross-fade them (Motion.ButtonFade, pressing instant). Pressed text dims to 70 %. The
+       edge is a hairline with a darker bottom. Keyboard focus shows a ring 3 px outside. Each style sets its three fills:
+       standard (Input / ButtonHover / ButtonPressed), subtle (none / SubtleHover / SubtlePressed), accent. -->
+  <Style x:Key="ButtonFocus">
+    <Setter Property="Control.Template">
+      <Setter.Value>
+        <ControlTemplate>
+          <Border Margin="-3" BorderThickness="2" CornerRadius="{x:Static local:Radii.FocusRing}" BorderBrush="{DynamicResource Fg}" />
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
   <Style TargetType="Button">
     <Setter Property="Foreground" Value="{DynamicResource Fg}" />
     <Setter Property="Background" Value="{DynamicResource Input}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+    <Setter Property="local:ButtonLook.HoverFill" Value="{DynamicResource ButtonHover}" />
+    <Setter Property="local:ButtonLook.PressedFill" Value="{DynamicResource ButtonPressed}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ButtonEdge}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="Padding" Value="14,6" />
     <Setter Property="FontSize" Value="{x:Static text:FluentType.Body}" />
     <Setter Property="Cursor" Value="Hand" />
     <Setter Property="SnapsToDevicePixels" Value="True" />
-    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+    <Setter Property="FocusVisualStyle" Value="{StaticResource ButtonFocus}" />
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="Button">
-          <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                  BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{x:Static local:Radii.Control}" Padding="{TemplateBinding Padding}">
-            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="False" />
-          </Border>
-          <ControlTemplate.Triggers>
-            <Trigger Property="IsEnabled" Value="False">
-              <Setter TargetName="Bd" Property="Opacity" Value="0.45" />
-            </Trigger>
-          </ControlTemplate.Triggers>
+          <Grid x:Name="Root">
+            <VisualStateManager.VisualStateGroups>
+              <VisualStateGroup x:Name="CommonStates">
+                <VisualStateGroup.Transitions>
+                  <VisualTransition GeneratedDuration="{x:Static local:Motion.ButtonFade}" GeneratedEasingFunction="{x:Static local:Motion.FastOutEase}" />
+                  <VisualTransition To="Pressed" GeneratedDuration="{x:Static local:Motion.ButtonPress}" />
+                </VisualStateGroup.Transitions>
+                <VisualState x:Name="Normal" />
+                <VisualState x:Name="MouseOver">
+                  <Storyboard>
+                    <DoubleAnimation Storyboard.TargetName="Rest" Storyboard.TargetProperty="Opacity" To="0" Duration="0" />
+                    <DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="1" Duration="0" />
+                  </Storyboard>
+                </VisualState>
+                <VisualState x:Name="Pressed">
+                  <Storyboard>
+                    <DoubleAnimation Storyboard.TargetName="Rest" Storyboard.TargetProperty="Opacity" To="0" Duration="0" />
+                    <DoubleAnimation Storyboard.TargetName="Press" Storyboard.TargetProperty="Opacity" To="1" Duration="0" />
+                    <DoubleAnimation Storyboard.TargetName="Content" Storyboard.TargetProperty="Opacity" To="0.7" Duration="0" />
+                  </Storyboard>
+                </VisualState>
+                <VisualState x:Name="Disabled">
+                  <Storyboard>
+                    <DoubleAnimation Storyboard.TargetName="Root" Storyboard.TargetProperty="Opacity" To="0.45" Duration="0" />
+                  </Storyboard>
+                </VisualState>
+              </VisualStateGroup>
+            </VisualStateManager.VisualStateGroups>
+            <Border x:Name="Rest" Background="{TemplateBinding Background}" CornerRadius="{x:Static local:Radii.Control}" />
+            <Border x:Name="Hover" Background="{TemplateBinding local:ButtonLook.HoverFill}" CornerRadius="{x:Static local:Radii.Control}" Opacity="0" />
+            <Border x:Name="Press" Background="{TemplateBinding local:ButtonLook.PressedFill}" CornerRadius="{x:Static local:Radii.Control}" Opacity="0" />
+            <Border BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{x:Static local:Radii.Control}"
+                    Padding="{TemplateBinding Padding}">
+              <ContentPresenter x:Name="Content" HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="False" />
+            </Border>
+          </Grid>
         </ControlTemplate>
       </Setter.Value>
     </Setter>
-    <Style.Triggers>
-      <MultiTrigger>
-        <MultiTrigger.Conditions>
-          <Condition Property="IsMouseOver" Value="True" />
-          <Condition Property="Tag" Value="{x:Null}" />
-        </MultiTrigger.Conditions>
-        <Setter Property="Background" Value="{DynamicResource Hover}" />
-      </MultiTrigger>
-    </Style.Triggers>
   </Style>
 
-  <!-- button.primary (hover keeps the accent: the CSS rule comes after button:hover) -->
+  <!-- button.primary: the accent fills -->
   <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-    <Setter Property="Tag" Value="fixed" />
     <Setter Property="Background" Value="{DynamicResource Accent}" />
+    <Setter Property="local:ButtonLook.HoverFill" Value="{DynamicResource AccentHover}" />
+    <Setter Property="local:ButtonLook.PressedFill" Value="{DynamicResource AccentPressed}" />
     <Setter Property="Foreground" Value="{DynamicResource AccentFg}" />
-    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentEdge}" />
   </Style>
-  <!-- button.ghost -->
+  <!-- button.ghost: no rest fill, the edge stays -->
   <Style x:Key="GhostButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-    <Setter Property="Tag" Value="fixed" />
     <Setter Property="Background" Value="Transparent" />
+    <Setter Property="local:ButtonLook.HoverFill" Value="{DynamicResource SubtleHover}" />
+    <Setter Property="local:ButtonLook.PressedFill" Value="{DynamicResource SubtlePressed}" />
   </Style>
   <!-- button.small -->
   <Style x:Key="SmallButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
@@ -68,8 +102,9 @@
   </Style>
   <!-- .star: borderless ★/☆ -->
   <Style x:Key="StarButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-    <Setter Property="Tag" Value="fixed" />
     <Setter Property="Background" Value="Transparent" />
+    <Setter Property="local:ButtonLook.HoverFill" Value="{DynamicResource SubtleHover}" />
+    <Setter Property="local:ButtonLook.PressedFill" Value="{DynamicResource SubtlePressed}" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="Padding" Value="2,0" />
     <Setter Property="FontSize" Value="{x:Static text:FluentType.Icon}" />
@@ -396,6 +431,8 @@
     <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets" />
     <Setter Property="FontSize" Value="{x:Static text:FluentType.IconSmall}" />
     <Setter Property="Background" Value="Transparent" />
+    <Setter Property="local:ButtonLook.HoverFill" Value="{DynamicResource SubtleHover}" />
+    <Setter Property="local:ButtonLook.PressedFill" Value="{DynamicResource SubtlePressed}" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="Padding" Value="0" />
     <Setter Property="Width" Value="32" />
