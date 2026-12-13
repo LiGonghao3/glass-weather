@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Microsoft.Win32;
 
 namespace GlassWeather.Settings;
@@ -77,6 +78,7 @@ internal static class SettingsTheme
         colors["ButtonPressed"] = dark ? Rgba(255, 255, 255, .03) : Rgba(249, 249, 249, .3);
         colors["SubtleHover"] = dark ? Rgba(255, 255, 255, .06) : Rgba(0, 0, 0, .04);
         colors["SubtlePressed"] = dark ? Rgba(255, 255, 255, .04) : Rgba(0, 0, 0, .025);
+        colors["ScrollThumb"] = dark ? Rgba(255, 255, 255, .5) : Rgba(0, 0, 0, .45);
         colors["AccentHover"] = Color.FromArgb((byte)(255 * .9), a.R, a.G, a.B);
         colors["AccentPressed"] = Color.FromArgb((byte)(255 * .8), a.R, a.G, a.B);
         foreach (var (key, color) in colors)
@@ -91,7 +93,31 @@ internal static class SettingsTheme
     }
 
     // Mica behind the whole client area (Windows 11 22H2+). Elsewhere a plain background in the same tone.
-    public static void UseBackdrop(Window window, bool dark)
+    [DllImport("user32")] private static extern int GetSystemMetricsForDpi(int index, uint dpi);
+
+    /// <summary>The app icon at about <paramref name="size"/> device-independent px: the frame of icon.ico that fits the
+    /// screen's scale best.</summary>
+    public static ImageSource AppIcon(Visual visual, double size)
+    {
+        var want = size * VisualTreeHelper.GetDpi(visual).DpiScaleX;
+        var decoder = new IconBitmapDecoder(new Uri("pack://application:,,,/GlassWeather.Settings;component/Assets/icon.ico"),
+            BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+        return decoder.Frames.OrderBy(f => f.PixelWidth < want ? 1 : 0).ThenBy(f => Math.Abs(f.PixelWidth - want)).First();
+    }
+
+    /// <summary>How far a maximised window with a custom frame hangs off the screen on each side (the resize frame and
+    /// its padding), in device-independent px.</summary>
+    public static Thickness MaximizedOverhang(Visual visual)
+    {
+        var dpi = (uint)Math.Round(96 * VisualTreeHelper.GetDpi(visual).DpiScaleX);
+        var px = GetSystemMetricsForDpi(32 /*SM_CXFRAME*/, dpi) + GetSystemMetricsForDpi(92 /*SM_CXPADDEDBORDER*/, dpi);
+        var dip = px * 96.0 / dpi;
+        return new(dip);
+    }
+
+    /// <summary>Mica behind the whole window. False where Windows has no Mica (before Windows 11 22H2): the window keeps
+    /// its plain background and the system title bar.</summary>
+    public static bool UseBackdrop(Window window, bool dark)
     {
         var hwnd = new WindowInteropHelper(window).Handle;
         var immersiveDark = dark ? 1 : 0;
@@ -105,7 +131,9 @@ internal static class SettingsTheme
             DwmExtendFrameIntoClientArea(hwnd, ref margins);
             if (HwndSource.FromHwnd(hwnd)?.CompositionTarget is { } target) target.BackgroundColor = Colors.Transparent;
             window.Background = Brushes.Transparent;
+            return true;
         }
-        else window.SetResourceReference(Control.BackgroundProperty, "Fallback");
+        window.SetResourceReference(Control.BackgroundProperty, "Fallback");
+        return false;
     }
 }

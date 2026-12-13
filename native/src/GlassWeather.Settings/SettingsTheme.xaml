@@ -9,6 +9,115 @@
 
   <FontFamily x:Key="SmallFont">Segoe UI Variable Small, Segoe UI, Microsoft YaHei UI, Yu Gothic UI, Microsoft JhengHei UI, Malgun Gothic</FontFamily>
   <FontFamily x:Key="TextFont">Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI, Yu Gothic UI, Microsoft JhengHei UI, Malgun Gothic</FontFamily>
+  <!-- Scroll bars (design/foundations.md section 3.4), after Windows 11: no arrows, no track; a thin rounded thumb
+       over the content that widens when the pointer is on the bar. The ScrollViewer lays the bar over the content
+       instead of beside it. The settings window fades the main bar out while nothing scrolls (SettingsWindow). -->
+  <Style x:Key="ScrollPage" TargetType="RepeatButton">
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="IsTabStop" Value="False" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="RepeatButton"><Border Background="Transparent" /></ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <Style x:Key="ScrollThumbV" TargetType="Thumb">
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Thumb">
+          <Border x:Name="Bar" Width="6" HorizontalAlignment="Right" Margin="0,0,3,0" CornerRadius="{x:Static local:Radii.ScrollThumb}"
+                  Background="{DynamicResource ScrollThumb}" RenderTransformOrigin="1,0.5">
+            <Border.RenderTransform><ScaleTransform ScaleX="0.34" /></Border.RenderTransform>
+          </Border>
+          <ControlTemplate.Triggers>
+            <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ScrollBar}}" Value="True">
+              <DataTrigger.EnterActions>
+                <BeginStoryboard>
+                  <Storyboard>
+                    <DoubleAnimation Storyboard.TargetName="Bar" Storyboard.TargetProperty="RenderTransform.ScaleX" To="1"
+                                     Duration="{x:Static local:Motion.ScrollWiden}" EasingFunction="{x:Static local:Motion.FastOutEase}" />
+                  </Storyboard>
+                </BeginStoryboard>
+              </DataTrigger.EnterActions>
+              <DataTrigger.ExitActions>
+                <BeginStoryboard>
+                  <Storyboard>
+                    <DoubleAnimation Storyboard.TargetName="Bar" Storyboard.TargetProperty="RenderTransform.ScaleX" To="0.34"
+                                     Duration="{x:Static local:Motion.ScrollWiden}" EasingFunction="{x:Static local:Motion.FastOutEase}" />
+                  </Storyboard>
+                </BeginStoryboard>
+              </DataTrigger.ExitActions>
+            </DataTrigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <Style x:Key="ScrollThumbH" TargetType="Thumb">
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Thumb">
+          <Border Height="2" VerticalAlignment="Bottom" Margin="0,0,0,3" CornerRadius="{x:Static local:Radii.ScrollThumb}" Background="{DynamicResource ScrollThumb}" />
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <Style TargetType="ScrollBar">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Width" Value="14" />
+    <Setter Property="MinWidth" Value="14" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ScrollBar">
+          <Grid Background="Transparent">
+            <Track x:Name="PART_Track" IsDirectionReversed="True">
+              <Track.DecreaseRepeatButton><RepeatButton Style="{StaticResource ScrollPage}" Command="ScrollBar.PageUpCommand" /></Track.DecreaseRepeatButton>
+              <Track.IncreaseRepeatButton><RepeatButton Style="{StaticResource ScrollPage}" Command="ScrollBar.PageDownCommand" /></Track.IncreaseRepeatButton>
+              <Track.Thumb><Thumb Style="{StaticResource ScrollThumbV}" /></Track.Thumb>
+            </Track>
+          </Grid>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+    <Style.Triggers>
+      <Trigger Property="Orientation" Value="Horizontal">
+        <Setter Property="Width" Value="Auto" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="Height" Value="8" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="ScrollBar">
+              <Grid Background="Transparent">
+                <Track x:Name="PART_Track">
+                  <Track.DecreaseRepeatButton><RepeatButton Style="{StaticResource ScrollPage}" Command="ScrollBar.PageLeftCommand" /></Track.DecreaseRepeatButton>
+                  <Track.IncreaseRepeatButton><RepeatButton Style="{StaticResource ScrollPage}" Command="ScrollBar.PageRightCommand" /></Track.IncreaseRepeatButton>
+                  <Track.Thumb><Thumb Style="{StaticResource ScrollThumbH}" /></Track.Thumb>
+                </Track>
+              </Grid>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Trigger>
+    </Style.Triggers>
+  </Style>
+  <Style TargetType="ScrollViewer">
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ScrollViewer">
+          <Grid>
+            <ScrollContentPresenter x:Name="PART_ScrollContentPresenter" CanContentScroll="{TemplateBinding CanContentScroll}" Margin="{TemplateBinding Padding}" />
+            <ScrollBar x:Name="PART_VerticalScrollBar" HorizontalAlignment="Right" Orientation="Vertical"
+                       Maximum="{TemplateBinding ScrollableHeight}" ViewportSize="{TemplateBinding ViewportHeight}"
+                       Value="{TemplateBinding VerticalOffset}" Visibility="{TemplateBinding ComputedVerticalScrollBarVisibility}" />
+            <ScrollBar x:Name="PART_HorizontalScrollBar" VerticalAlignment="Bottom" Orientation="Horizontal"
+                       Maximum="{TemplateBinding ScrollableWidth}" ViewportSize="{TemplateBinding ViewportWidth}"
+                       Value="{TemplateBinding HorizontalOffset}" Visibility="{TemplateBinding ComputedHorizontalScrollBarVisibility}" />
+          </Grid>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
   <FontFamily x:Key="DisplayFont">Segoe UI Variable Display, Segoe UI, Microsoft YaHei UI, Yu Gothic UI, Microsoft JhengHei UI, Malgun Gothic</FontFamily>
 
   <!-- Buttons (design/foundations.md section 3b), after the Windows 11 button: a rest fill, a hover fill and a pressed fill
@@ -72,7 +181,7 @@
             <Border x:Name="Press" Background="{TemplateBinding local:ButtonLook.PressedFill}" CornerRadius="{x:Static local:Radii.Control}" Opacity="0" />
             <Border BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{x:Static local:Radii.Control}"
                     Padding="{TemplateBinding Padding}">
-              <ContentPresenter x:Name="Content" HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="False" />
+              <ContentPresenter x:Name="Content" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" RecognizesAccessKey="False" />
             </Border>
           </Grid>
         </ControlTemplate>
@@ -110,27 +219,25 @@
     <Setter Property="FontSize" Value="{x:Static text:FluentType.Icon}" />
     <Setter Property="Foreground" Value="{DynamicResource Fg2}" />
   </Style>
-  <!-- result rows of the place search: whole row clickable, hover background -->
-  <Style x:Key="RowButton" TargetType="Button">
-    <Setter Property="Foreground" Value="{DynamicResource Fg}" />
+  <!-- an expander's header row (Ui.Details): the whole row is the button, with subtle hover and press fills inset 4 px
+       from the card's edge (so the fill's corners stay inside the card's rounded ones); text lands at 16, 13 -->
+  <Style x:Key="ExpanderHeader" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
     <Setter Property="Background" Value="Transparent" />
-    <Setter Property="Cursor" Value="Hand" />
-    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Margin" Value="4" />
+    <Setter Property="Padding" Value="12,9" />
     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-    <Setter Property="Template">
-      <Setter.Value>
-        <ControlTemplate TargetType="Button">
-          <Border Background="{TemplateBinding Background}" CornerRadius="{x:Static local:Radii.Card}" Padding="10,7">
-            <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center" RecognizesAccessKey="False" />
-          </Border>
-        </ControlTemplate>
-      </Setter.Value>
-    </Setter>
-    <Style.Triggers>
-      <Trigger Property="IsMouseOver" Value="True">
-        <Setter Property="Background" Value="{DynamicResource Hover}" />
-      </Trigger>
-    </Style.Triggers>
+    <Setter Property="local:ButtonLook.HoverFill" Value="{DynamicResource SubtleHover}" />
+    <Setter Property="local:ButtonLook.PressedFill" Value="{DynamicResource SubtlePressed}" />
+  </Style>
+  <!-- result rows of the place search: the whole row is the button, subtle hover and press fills like the other buttons -->
+  <Style x:Key="RowButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="10,7" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="local:ButtonLook.HoverFill" Value="{DynamicResource SubtleHover}" />
+    <Setter Property="local:ButtonLook.PressedFill" Value="{DynamicResource SubtlePressed}" />
   </Style>
 
   <!-- .tab / .tab.on: text tabs; the 2px accent underline is one sliding bar drawn by Ui.Tabs (the transparent bottom
@@ -439,9 +546,17 @@
     <Setter Property="Height" Value="32" />
   </Style>
 
+  <!-- links: accent text, underlined only under the pointer (Windows 11 hyperlink buttons) -->
   <Style TargetType="Hyperlink">
     <Setter Property="Foreground" Value="{DynamicResource Accent}" />
     <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="TextDecorations" Value="{x:Null}" />
+    <Style.Triggers>
+      <Trigger Property="IsMouseOver" Value="True">
+        <Setter Property="TextDecorations" Value="Underline" />
+        <Setter Property="Foreground" Value="{DynamicResource AccentHover}" />
+      </Trigger>
+    </Style.Triggers>
   </Style>
 
   <Style TargetType="ToolTip">

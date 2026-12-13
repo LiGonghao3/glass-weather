@@ -8,6 +8,10 @@
     <ApplicationIcon>../GlassWeather.Widget/Assets/icon.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
+    <!-- the app icon for the title bar and the About page -->
+    <Resource Include="../GlassWeather.Widget/Assets/icon.ico" Link="Assets/icon.ico" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../GlassWeather.Core/GlassWeather.Core.csproj" />
   </ItemGroup>
 </Project>

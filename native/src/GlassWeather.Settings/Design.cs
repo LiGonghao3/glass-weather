@@ -35,7 +35,8 @@ internal static class Radii
         ToggleTrack = new(10),          // half the toggle's height
         SliderTrack = new(2),           // half the slider track's height
         NavIndicator = new(1.5),        // half the selected-page bar's width
-        FocusRing = new(7);             // the keyboard focus ring, 3 px outside a control (Control + 3)
+        FocusRing = new(7),             // the keyboard focus ring, 3 px outside a control (Control + 3)
+        ScrollThumb = new(3);           // half the widened scroll thumb (6 px)
 }
 
 /// <summary>Motion (design/foundations.md section 3a). Skipped when Windows has animations turned off.</summary>
@@ -59,6 +60,19 @@ internal static class Motion
     /// <summary>A button changing state (rest, hover, back): the fills cross-fade. Pressing is instant
     /// (<see cref="ButtonPress"/>), so the press shows on the same frame.</summary>
     public static readonly Duration ButtonFade = new(TimeSpan.FromMilliseconds(83)), ButtonPress = new(TimeSpan.Zero);
+
+    /// <summary>The scroll thumb widening under the pointer, and the main scroll bar fading in and out
+    /// (<see cref="ScrollIdle"/> after the last scroll).</summary>
+    public static readonly Duration ScrollWiden = new(TimeSpan.FromMilliseconds(150)), ScrollFade = new(TimeSpan.FromMilliseconds(200));
+    public static readonly TimeSpan ScrollIdle = TimeSpan.FromMilliseconds(1200);
+
+    /// <summary>A page coming in after a navigation click: it rises <see cref="PageRise"/> px over
+    /// <see cref="PageEnter"/> and fades in over <see cref="PageFade"/>.</summary>
+    public static readonly Duration PageEnter = new(TimeSpan.FromMilliseconds(280)), PageFade = new(TimeSpan.FromMilliseconds(180));
+    public const double PageRise = 16;
+
+    /// <summary>An expander opening (the content slides open, the chevron turns over) and closing (shorter).</summary>
+    public static readonly Duration Expand = new(TimeSpan.FromMilliseconds(280)), Collapse = new(TimeSpan.FromMilliseconds(200));
 
     /// <summary>A toggle switch's knob moving to the other end (shorter: it travels 20 px).</summary>
     public static readonly Duration Toggle = new(TimeSpan.FromMilliseconds(250));

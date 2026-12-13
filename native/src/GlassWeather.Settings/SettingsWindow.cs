@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Markup;
 using System.Windows.Media;
@@ -34,6 +35,11 @@ internal sealed class SettingsWindow : Window
     private readonly ContentControl pageHost = new();
     private readonly Grid dialogLayer = new() { Visibility = Visibility.Collapsed };
     private string current = "locations";
+    private readonly Grid root = new();
+    // the window's own title bar, shown when Mica reaches into it (UseMicaTitleBar); otherwise Windows draws one
+    private readonly StackPanel titleBar = new() { Orientation = Orientation.Horizontal, Height = 32, Margin = new(16, 0, 0, 0), Visibility = Visibility.Collapsed };
+    private readonly Image titleIcon = new() { Width = 16, Height = 16, Margin = new(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock titleText = new() { FontSize = Ramp.Caption, VerticalAlignment = VerticalAlignment.Center };
 
     public SettingsWindow(ConfigStore config, bool offscreen = false, string? page = null, string? language = null)
     {
@@ -50,7 +56,11 @@ internal sealed class SettingsWindow : Window
         SetResourceReference(BackgroundProperty, "Fallback");
         SetResourceReference(ForegroundProperty, "Fg");
         FontSize = Ramp.Body;
-        SourceInitialized += (_, _) => SettingsTheme.UseBackdrop(this, dark);
+        SourceInitialized += (_, _) =>
+        {
+            Icon = SettingsTheme.AppIcon(this, 16);
+            if (SettingsTheme.UseBackdrop(this, dark) && !offscreen) UseMicaTitleBar();
+        };
 
         banner.SetResourceReference(Border.BackgroundProperty, "BannerBg");
         banner.SetResourceReference(Border.BorderBrushProperty, "BannerLine");
@@ -58,8 +68,16 @@ internal sealed class SettingsWindow : Window
         content.Children.Add(banner);
         content.Children.Add(pageHost);
         scroller.Content = content;
+        FadeScrollBarWhenIdle();
 
-        var root = new Grid();
+        var root = this.root;
+        root.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
+        titleBar.Children.Add(titleIcon);
+        titleBar.Children.Add(titleText);
+        titleText.SetResourceReference(TextBlock.FontFamilyProperty, "SmallFont");
+        root.Children.Add(titleBar);
+        Grid.SetColumnSpan(titleBar, 2);
         root.ColumnDefinitions.Add(new() { Width = new(200) });
         root.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
         // the navigation and, over it, the selected-page bar
@@ -70,7 +88,10 @@ internal sealed class SettingsWindow : Window
         indicator.SetResourceReference(Border.BackgroundProperty, "Accent");
         Ui.Put(root, navHost, 0, new(8, 12, 8, 12));
         Ui.Put(root, scroller, 1, new(0));
+        Grid.SetRow(navHost, 1);
+        Grid.SetRow(scroller, 1);
         Grid.SetColumnSpan(dialogLayer, 2);
+        Grid.SetRowSpan(dialogLayer, 2);
         dialogLayer.SetResourceReference(Panel.BackgroundProperty, "Scrim");
         root.Children.Add(dialogLayer);
         Content = root;
@@ -109,6 +130,7 @@ internal sealed class SettingsWindow : Window
     {
         var lang = Tr.Current;
         Title = Tr.T("app.settingsTitle");
+        titleText.Text = Title;
         Language = XmlLanguage.GetLanguage(lang.Culture);
         FontFamily = new FontFamily(UiFonts.WpfStack(UiFonts.Text, lang));
         Resources["SmallFont"] = new FontFamily(UiFonts.WpfStack(UiFonts.Small, lang));
@@ -126,7 +148,7 @@ internal sealed class SettingsWindow : Window
             };
             var target = id;
             // build the page first, so building it does not eat the first frames of the slide
-            item.Checked += (_, _) => { MoveIndicator(item, animate: true); Show(target); };
+            item.Checked += (_, _) => { MoveIndicator(item, animate: true); Show(target); EnterPage(); };
             nav.Children.Add(item);
         }
         RenderBanner();
@@ -153,6 +175,57 @@ internal sealed class SettingsWindow : Window
             "general" => new GeneralPage(ctx), _ => new AboutPage(ctx),
         };
         return pages[id] = page;
+    }
+
+    // The main scroll bar shows while the page scrolls or the pointer moves over it, and fades out a moment after
+    // (Motion.ScrollIdle), unless the pointer is on the bar (design/foundations.md section 3.4).
+    // Mica runs up behind the title bar, as in the Windows 11 apps: the system frame and its buttons stay (drawn by
+    // Windows over the backdrop), the title row is the window's own, and the client area starts at the top edge.
+    private void UseMicaTitleBar()
+    {
+        System.Windows.Shell.WindowChrome.SetWindowChrome(this, new System.Windows.Shell.WindowChrome
+        {
+            CaptionHeight = titleBar.Height, GlassFrameThickness = new Thickness(-1), UseAeroCaptionButtons = true,
+            ResizeBorderThickness = SystemParameters.WindowResizeBorderThickness, NonClientFrameEdges = System.Windows.Shell.NonClientFrameEdges.None,
+        });
+        titleIcon.Source = SettingsTheme.AppIcon(this, 16);
+        titleBar.Visibility = Visibility.Visible;
+        void Fit() => root.Margin = WindowState == WindowState.Maximized ? SettingsTheme.MaximizedOverhang(this) : new Thickness(0);
+        StateChanged += (_, _) => Fit();
+        Fit();
+    }
+
+    private void FadeScrollBarWhenIdle()
+    {
+        var idle = new DispatcherTimer { Interval = Motion.ScrollIdle };
+        ScrollBar? bar = null;
+        var shown = false;
+        void Fade(bool show)
+        {
+            if (bar == null || shown == show) return;
+            shown = show;
+            bar.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(show ? 1 : 0, Motion.ScrollFade));
+        }
+        void Wake() { Fade(true); idle.Stop(); idle.Start(); }
+        idle.Tick += (_, _) => { if (bar?.IsMouseOver == true) return; idle.Stop(); Fade(false); };
+        scroller.Loaded += (_, _) =>
+        {
+            bar = scroller.Template.FindName("PART_VerticalScrollBar", scroller) as ScrollBar;
+            if (bar != null) { bar.Opacity = 0; shown = false; }
+        };
+        scroller.ScrollChanged += (_, e) => { if (e.VerticalChange != 0 || e.ExtentHeightChange != 0) Wake(); };
+        scroller.MouseMove += (_, _) => Wake();
+    }
+
+    // The new page rises a little and fades in (design/foundations.md section 3a), on the same fast-out curve as the bar.
+    private void EnterPage()
+    {
+        if (!SystemParameters.ClientAreaAnimation) return;
+        var rise = new TranslateTransform(0, Motion.PageRise);
+        pageHost.RenderTransform = rise;
+        pageHost.Opacity = 0;   // until the fade's first frame: no frame of the new page shown in full before it fades in
+        rise.BeginAnimation(TranslateTransform.YProperty, new System.Windows.Media.Animation.DoubleAnimation(0, Motion.PageEnter) { EasingFunction = Motion.FastOutEase });
+        pageHost.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 1, Motion.PageFade) { EasingFunction = Motion.FastOutEase });
     }
 
     private void Show(string id)

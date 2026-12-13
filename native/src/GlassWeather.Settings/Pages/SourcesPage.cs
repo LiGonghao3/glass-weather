@@ -90,7 +90,7 @@ internal sealed class SourcesPage(SettingsContext ctx) : Page(ctx)
 
         // ---- advanced
         g = Group(page, null);
-        Add(g, Details(Tr.T("src.weights"), Hint(Tr.T("src.weights.hint"), new(0, 0, 0, 6)), weights));
+        Add(g, Details(Owner, Tr.T("src.weights"), Hint(Tr.T("src.weights.hint"), new(0, 0, 0, 6)), weights), new(0));
     }
 
     public override void Render()

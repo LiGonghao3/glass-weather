@@ -34,11 +34,21 @@ internal sealed class AboutPage(SettingsContext ctx) : Page(ctx)
 
     private StackPanel? credits;
 
+    private const double AppIconSize = 44;
+
     protected override void Build(StackPanel page)
     {
         page.Children.Add(Title(Owner, Tr.T("page.about")));
         var g = Group(page, null);
-        var head = Add(g, new StackPanel());
+        // the app icon beside the name and version
+        var header = Add(g, new Grid());
+        header.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        header.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+        var icon = new Image { Width = AppIconSize, Height = AppIconSize, VerticalAlignment = VerticalAlignment.Center };
+        icon.Source = SettingsTheme.AppIcon(Owner, AppIconSize);
+        Put(header, icon, 0, new(0, 0, 14, 0));
+        var head = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        Put(header, head, 1, new(0));
         var appTitle = new TextBlock { Text = "Glass Weather", FontSize = Ramp.Subtitle, FontWeight = FontWeights.SemiBold };
         ApplyOpticalFont(appTitle, Ramp.Subtitle);
         head.Children.Add(appTitle);

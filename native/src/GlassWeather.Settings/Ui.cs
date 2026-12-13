@@ -255,21 +255,58 @@ internal static class Ui
 
     private const double TabUnderline = 2;
 
-    /// <summary>A collapsed section with a disclosure triangle.</summary>
-    public static StackPanel Details(string summary, params UIElement[] content)
+    /// <summary>A collapsed section, as a Windows 11 expander: the whole header row is the button, a chevron on the right
+    /// turns over when it opens, and the content slides open (design/foundations.md section 3.5). Add it to a group row
+    /// without padding (<c>Add(group, Details(...), new(0))</c>): the header and body carry their own.</summary>
+    public static StackPanel Details(FrameworkElement owner, string summary, params UIElement[] content)
     {
         var panel = new StackPanel();
-        var body = new StackPanel { Visibility = Visibility.Collapsed, Margin = new(0, 6, 0, 0) };
+        var body = new StackPanel { Margin = new(16, 0, 16, 14) };
         foreach (var c in content) body.Children.Add(c);
-        var head = new TextBlock { FontSize = Ramp.Body, Cursor = Cursors.Hand, Text = "▶  " + summary };
-        head.MouseLeftButtonUp += (_, _) =>
+        var clip = new Border { Child = body, ClipToBounds = true, Visibility = Visibility.Collapsed };
+        var turn = new RotateTransform();
+        var chevron = new TextBlock { Text = "\uE70D", FontFamily = SettingsContext.IconFont, FontSize = Ramp.IconSmall, VerticalAlignment = VerticalAlignment.Center,
+            RenderTransform = turn, RenderTransformOrigin = new(.5, .5) };
+        var title = new TextBlock { Text = summary, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+        var row = new Grid();
+        row.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        Put(row, title, 0, new(0, 0, 12, 0));
+        Put(row, chevron, 1, new(0));
+        var head = new Button { Style = (Style)owner.FindResource("ExpanderHeader"), Content = row };
+        var open = false;
+        head.Click += (_, _) =>
         {
-            var open = body.Visibility != Visibility.Visible;
-            body.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
-            head.Text = (open ? "▼  " : "▶  ") + summary;
+            open = !open;
+            System.Windows.Automation.AutomationProperties.SetItemStatus(head, open ? "expanded" : "collapsed");
+            var animate = SystemParameters.ClientAreaAnimation;
+            turn.BeginAnimation(RotateTransform.AngleProperty, animate ? new DoubleAnimation(open ? 180 : 0, Motion.Expand) { EasingFunction = Motion.FastOutEase } : null);
+            if (!animate) turn.Angle = open ? 180 : 0;
+            clip.BeginAnimation(FrameworkElement.HeightProperty, null);
+            if (open)
+            {
+                if (!animate) { clip.ClearValue(FrameworkElement.HeightProperty); clip.Visibility = Visibility.Visible; return; }
+                // lay it out shut first, so the content is measured at the width it will really have
+                clip.Height = 0;
+                clip.Visibility = Visibility.Visible;
+                clip.UpdateLayout();
+                body.Measure(new Size(clip.ActualWidth, double.PositiveInfinity));
+                var to = body.DesiredSize.Height;   // DesiredSize includes the margin
+                var grow = new DoubleAnimation(0, to, Motion.Expand) { EasingFunction = Motion.FastOutEase };
+                grow.Completed += (_, _) => { if (open) { clip.BeginAnimation(FrameworkElement.HeightProperty, null); clip.ClearValue(FrameworkElement.HeightProperty); } };
+                clip.BeginAnimation(FrameworkElement.HeightProperty, grow);
+                body.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, Motion.PageFade));
+            }
+            else
+            {
+                if (!animate) { clip.Visibility = Visibility.Collapsed; return; }
+                var shrink = new DoubleAnimation(clip.ActualHeight, 0, Motion.Collapse) { EasingFunction = Motion.FastOutEase };
+                shrink.Completed += (_, _) => { if (!open) clip.Visibility = Visibility.Collapsed; };
+                clip.BeginAnimation(FrameworkElement.HeightProperty, shrink);
+            }
         };
         panel.Children.Add(head);
-        panel.Children.Add(body);
+        panel.Children.Add(clip);
         return panel;
     }
 
