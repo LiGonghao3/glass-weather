@@ -280,7 +280,7 @@
       <Setter.Value>
         <ControlTemplate TargetType="TextBox">
           <Grid>
-            <Border Background="{TemplateBinding Background}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="{x:Static local:Radii.Control}" />
+            <Border x:Name="Bg" Background="{TemplateBinding Background}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="{x:Static local:Radii.Control}" />
             <Border x:Name="Under" BorderBrush="{DynamicResource InputBottom}" BorderThickness="0,0,0,1" CornerRadius="{x:Static local:Radii.Control}" />
             <TextBlock x:Name="Hint" Text="{TemplateBinding Tag}" Foreground="{DynamicResource Placeholder}" Margin="11,6,9,6"
                        VerticalAlignment="Center" IsHitTestVisible="False" TextTrimming="CharacterEllipsis" Visibility="Collapsed" />
@@ -291,7 +291,11 @@
             <Trigger Property="Text" Value="">
               <Setter TargetName="Hint" Property="Visibility" Value="Visible" />
             </Trigger>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Bg" Property="Background" Value="{DynamicResource InputHover}" />
+            </Trigger>
             <Trigger Property="IsKeyboardFocused" Value="True">
+              <Setter TargetName="Bg" Property="Background" Value="{DynamicResource InputFocus}" />
               <Setter TargetName="Under" Property="BorderBrush" Value="{DynamicResource Accent}" />
               <Setter TargetName="Under" Property="BorderThickness" Value="0,0,0,2" />
             </Trigger>
@@ -313,14 +317,18 @@
       <Setter.Value>
         <ControlTemplate TargetType="PasswordBox">
           <Grid>
-            <Border Background="{TemplateBinding Background}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="{x:Static local:Radii.Control}" />
+            <Border x:Name="Bg" Background="{TemplateBinding Background}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="{x:Static local:Radii.Control}" />
             <Border x:Name="Under" BorderBrush="{DynamicResource InputBottom}" BorderThickness="0,0,0,1" CornerRadius="{x:Static local:Radii.Control}" />
             <TextBlock x:Name="Hint" Text="{TemplateBinding Tag}" Foreground="{DynamicResource Placeholder}" Margin="11,6,9,6"
                        VerticalAlignment="Center" IsHitTestVisible="False" TextTrimming="CharacterEllipsis" />
             <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="Center" Focusable="False" />
           </Grid>
           <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Bg" Property="Background" Value="{DynamicResource InputHover}" />
+            </Trigger>
             <Trigger Property="IsKeyboardFocused" Value="True">
+              <Setter TargetName="Bg" Property="Background" Value="{DynamicResource InputFocus}" />
               <Setter TargetName="Under" Property="BorderBrush" Value="{DynamicResource Accent}" />
               <Setter TargetName="Under" Property="BorderThickness" Value="0,0,0,2" />
             </Trigger>
@@ -330,17 +338,44 @@
     </Setter>
   </Style>
 
-  <!-- select -->
+  <!-- select (design/foundations.md section 3.6): the box has the button's rest / hover / pressed fills and cross-fades,
+       a Segoe Fluent chevron, and the input's bottom line. The list drops 6 px into place and fades in; the selected item
+       carries the accent pill on its left, like the navigation. -->
   <Style x:Key="ComboToggle" TargetType="ToggleButton">
     <Setter Property="Focusable" Value="False" />
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="ToggleButton">
           <Grid Background="Transparent">
-            <Border Background="{DynamicResource Input}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="{x:Static local:Radii.Control}" />
+            <VisualStateManager.VisualStateGroups>
+              <VisualStateGroup x:Name="CommonStates">
+                <VisualStateGroup.Transitions>
+                  <VisualTransition GeneratedDuration="{x:Static local:Motion.ButtonFade}" GeneratedEasingFunction="{x:Static local:Motion.FastOutEase}" />
+                  <VisualTransition To="Pressed" GeneratedDuration="{x:Static local:Motion.ButtonPress}" />
+                </VisualStateGroup.Transitions>
+                <VisualState x:Name="Normal" />
+                <VisualState x:Name="MouseOver">
+                  <Storyboard>
+                    <DoubleAnimation Storyboard.TargetName="Rest" Storyboard.TargetProperty="Opacity" To="0" Duration="0" />
+                    <DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="1" Duration="0" />
+                  </Storyboard>
+                </VisualState>
+                <VisualState x:Name="Pressed">
+                  <Storyboard>
+                    <DoubleAnimation Storyboard.TargetName="Rest" Storyboard.TargetProperty="Opacity" To="0" Duration="0" />
+                    <DoubleAnimation Storyboard.TargetName="Press" Storyboard.TargetProperty="Opacity" To="1" Duration="0" />
+                  </Storyboard>
+                </VisualState>
+                <VisualState x:Name="Disabled" />
+              </VisualStateGroup>
+            </VisualStateManager.VisualStateGroups>
+            <Border x:Name="Rest" Background="{DynamicResource Input}" CornerRadius="{x:Static local:Radii.Control}" />
+            <Border x:Name="Hover" Background="{DynamicResource ButtonHover}" CornerRadius="{x:Static local:Radii.Control}" Opacity="0" />
+            <Border x:Name="Press" Background="{DynamicResource ButtonPressed}" CornerRadius="{x:Static local:Radii.Control}" Opacity="0" />
+            <Border BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="{x:Static local:Radii.Control}" />
             <Border BorderBrush="{DynamicResource InputBottom}" BorderThickness="0,0,0,1" CornerRadius="{x:Static local:Radii.Control}" />
-            <Path HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" Data="M 0 0 L 4 4 L 8 0"
-                  Stroke="{DynamicResource Fg}" StrokeThickness="1.4" />
+            <TextBlock Text="&#xE70D;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="{x:Static text:FluentType.Caption}"
+                       HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,11,0" Foreground="{DynamicResource Fg2}" />
           </Grid>
         </ControlTemplate>
       </Setter.Value>
@@ -350,43 +385,65 @@
     <Setter Property="Foreground" Value="{DynamicResource Fg}" />
     <Setter Property="FontSize" Value="{x:Static text:FluentType.Body}" />
     <Setter Property="Cursor" Value="Hand" />
-    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+    <Setter Property="FocusVisualStyle" Value="{StaticResource ButtonFocus}" />
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="ComboBox">
           <Grid>
             <ToggleButton Style="{StaticResource ComboToggle}"
                           IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}" />
-            <ContentPresenter Margin="10,6,28,6" IsHitTestVisible="False" VerticalAlignment="Center"
+            <ContentPresenter Margin="10,6,30,6" IsHitTestVisible="False" VerticalAlignment="Center"
                               Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" />
-            <Popup IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True" Focusable="False"
-                   PopupAnimation="Fade">
-              <Border Background="{DynamicResource Menu}" BorderBrush="{DynamicResource MenuLine}" BorderThickness="1" CornerRadius="{x:Static local:Radii.Card}"
-                      Padding="3" Margin="0,2,8,8" MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}">
-                <Border.Effect><DropShadowEffect BlurRadius="10" ShadowDepth="2" Opacity="0.18" /></Border.Effect>
+            <Popup IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True" Focusable="False" PopupAnimation="None">
+              <Border x:Name="Drop" Background="{DynamicResource Menu}" BorderBrush="{DynamicResource MenuLine}" BorderThickness="1" CornerRadius="{x:Static local:Radii.Card}"
+                      Padding="4" Margin="0,2,8,8" MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}">
+                <Border.RenderTransform><TranslateTransform /></Border.RenderTransform>
+                <Border.Effect><DropShadowEffect BlurRadius="14" ShadowDepth="3" Direction="270" Opacity="{DynamicResource MenuShadow}" /></Border.Effect>
                 <ScrollViewer MaxHeight="320" VerticalScrollBarVisibility="Auto">
                   <ItemsPresenter />
                 </ScrollViewer>
               </Border>
             </Popup>
           </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsDropDownOpen" Value="True">
+              <Trigger.EnterActions>
+                <BeginStoryboard>
+                  <Storyboard>
+                    <DoubleAnimation Storyboard.TargetName="Drop" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="{x:Static local:Motion.MenuFade}" />
+                    <DoubleAnimation Storyboard.TargetName="Drop" Storyboard.TargetProperty="RenderTransform.Y" From="-6" To="0"
+                                     Duration="{x:Static local:Motion.MenuDrop}" EasingFunction="{x:Static local:Motion.FastOutEase}" />
+                  </Storyboard>
+                </BeginStoryboard>
+              </Trigger.EnterActions>
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter Property="Opacity" Value="0.45" />
+            </Trigger>
+          </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
     </Setter>
   </Style>
   <Style TargetType="ComboBoxItem">
     <Setter Property="Foreground" Value="{DynamicResource Fg}" />
+    <Setter Property="Margin" Value="0,1" />
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="ComboBoxItem">
-          <Border x:Name="Bd" Background="Transparent" CornerRadius="{x:Static local:Radii.Control}" Padding="8,5">
-            <ContentPresenter />
-          </Border>
+          <Grid>
+            <Border x:Name="Bd" Background="Transparent" CornerRadius="{x:Static local:Radii.Control}" Padding="12,6,10,6">
+              <ContentPresenter />
+            </Border>
+            <Border x:Name="Pill" Width="3" Height="16" HorizontalAlignment="Left" CornerRadius="{x:Static local:Radii.NavIndicator}"
+                    Background="{DynamicResource Accent}" Visibility="Hidden" />
+          </Grid>
           <ControlTemplate.Triggers>
-            <Trigger Property="IsHighlighted" Value="True">
-              <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Hover}" />
-            </Trigger>
             <Trigger Property="IsSelected" Value="True">
+              <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Hover}" />
+              <Setter TargetName="Pill" Property="Visibility" Value="Visible" />
+            </Trigger>
+            <Trigger Property="IsHighlighted" Value="True">
               <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Hover}" />
             </Trigger>
           </ControlTemplate.Triggers>
@@ -452,7 +509,7 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="Slider">
-          <Track x:Name="PART_Track" Height="18">
+          <Track x:Name="PART_Track" Height="24">
             <Track.DecreaseRepeatButton>
               <RepeatButton Style="{StaticResource TrackFill}" Background="{DynamicResource Accent}" Command="Slider.DecreaseLarge" />
             </Track.DecreaseRepeatButton>
@@ -460,10 +517,43 @@
               <RepeatButton Style="{StaticResource TrackFill}" Background="{DynamicResource TrackOff}" Command="Slider.IncreaseLarge" />
             </Track.IncreaseRepeatButton>
             <Track.Thumb>
-              <Thumb Width="16" Height="16">
+              <!-- Windows 11 thumb: a 20 px disc with a hairline edge and a soft shadow; the accent dot is 12 px, grows to
+                   14 under the pointer and shrinks to 10 while dragged (design/foundations.md section 3.7) -->
+              <Thumb Width="20" Height="20">
                 <Thumb.Template>
                   <ControlTemplate TargetType="Thumb">
-                    <Ellipse Fill="{DynamicResource Accent}" />
+                    <Grid Background="Transparent">
+                      <VisualStateManager.VisualStateGroups>
+                        <VisualStateGroup x:Name="CommonStates">
+                          <VisualState x:Name="Normal">
+                            <Storyboard>
+                              <DoubleAnimation Storyboard.TargetName="DotScale" Storyboard.TargetProperty="ScaleX" To="1" Duration="{x:Static local:Motion.ButtonFade}" />
+                              <DoubleAnimation Storyboard.TargetName="DotScale" Storyboard.TargetProperty="ScaleY" To="1" Duration="{x:Static local:Motion.ButtonFade}" />
+                            </Storyboard>
+                          </VisualState>
+                          <VisualState x:Name="MouseOver">
+                            <Storyboard>
+                              <DoubleAnimation Storyboard.TargetName="DotScale" Storyboard.TargetProperty="ScaleX" To="1.1667" Duration="{x:Static local:Motion.ButtonFade}" />
+                              <DoubleAnimation Storyboard.TargetName="DotScale" Storyboard.TargetProperty="ScaleY" To="1.1667" Duration="{x:Static local:Motion.ButtonFade}" />
+                            </Storyboard>
+                          </VisualState>
+                          <VisualState x:Name="Pressed">
+                            <Storyboard>
+                              <DoubleAnimation Storyboard.TargetName="DotScale" Storyboard.TargetProperty="ScaleX" To="0.8333" Duration="{x:Static local:Motion.ButtonFade}" />
+                              <DoubleAnimation Storyboard.TargetName="DotScale" Storyboard.TargetProperty="ScaleY" To="0.8333" Duration="{x:Static local:Motion.ButtonFade}" />
+                            </Storyboard>
+                          </VisualState>
+                          <VisualState x:Name="Disabled" />
+                        </VisualStateGroup>
+                      </VisualStateManager.VisualStateGroups>
+                      <Border CornerRadius="{x:Static local:Radii.SliderThumb}" Background="{DynamicResource SliderKnob}"
+                              BorderBrush="{DynamicResource SliderKnobEdge}" BorderThickness="1">
+                        <Border.Effect><DropShadowEffect BlurRadius="4" ShadowDepth="1" Direction="270" Opacity="{DynamicResource MenuShadow}" /></Border.Effect>
+                      </Border>
+                      <Ellipse Width="12" Height="12" Fill="{DynamicResource Accent}" RenderTransformOrigin=".5,.5">
+                        <Ellipse.RenderTransform><ScaleTransform x:Name="DotScale" /></Ellipse.RenderTransform>
+                      </Ellipse>
+                    </Grid>
                   </ControlTemplate>
                 </Thumb.Template>
               </Thumb>
@@ -482,15 +572,43 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="CheckBox">
+          <!-- Knob is the 12 px slot that slides; Dot is drawn in it with negative margins: 14 px under the pointer, a
+               16 x 14 pill while pressed (Windows 11). Each state animates over Motion.ButtonFade, Normal included. -->
           <Grid x:Name="Root" Background="Transparent" Width="40" Height="20">
+            <VisualStateManager.VisualStateGroups>
+              <VisualStateGroup x:Name="CommonStates">
+                <VisualState x:Name="Normal">
+                  <Storyboard>
+                    <ThicknessAnimation Storyboard.TargetName="Dot" Storyboard.TargetProperty="Margin" To="0" Duration="{x:Static local:Motion.ButtonFade}" />
+                    <DoubleAnimation Storyboard.TargetName="Wash" Storyboard.TargetProperty="Opacity" To="0" Duration="{x:Static local:Motion.ButtonFade}" />
+                  </Storyboard>
+                </VisualState>
+                <VisualState x:Name="MouseOver">
+                  <Storyboard>
+                    <ThicknessAnimation Storyboard.TargetName="Dot" Storyboard.TargetProperty="Margin" To="-1" Duration="{x:Static local:Motion.ButtonFade}" />
+                    <DoubleAnimation Storyboard.TargetName="Wash" Storyboard.TargetProperty="Opacity" To="1" Duration="{x:Static local:Motion.ButtonFade}" />
+                  </Storyboard>
+                </VisualState>
+                <VisualState x:Name="Pressed">
+                  <Storyboard>
+                    <ThicknessAnimation Storyboard.TargetName="Dot" Storyboard.TargetProperty="Margin" To="-2,-1,-2,-1" Duration="{x:Static local:Motion.ButtonFade}" />
+                    <DoubleAnimation Storyboard.TargetName="Wash" Storyboard.TargetProperty="Opacity" To="1" Duration="0" />
+                  </Storyboard>
+                </VisualState>
+                <VisualState x:Name="Disabled" />
+              </VisualStateGroup>
+            </VisualStateManager.VisualStateGroups>
             <Border x:Name="Track" CornerRadius="{x:Static local:Radii.ToggleTrack}" BorderThickness="1" Background="{DynamicResource CheckOff}" BorderBrush="{DynamicResource CheckEdge}" />
-            <Ellipse x:Name="Knob" Width="12" Height="12" HorizontalAlignment="Left" Margin="4,0,0,0" Fill="{DynamicResource CheckEdge}" />
+            <Border x:Name="Wash" CornerRadius="{x:Static local:Radii.ToggleTrack}" Background="{DynamicResource SubtleHover}" Opacity="0" />
+            <Grid x:Name="Knob" Width="12" Height="12" HorizontalAlignment="Left" Margin="4,0,0,0">
+              <Border x:Name="Dot" CornerRadius="{x:Static local:Radii.ToggleKnob}" Background="{DynamicResource CheckEdge}" />
+            </Grid>
           </Grid>
           <ControlTemplate.Triggers>
             <Trigger Property="IsChecked" Value="True">
               <Setter TargetName="Track" Property="Background" Value="{DynamicResource Accent}" />
               <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource Accent}" />
-              <Setter TargetName="Knob" Property="Fill" Value="{DynamicResource AccentFg}" />
+              <Setter TargetName="Dot" Property="Background" Value="{DynamicResource AccentFg}" />
             </Trigger>
             <Trigger Property="IsEnabled" Value="False">
               <Setter TargetName="Root" Property="Opacity" Value="0.4" />
@@ -559,9 +677,28 @@
     </Style.Triggers>
   </Style>
 
+  <!-- tool tips (design/foundations.md section 3.6): the drop-down's surface, small text, rounded, a soft shadow -->
   <Style TargetType="ToolTip">
     <Setter Property="Foreground" Value="{DynamicResource Fg}" />
     <Setter Property="Background" Value="{DynamicResource Menu}" />
     <Setter Property="BorderBrush" Value="{DynamicResource MenuLine}" />
+    <Setter Property="FontFamily" Value="{DynamicResource SmallFont}" />
+    <Setter Property="FontSize" Value="{x:Static text:FluentType.Caption}" />
+    <Setter Property="HasDropShadow" Value="False" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ToolTip">
+          <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"
+                  CornerRadius="{x:Static local:Radii.Control}" Padding="9,5,9,7" Margin="6,2,6,8" MaxWidth="320">
+            <Border.Effect><DropShadowEffect BlurRadius="10" ShadowDepth="2" Direction="270" Opacity="{DynamicResource MenuShadow}" /></Border.Effect>
+            <ContentPresenter>
+              <ContentPresenter.Resources>
+                <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap" /></Style>
+              </ContentPresenter.Resources>
+            </ContentPresenter>
+          </Border>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
   </Style>
 </ResourceDictionary>

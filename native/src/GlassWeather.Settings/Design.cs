@@ -33,6 +33,8 @@ internal static class Radii
         ControlLeft = new(4, 0, 0, 4),  // the filled part of a share bar
         Card = new(8),                  // setting groups, row buttons, the banner, drop-down popups, the confirmation dialog
         ToggleTrack = new(10),          // half the toggle's height
+        ToggleKnob = new(7),
+        SliderThumb = new(10),          // the 20 px slider disc            // the knob: round at 12 and 14 px, a pill when pressed (16 x 14)
         SliderTrack = new(2),           // half the slider track's height
         NavIndicator = new(1.5),        // half the selected-page bar's width
         FocusRing = new(7),             // the keyboard focus ring, 3 px outside a control (Control + 3)
@@ -73,6 +75,14 @@ internal static class Motion
 
     /// <summary>An expander opening (the content slides open, the chevron turns over) and closing (shorter).</summary>
     public static readonly Duration Expand = new(TimeSpan.FromMilliseconds(280)), Collapse = new(TimeSpan.FromMilliseconds(200));
+
+    /// <summary>A drop-down list opening: it drops 6 px into place and fades in.</summary>
+    public static readonly Duration MenuDrop = new(TimeSpan.FromMilliseconds(200)), MenuFade = new(TimeSpan.FromMilliseconds(120));
+
+    /// <summary>The confirmation dialog: the card settles from <see cref="DialogScale"/> over <see cref="DialogIn"/> while it
+    /// and the dim fade in (<see cref="MenuFade"/>); closing fades both out over <see cref="DialogOut"/>.</summary>
+    public static readonly Duration DialogIn = new(TimeSpan.FromMilliseconds(250)), DialogOut = new(TimeSpan.FromMilliseconds(120));
+    public const double DialogScale = 1.05;
 
     /// <summary>A toggle switch's knob moving to the other end (shorter: it travels 20 px).</summary>
     public static readonly Duration Toggle = new(TimeSpan.FromMilliseconds(250));

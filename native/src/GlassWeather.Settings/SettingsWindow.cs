@@ -1,4 +1,5 @@
 using System.IO;
+using Microsoft.Win32;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -51,8 +52,11 @@ internal sealed class SettingsWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         UseLayoutRounding = true;
         Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/GlassWeather.Settings;component/SettingsTheme.xaml") });
-        var dark = SettingsTheme.Dark;
+        dark = SettingsTheme.IsDark(config.Data.Text("settingsTheme"));
         SettingsTheme.Apply(Resources, dark);
+        // the Windows app mode changing while the window follows it
+        SystemEvents.UserPreferenceChanged += OnSystemTheme;
+        Closed += (_, _) => SystemEvents.UserPreferenceChanged -= OnSystemTheme;
         SetResourceReference(BackgroundProperty, "Fallback");
         SetResourceReference(ForegroundProperty, "Fg");
         FontSize = Ramp.Body;
@@ -118,8 +122,27 @@ internal sealed class SettingsWindow : Window
         Closed += (_, _) => { foreach (var w in watchers) w.Dispose(); ctx.Dispose(); };
     }
 
+    private bool dark;
+    private int dialogShown;
+
+    private void OnSystemTheme(object? sender, UserPreferenceChangedEventArgs e)
+    {
+        if (e.Category == UserPreferenceCategory.General) Dispatcher.BeginInvoke(ApplyTheme);
+    }
+
+    // light / dark: every brush is a DynamicResource, so replacing them recolours the open window
+    private void ApplyTheme()
+    {
+        var next = SettingsTheme.IsDark(ctx.Cfg.Text("settingsTheme"));
+        if (next == dark) return;
+        dark = next;
+        SettingsTheme.Apply(Resources, dark);
+        SettingsTheme.UseDarkFrame(this, dark);
+    }
+
     private void AfterSave()
     {
+        ApplyTheme();
         if (!ctx.Offscreen && Tr.Use(ctx.Cfg.Text("language"))) { Rebuild(); return; }
         RenderBanner();
         if (pages.TryGetValue(current, out var page)) page.Render();
@@ -292,9 +315,18 @@ internal sealed class SettingsWindow : Window
         {
             if (done.Task.IsCompleted) return;
             Closed -= closed;
-            dialogLayer.Children.Clear();
-            dialogLayer.Visibility = Visibility.Collapsed;
+            card.IsHitTestVisible = false;
             previous?.Focus();
+            // the dim and the card fade out together; a dialog opened meanwhile keeps the layer
+            var shown = ++dialogShown;
+            void Gone() { if (shown != dialogShown) return; dialogLayer.Children.Clear(); dialogLayer.Visibility = Visibility.Collapsed; }
+            if (!SystemParameters.ClientAreaAnimation) Gone();
+            else
+            {
+                var fade = new System.Windows.Media.Animation.DoubleAnimation(0, Motion.DialogOut);
+                fade.Completed += (_, _) => Gone();
+                dialogLayer.BeginAnimation(OpacityProperty, fade);
+            }
             done.SetResult(result);
         }
         ok.Click += (_, _) => Close(true);
@@ -306,6 +338,22 @@ internal sealed class SettingsWindow : Window
         dialogLayer.Children.Clear();
         dialogLayer.Children.Add(card);
         dialogLayer.Visibility = Visibility.Visible;
+        ++dialogShown;
+        // Windows 11 content dialog: the dim fades in, the card settles from 105 % while it fades in
+        dialogLayer.BeginAnimation(OpacityProperty, null);
+        dialogLayer.Opacity = 1;
+        if (SystemParameters.ClientAreaAnimation)
+        {
+            var scale = new ScaleTransform(Motion.DialogScale, Motion.DialogScale);
+            card.RenderTransform = scale;
+            card.RenderTransformOrigin = new Point(.5, .5);
+            var settle = new System.Windows.Media.Animation.DoubleAnimation(1, Motion.DialogIn) { EasingFunction = Motion.FastOutEase };
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty, settle);
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty, settle);
+            card.Opacity = 0;
+            card.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 1, Motion.MenuFade));
+            dialogLayer.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 1, Motion.MenuFade));
+        }
         Dispatcher.BeginInvoke(() => cancel.Focus(), DispatcherPriority.Input);
         return done.Task;
     }

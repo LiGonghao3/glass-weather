@@ -329,11 +329,12 @@ internal static class Ui
         return t;
     }
 
-    /// <summary>Name, slider, value. Saves 120 ms after the last move.</summary>
-    /// <summary>A compact slider line for dense lists (the weight multipliers): small label, slider, value.</summary>
+    /// <summary>A compact slider line for dense lists (the weight multipliers): small label, slider, value. Saves 120 ms
+    /// after the last move. Rows are 28 px (the 24 px track plus 2 px each way) so stacked thumbs and their shadows
+    /// keep clear of each other.</summary>
     public static Grid SliderRow(SettingsContext ctx, string label, double min, double max, double step, double value, Func<double, Task> onChange)
     {
-        var g = new Grid { Margin = new(0, 1, 0, 1) };
+        var g = new Grid { Margin = new(0, 2, 0, 2) };
         g.ColumnDefinitions.Add(new() { Width = new(170) });
         g.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
         g.ColumnDefinitions.Add(new() { Width = new(40) });

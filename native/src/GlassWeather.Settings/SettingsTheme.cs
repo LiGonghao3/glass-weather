@@ -16,6 +16,19 @@ internal static class SettingsTheme
     [DllImport("dwmapi")] private static extern int DwmExtendFrameIntoClientArea(nint hwnd, ref Margins margins);
     [StructLayout(LayoutKind.Sequential)] private struct Margins { public int Left, Right, Top, Bottom; }
 
+    /// <summary>Whether the settings window is dark: its own setting (settingsTheme: auto / light / dark), auto following
+    /// the Windows app mode.</summary>
+    public static bool IsDark(string? mode) => mode switch { "dark" => true, "light" => false, _ => Dark };
+
+    /// <summary>Light or dark title bar and Mica for the window (also when it changes while the window is open).</summary>
+    public static void UseDarkFrame(Window window, bool dark)
+    {
+        var hwnd = new WindowInteropHelper(window).Handle;
+        if (hwnd == 0) return;
+        var value = dark ? 1 : 0;
+        DwmSetWindowAttribute(hwnd, 20 /*DWMWA_USE_IMMERSIVE_DARK_MODE*/, ref value, sizeof(int));
+    }
+
     public static bool Dark => Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
         "AppsUseLightTheme", 1) is 0;
 
@@ -41,8 +54,8 @@ internal static class SettingsTheme
         var colors = dark
             ? new Dictionary<string, Color>
             {
-                ["Card"] = Rgba(40, 40, 46, .6), ["Line"] = Rgba(255, 255, 255, .08), ["Fg"] = Hex(0xf2f2f5), ["Fg2"] = Hex(0xa4a7ae),
-                ["Accent"] = Hex(0x4ca2ff), ["AccentFg"] = Hex(0x06121f), ["Input"] = Rgba(20, 20, 24, .7), ["Hover"] = Rgba(255, 255, 255, .06),
+                ["Card"] = Rgba(255, 255, 255, .05), ["Line"] = Rgba(255, 255, 255, .08), ["Fg"] = Hex(0xf2f2f5), ["Fg2"] = Hex(0xa4a7ae),
+                ["Accent"] = Hex(0x4ca2ff), ["AccentFg"] = Hex(0x06121f), ["Input"] = Rgba(255, 255, 255, .06), ["Hover"] = Rgba(255, 255, 255, .06),
                 ["Ok"] = Hex(0x5fd38a), ["Err"] = Hex(0xff8a78), ["Warn"] = Hex(0xffb648), ["Fallback"] = Hex(0x202020),
                 ["Menu"] = Hex(0x2c2c2c), ["CheckOff"] = Rgba(255, 255, 255, .06), ["CheckEdge"] = Hex(0x9a9a9a), ["TrackOff"] = Hex(0x4a4a4a),
                 ["Placeholder"] = Rgba(242, 242, 245, .45),
@@ -55,7 +68,13 @@ internal static class SettingsTheme
                 ["Menu"] = Hex(0xf9f9f9), ["CheckOff"] = Hex(0xffffff), ["CheckEdge"] = Hex(0x767676), ["TrackOff"] = Hex(0xdcdcdc),
                 ["Placeholder"] = Rgba(27, 27, 31, .45),
             };
-        colors["InputBottom"] = Rgba(0, 0, 0, .25);
+        // inputs (text, password, the drop-down box): the bottom line, and the fill under the pointer and while typing
+        colors["InputBottom"] = dark ? Rgba(255, 255, 255, .35) : Rgba(0, 0, 0, .25);
+        colors["InputHover"] = dark ? Rgba(255, 255, 255, .085) : Rgba(249, 249, 249, .7);
+        colors["InputFocus"] = dark ? Rgba(30, 30, 30, .7) : Hex(0xffffff);
+        // slider thumb (Windows 11): a disc in the control fill with a hairline edge, the accent dot inside
+        colors["SliderKnob"] = dark ? Hex(0x454545) : Hex(0xffffff);
+        colors["SliderKnobEdge"] = dark ? Rgba(255, 255, 255, .09) : Rgba(0, 0, 0, .1);
         colors["MenuLine"] = colors["Line"];
         colors["StarOn"] = Hex(0xf5b301);
         colors["BannerBg"] = Rgba(255, 159, 10, .18);
@@ -78,6 +97,7 @@ internal static class SettingsTheme
         colors["ButtonPressed"] = dark ? Rgba(255, 255, 255, .03) : Rgba(249, 249, 249, .3);
         colors["SubtleHover"] = dark ? Rgba(255, 255, 255, .06) : Rgba(0, 0, 0, .04);
         colors["SubtlePressed"] = dark ? Rgba(255, 255, 255, .04) : Rgba(0, 0, 0, .025);
+        resources["MenuShadow"] = dark ? .5 : .16;   // drop shadow of pop-ups (drop-down lists, tool tips): stronger on dark
         colors["ScrollThumb"] = dark ? Rgba(255, 255, 255, .5) : Rgba(0, 0, 0, .45);
         colors["AccentHover"] = Color.FromArgb((byte)(255 * .9), a.R, a.G, a.B);
         colors["AccentPressed"] = Color.FromArgb((byte)(255 * .8), a.R, a.G, a.B);

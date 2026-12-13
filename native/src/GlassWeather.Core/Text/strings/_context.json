@@ -1440,6 +1440,12 @@
     "zh": "玻璃",
     "en": "Glass"
   },
+  "look.group.window": {
+    "where": "Settings -> Appearance page",
+    "zh": "设置窗口",
+    "en": "Settings window",
+    "note": "group title on the Appearance page: options for this settings window itself (not the widget)"
+  },
   "look.refraction": {
     "where": "Settings -> Appearance page",
     "zh": "折射",
@@ -1449,6 +1455,30 @@
     "where": "Settings -> Appearance page",
     "zh": "恢复默认",
     "en": "Reset"
+  },
+  "look.theme": {
+    "where": "Settings -> Appearance page",
+    "zh": "模式",
+    "en": "Mode",
+    "note": "row label: light/dark mode of the settings window"
+  },
+  "look.theme.auto": {
+    "where": "Settings -> Appearance page",
+    "zh": "跟随系统",
+    "en": "System",
+    "note": "follow the Windows light/dark setting"
+  },
+  "look.theme.dark": {
+    "where": "Settings -> Appearance page",
+    "zh": "深色",
+    "en": "Dark",
+    "note": "dark mode"
+  },
+  "look.theme.light": {
+    "where": "Settings -> Appearance page",
+    "zh": "浅色",
+    "en": "Light",
+    "note": "light mode"
   },
   "look.tint": {
     "where": "Settings -> Appearance page",

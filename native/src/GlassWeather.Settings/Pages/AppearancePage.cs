@@ -13,17 +13,24 @@ internal sealed class AppearancePage(SettingsContext ctx) : Page(ctx)
     ];
 
     private StackPanel? glass;
+    private ComboBox? theme;
 
     protected override void Build(StackPanel page)
     {
         page.Children.Add(Title(Owner, Tr.T("page.appearance")));
         glass = Group(page, Tr.T("look.group.glass"));
+        // the settings window's own light / dark mode (the widget is glass and follows the desktop)
+        var window = Group(page, Tr.T("look.group.window"));
+        theme = Select(("auto", Tr.T("look.theme.auto")), ("light", Tr.T("look.theme.light")), ("dark", Tr.T("look.theme.dark")));
+        theme.SelectionChanged += async (_, _) => { if (!Ctx.Rendering && Value(theme) is { } v) await Ctx.Safe(() => Ctx.Save(new { settingsTheme = v })); };
+        Add(window, Setting(Tr.T("look.theme"), theme));
     }
 
     // one row per slider, like every other setting; reset on a row of its own at the end, on the right
     public override void Render() => Quiet(() =>
     {
         if (glass == null) return;
+        if (theme != null) Select(theme, Cfg.Text("settingsTheme") is "light" or "dark" ? Cfg.Text("settingsTheme")! : "auto");
         glass.Children.Clear();
         foreach (var (id, min, max, step, def) in Glass)
         {

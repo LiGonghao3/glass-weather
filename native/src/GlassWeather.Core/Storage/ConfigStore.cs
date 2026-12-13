@@ -34,6 +34,7 @@ public sealed class ConfigStore : IDisposable
           "layer": "desktop",
           "trayHintShown": false,
           "language": "auto",
+          "settingsTheme": "auto",
           "units": { "temp": "auto", "wind": "auto", "pressure": "auto" }
         }
         """).RootElement;
