@@ -26,7 +26,7 @@ async function request(url, timeoutMs = 15000) {
 const ICON_CATS = {
   'clear-day': 'clear', 'clear-night': 'clear',
   'partly-cloudy-day': 'partly', 'partly-cloudy-night': 'partly',
-  cloudy: 'overcast', fog: 'fog', wind: 'partly',
+  cloudy: 'overcast', fog: 'fog', wind: 'partly',   // wind: the detail says windy (brightskyDetail)
   rain: 'rain', sleet: 'sleet', snow: 'lightSnow',
   hail: 'thunder', thunderstorm: 'thunder',
 };
@@ -39,6 +39,13 @@ function brightskyIconToCat(icon, condition) {
   if (icon && ICON_CATS[icon]) return ICON_CATS[icon];
   const cond = String(condition || '').trim().toLowerCase();
   return CONDITION_CATS[cond] || 'overcast';
+}
+
+// the finer word Bright Sky gives: wind (on its sky category) and hail (on thunder)
+function brightskyDetail(icon, condition) {
+  if (icon === 'wind') return 'windy';
+  if (icon === 'hail' || (!ICON_CATS[icon] && String(condition || '').trim().toLowerCase() === 'hail')) return 'hail';
+  return null;
 }
 
 function isDayFromIcon(icon) {
@@ -64,7 +71,7 @@ function parseCurrent(j) {
     gust: num(w.wind_gust_speed_10),
     pressure: num(w.pressure_msl),
     precip: num(w.precipitation_10),
-    cat: brightskyIconToCat(w.icon, w.condition),
+    cat: brightskyIconToCat(w.icon, w.condition), detail: brightskyDetail(w.icon, w.condition),
     isDay: isDayFromIcon(w.icon),
   };
 }
@@ -80,7 +87,7 @@ function parseWeather(j) {
       temp: num(w.temperature),
       humidity: num(w.relative_humidity),
       feels: null,
-      cat: brightskyIconToCat(w.icon, w.condition),
+      cat: brightskyIconToCat(w.icon, w.condition), detail: brightskyDetail(w.icon, w.condition),
       pop: num(w.precipitation_probability),
       precip: num(w.precipitation),
       pressure: num(w.pressure_msl),
@@ -162,6 +169,7 @@ async function fetch(loc, { now = Date.now() } = {}) {
 }
 
 module.exports = {
+  brightskyDetail,
   id: 'dwd',
   label: '德国气象局 DWD（Bright Sky）',
   recommend: '德国（当地推荐）',

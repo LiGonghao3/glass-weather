@@ -31,7 +31,7 @@ function metarToCat(wx, cover) {
   const has = re => groups.find(g => re.test(g));
   const heavy = g => g.startsWith('+'), light = g => g.startsWith('-');
   let g;
-  if ((g = has(/TS/))) return 'thunder';
+  if ((g = has(/TS|FC/))) return 'thunder';
   if ((g = has(/FZ(RA|DZ)/))) return 'freezing';
   if ((g = has(/SN|SG/)) && has(/RA|DZ/)) return 'sleet';
   if ((g = has(/SN|SG/))) return heavy(g) ? 'heavySnow' : light(g) ? 'lightSnow' : 'snow';
@@ -41,12 +41,25 @@ function metarToCat(wx, cover) {
   if ((g = has(/DZ/))) return 'drizzle';
   if (has(/FG|BR/)) return 'fog';
   if (has(/HZ|FU/)) return 'haze';
-  if (has(/DU|SA|DS|SS|PO/)) return 'dust';
+  if (has(/DU|SA|DS|SS|PO|VA/)) return 'dust';
   const c = String(cover || '').toUpperCase();
   if (c === 'OVC' || c === 'OVX' || c === 'VV') return 'overcast';
   if (c === 'BKN' || c === 'SCT') return 'partly';
   if (c === 'FEW') return 'few';
   if (['CAVOK', 'SKC', 'CLR', 'NSC', 'NCD'].includes(c)) return 'clear';
+  return null;
+}
+
+// the finer word, beside metarToCat's category (2026-12-14): FC funnel cloud or tornado (on thunder), GR hail (with TS:
+// thunder with hail), FU smoke (on haze), VA volcanic ash (on dust), SQ squall (on the sky category)
+function metarToDetail(wx) {
+  const groups = String(wx || '').split(/\s+/).filter(g => g && !g.startsWith('VC') && !g.startsWith('RE'));
+  const has = re => groups.some(g => re.test(g));
+  if (has(/FC/)) return 'tornado';
+  if (has(/GR/)) return has(/TS/) ? 'thunderHail' : 'hail';
+  if (has(/VA/)) return 'volcanicAsh';
+  if (has(/FU/) && !has(/HZ/)) return 'smoke';
+  if (has(/SQ/)) return 'squall';
   return null;
 }
 
@@ -70,6 +83,7 @@ function parseMetar(m, now = Date.now()) {
     pressure: num(m.slp) ?? num(m.altim),   // sea-level pressure if reported, else QNH (≈ MSL near sea level)
     precip: null,
     cat: metarToCat(m.wxString, m.cover),
+    detail: metarToDetail(m.wxString),
     isDay: null,
   };
 }
@@ -169,6 +183,7 @@ async function fetch(loc, { now = Date.now() } = {}) {
 }
 
 module.exports = {
+  metarToDetail,
   id: 'metar',
   label: LABEL,
   recommend: '全球（机场实测）',

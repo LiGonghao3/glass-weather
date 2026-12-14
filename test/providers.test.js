@@ -70,9 +70,9 @@ t('HKO current: Observatory station preferred, median fallback', () => {
 
 t('HKO icon codes and PSR -> pop', () => {
   const map = { 50: 'clear', 51: 'few', 52: 'partly', 53: 'shower', 54: 'shower', 60: 'overcast', 61: 'overcast',
-    62: 'lightRain', 63: 'rain', 64: 'heavyRain', 65: 'thunder', 70: 'clear', 77: 'clear', 80: 'partly',
-    81: 'clear', 82: 'partly', 83: 'fog', 84: 'fog', 85: 'haze', 90: 'clear', 91: 'clear', 92: 'partly',
-    93: 'partly', 99: 'overcast' };
+    62: 'lightRain', 63: 'rain', 64: 'heavyRain', 65: 'thunder', 70: 'clear', 77: 'clear', 80: null,
+    81: null, 82: null, 83: 'fog', 84: 'fog', 85: 'haze', 90: null, 91: null, 92: null,
+    93: null, 99: 'overcast' };   // 80–82, 90–93: wind, humidity, temperature notes, no vote on the sky
   for (const [code, cat] of Object.entries(map)) assert.equal(hko.hkoIconToCat(Number(code)), cat, `icon ${code}`);
   assert.equal(hko.psrToPop('高'), 80);
   assert.equal(hko.psrToPop('中高'), 60);
@@ -495,6 +495,34 @@ t('metar: wet/dry truth (backtest-3 section 2); precipitation, RE groups and p01
   assert.equal(wet({ rawOb: 'KABC 011200Z 00000KT 10SM FEW030 20/10 A3000 RMK RERA' }), false, 'recent rain only after RMK');
 });
 
+t('details without a category of their own: tornado, hail, smoke, squall, volcanic ash, wind (2026-12-14)', () => {
+  assert.equal(nws.shortForecastToDetail('Chance Showers And Thunderstorms With Hail'), 'thunderHail');
+  assert.equal(nws.shortForecastToDetail('Hail'), 'hail');
+  assert.equal(nws.shortForecastToDetail('Tornado Watch'), 'tornado');
+  assert.equal(nws.shortForecastToDetail('Areas Of Smoke'), 'smoke');
+  assert.equal(nws.shortForecastToDetail('Sunny And Breezy'), 'windy');
+  assert.equal(nws.shortForecastToDetail('Partly Cloudy'), null);
+  assert.equal(metar.metarToDetail('+TSRAGR'), 'thunderHail');
+  assert.equal(metar.metarToDetail('GR'), 'hail');
+  assert.equal(metar.metarToDetail('FC'), 'tornado');
+  assert.equal(metar.metarToDetail('FU'), 'smoke');
+  assert.equal(metar.metarToDetail('HZ FU'), null, 'smoke under haze stays haze');
+  assert.equal(metar.metarToDetail('VA'), 'volcanicAsh');
+  assert.equal(metar.metarToDetail('SQ'), 'squall');
+  assert.equal(metar.metarToDetail('VCFC'), null, 'in the vicinity: not here');
+  assert.equal(metar.metarToCat('FC', 'BKN'), 'thunder');
+  assert.equal(metar.metarToCat('VA', 'OVC'), 'dust');
+  assert.deepEqual(owm.owmToCat(781), ['thunder', 'tornado']);
+  assert.deepEqual(owm.owmToCat(711), ['haze', 'smoke']);
+  assert.deepEqual(owm.owmToCat(762), ['dust', 'volcanicAsh']);
+  assert.deepEqual(owm.owmToCat(771), ['overcast', 'squall']);
+  assert.equal(brightsky.brightskyDetail('wind', 'dry'), 'windy');
+  assert.equal(brightsky.brightskyDetail('hail', 'hail'), 'hail');
+  assert.equal(brightsky.brightskyDetail('rain', 'rain'), null);
+  const { fromQWeather } = require('../src/core/codes');
+  assert.equal(fromQWeather(900, '热'), null, 'hot is not a sky');
+  assert.equal(fromQWeather(901, '冷'), null, 'cold is not a sky');
+});
 
 console.log(`
 ${passed} passed`);

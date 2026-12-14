@@ -50,9 +50,12 @@ function fromWmo(code) {
 // Finer weather words under the categories (docs/settings-i18n.md 6.1). Display only: fusion votes on `cat` and then
 // picks a detail among the sources that voted for the winning category (fuse.js fuseDetail). Each detail is produced
 // together with its category from the same source code, so the two always agree. Ordered from mild to severe (tie-breaks).
-const DETAIL_ORDER = ['mist', 'moderateHaze', 'floatingDust', 'lightShower', 'snowGrains', 'freezingDrizzle', 'denseFog',
-  'freezingFog', 'heavyHaze', 'blowingSand', 'sleetShower', 'snowShower', 'heavyShower', 'severeFog', 'severeHaze', 'sandstorm',
-  'heavyThunder', 'thunderHail', 'severeSandstorm', 'heavyStorm', 'severeStorm', 'extremeRain'];
+// windy, smoke, squall, hail, volcanicAsh, tornado (2026-12-14): phenomena some sources name that have no category of
+// their own; each rides on the category its source gives (windy on a sky category, smoke on haze, hail on thunder or
+// sleet, volcanic ash on dust, a tornado on thunder).
+const DETAIL_ORDER = ['windy', 'mist', 'moderateHaze', 'floatingDust', 'lightShower', 'snowGrains', 'freezingDrizzle', 'denseFog',
+  'freezingFog', 'heavyHaze', 'smoke', 'blowingSand', 'sleetShower', 'snowShower', 'heavyShower', 'severeFog', 'severeHaze', 'sandstorm',
+  'squall', 'heavyThunder', 'hail', 'thunderHail', 'volcanicAsh', 'severeSandstorm', 'heavyStorm', 'severeStorm', 'extremeRain', 'tornado'];
 
 // WMO code → detail (null when the category says it all). 51–55 stay plain light rain (backtest #5).
 function detailFromWmo(code) {
@@ -79,11 +82,13 @@ function detailFromQWeather(code) {
   return Number.isFinite(c) ? QW_DETAIL[c] ?? null : null;
 }
 
-// QWeather icon/condition codes, with a text fallback
+// QWeather icon/condition codes, with a text fallback. 900 热 / 901 冷 are temperature notes, not the sky: no category
+// (the source then has no vote on the weather).
 function fromQWeather(code, text) {
   const c = Number(code);
   if (Number.isFinite(c)) {
-    if (c === 100 || c === 150 || c === 900 || c === 901) return 'clear';
+    if (c === 900 || c === 901) return null;
+    if (c === 100 || c === 150) return 'clear';
     if (c === 102 || c === 152) return 'few';
     if (c === 101 || c === 103 || c === 151 || c === 153) return 'partly';
     if (c === 104) return 'overcast';

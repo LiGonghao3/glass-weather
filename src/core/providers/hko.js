@@ -46,13 +46,12 @@ function hkoIconToCat(code) {
   if (c === 64) return 'heavyRain';
   if (c === 65) return 'thunder';
   if (c >= 70 && c <= 77) return 'clear';
-  if (c === 80) return 'partly';
-  if (c === 81) return 'clear';
-  if (c === 82) return 'partly';
+  // 80 大风 / 81 干燥 / 82 潮湿 / 90 炎热 / 91 暖 / 92 凉 / 93 寒冷 describe wind, humidity or temperature, not the sky:
+  // no category, so the Observatory has no vote on the weather that hour or day (2026-12-14; they used to read as clear
+  // or partly cloudy)
   if (c === 83 || c === 84) return 'fog';
   if (c === 85) return 'haze';
-  if (c === 90 || c === 91) return 'clear';
-  if (c === 92 || c === 93) return 'partly';
+  if (c === 80 || c === 81 || c === 82 || (c >= 90 && c <= 93)) return null;
   return 'overcast';
 }
 

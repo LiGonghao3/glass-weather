@@ -13,7 +13,7 @@ function owmToCat(id) {
   const c = Number(id);
   if (!Number.isFinite(c)) return [null, null];
   if (c === 202 || c === 212) return ['thunder', 'heavyThunder'];
-  if (c === 781) return ['thunder', null];
+  if (c === 781) return ['thunder', 'tornado'];
   if (c >= 200 && c < 300) return ['thunder', null];
   if (c >= 300 && c < 400) return ['lightRain', null];
   if (c === 500) return ['lightRain', null];
@@ -35,11 +35,12 @@ function owmToCat(id) {
   if (c === 622) return ['heavySnow', 'snowShower'];
   if (c === 701) return ['fog', 'mist'];
   if (c === 741) return ['fog', null];
-  if (c === 711 || c === 721) return ['haze', null];
+  if (c === 711) return ['haze', 'smoke'];
+  if (c === 721) return ['haze', null];
   if (c === 731 || c === 751) return ['dust', 'blowingSand'];
   if (c === 761) return ['dust', 'floatingDust'];
-  if (c === 762) return ['dust', null];
-  if (c === 771) return ['overcast', null];
+  if (c === 762) return ['dust', 'volcanicAsh'];
+  if (c === 771) return ['overcast', 'squall'];
   if (c === 800) return ['clear', null];
   if (c === 801) return ['few', null];
   if (c === 802 || c === 803) return ['partly', null];

@@ -64,6 +64,17 @@ const FORECAST_CATS = [
   [/sunny|clear/i, 'clear'],
 ];
 
+// the finer word in a forecast text (2026-12-14): tornado, hail, smoke, and wind words (Windy, Breezy, Blustery). It
+// counts only when its category wins (fuse.js fuseDetail), so a detail beside an unrelated category is harmless.
+function shortForecastToDetail(text) {
+  const s = String(text || '');
+  if (/tornado/i.test(s)) return 'tornado';
+  if (/hail/i.test(s)) return /thunder/i.test(s) ? 'thunderHail' : 'hail';
+  if (/smoke/i.test(s)) return 'smoke';
+  if (/windy|breezy|blustery/i.test(s)) return 'windy';
+  return null;
+}
+
 function shortForecastToCat(text) {
   const s = String(text || '');
   for (const [re, cat] of FORECAST_CATS) if (re.test(s)) return cat;
@@ -82,6 +93,7 @@ function parseHourly(j) {
       humidity: num(p.relativeHumidity?.value),
       feels: null,
       cat: shortForecastToCat(p.shortForecast),
+      detail: shortForecastToDetail(p.shortForecast),
       pop: num(p.probabilityOfPrecipitation?.value),
       precip: null,
       pressure: null,
@@ -153,6 +165,7 @@ function parseLatest(j, now = Date.now()) {
     pressure: pa == null ? null : pa / 100,
     precip: null,
     cat: shortForecastToCat(p.textDescription),
+    detail: shortForecastToDetail(p.textDescription),
     isDay: null,
   };
 }
@@ -208,6 +221,7 @@ async function fetch(loc, { now = Date.now() } = {}) {
 }
 
 module.exports = {
+  shortForecastToDetail,
   id: 'nws',
   label: '美国国家气象局 NWS',
   recommend: '美国（当地推荐）',
