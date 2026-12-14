@@ -466,6 +466,7 @@
   "wx.freezing": "어는 비",
   "wx.freezingDrizzle": "어는 이슬비",
   "wx.freezingFog": "착빙 안개",
+  "wx.hail": "우박",
   "wx.haze": "연무",
   "wx.heavyHaze": "짙은 연무",
   "wx.heavyRain": "강한 비",
@@ -489,10 +490,15 @@
   "wx.shower": "소나기",
   "wx.sleet": "진눈깨비",
   "wx.sleetShower": "진눈깨비 소나기",
+  "wx.smoke": "연기",
   "wx.snow": "눈",
   "wx.snowGrains": "가루눈",
   "wx.snowShower": "소낙눈",
+  "wx.squall": "돌풍",
   "wx.storm": "호우",
   "wx.thunder": "뇌우",
-  "wx.thunderHail": "우박 동반 뇌우"
+  "wx.thunderHail": "우박 동반 뇌우",
+  "wx.tornado": "토네이도",
+  "wx.volcanicAsh": "화산재",
+  "wx.windy": "강풍"
 }

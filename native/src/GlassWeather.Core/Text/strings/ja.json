@@ -466,6 +466,7 @@
   "wx.freezing": "凍雨",
   "wx.freezingDrizzle": "着氷性の霧雨",
   "wx.freezingFog": "着氷性の霧",
+  "wx.hail": "ひょう",
   "wx.haze": "煙霧",
   "wx.heavyHaze": "濃い煙霧",
   "wx.heavyRain": "大雨",
@@ -489,10 +490,15 @@
   "wx.shower": "にわか雨",
   "wx.sleet": "みぞれ",
   "wx.sleetShower": "にわかみぞれ",
+  "wx.smoke": "煙",
   "wx.snow": "雪",
   "wx.snowGrains": "霧雪",
   "wx.snowShower": "にわか雪",
+  "wx.squall": "スコール",
   "wx.storm": "激しい雨",
   "wx.thunder": "雷雨",
-  "wx.thunderHail": "雷雨とひょう"
+  "wx.thunderHail": "雷雨とひょう",
+  "wx.tornado": "竜巻",
+  "wx.volcanicAsh": "火山灰",
+  "wx.windy": "強風"
 }

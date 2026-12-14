@@ -466,6 +466,7 @@
   "wx.freezing": "Lluvia engelante",
   "wx.freezingDrizzle": "Llovizna engelante",
   "wx.freezingFog": "Niebla engelante",
+  "wx.hail": "Granizo",
   "wx.haze": "Calima",
   "wx.heavyHaze": "Calima densa",
   "wx.heavyRain": "Lluvia fuerte",
@@ -489,10 +490,15 @@
   "wx.shower": "Chubascos",
   "wx.sleet": "Aguanieve",
   "wx.sleetShower": "Chubascos de aguanieve",
+  "wx.smoke": "Humo",
   "wx.snow": "Nieve moderada",
   "wx.snowGrains": "Granos de nieve",
   "wx.snowShower": "Chubascos de nieve",
+  "wx.squall": "Turbonada",
   "wx.storm": "Lluvias intensas",
   "wx.thunder": "Tormenta",
-  "wx.thunderHail": "Tormenta con granizo"
+  "wx.thunderHail": "Tormenta con granizo",
+  "wx.tornado": "Tornado",
+  "wx.volcanicAsh": "Ceniza volcánica",
+  "wx.windy": "Ventoso"
 }

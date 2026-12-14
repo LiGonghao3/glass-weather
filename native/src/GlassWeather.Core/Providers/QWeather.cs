@@ -30,7 +30,7 @@ public sealed class QWeather(IWeatherHttp http)
     private static double? Kmh(JsonElement speed) => Value(speed) * (
         Regex.IsMatch(speed.Text("unit") ?? "", "m/s|mps", RegexOptions.IgnoreCase) ? 3.6 : 1);
     private static double? Percent(double? value) => value <= 1 ? value * 100 : value;
-    private static string Category(JsonElement condition) =>
+    private static string? Category(JsonElement condition) =>
         FromQWeather(condition.Get("code").Num(allowEmpty: true), condition.Text("text"));
     private static string? Detail(JsonElement condition) => DetailFromQWeather(condition.Get("code").Num(allowEmpty: true));
 

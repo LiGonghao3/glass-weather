@@ -19,14 +19,14 @@ class FixedDate extends Date {
 
 const modules = {
   'fusion/fuse': ['fuse', 'fuseNumber', 'staleFactor', 'fuseCategory', 'fuseDetail'],
-  codes: ['dailyCat', 'fromWmo', 'detailFromWmo', 'detailFromQWeather'],
+  codes: ['dailyCat', 'fromWmo', 'detailFromWmo', 'detailFromQWeather', 'fromQWeather'],
   'fusion/nowcast': ['applyNowcast'],
   'providers/hko': ['parseRhrread', 'parseFnd', 'hkoIconToCat', 'psrToPop'],
   'providers/nws': ['parseHourly', 'aggregateDaily', 'parseStations', 'parseLatest', 'compassToDeg',
-    'parseWindSpeed', 'shortForecastToCat', 'haversineKm'],
-  'providers/brightsky': ['parseCurrent', 'parseWeather', 'aggregateDaily', 'brightskyIconToCat'],
+    'parseWindSpeed', 'shortForecastToCat', 'shortForecastToDetail', 'haversineKm'],
+  'providers/brightsky': ['parseCurrent', 'parseWeather', 'aggregateDaily', 'brightskyIconToCat', 'brightskyDetail'],
   'providers/registry': ['localProvidersFor', 'publicInfo'],
-  'providers/metar': ['parseMetar', 'metarToCat', 'rhFrom', 'metarWet'],
+  'providers/metar': ['parseMetar', 'metarToCat', 'metarToDetail', 'rhFrom', 'metarWet'],
   'providers/openmeteo': ['modelsFor'],
   'providers/owm': ['owmToCat', 'parseCurrent', 'parseForecast'],
   'providers/tomorrow': ['tomorrowToCat', 'parseForecast'],

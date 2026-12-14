@@ -2644,6 +2644,13 @@
     "en": "Freezing fog",
     "maxChars": 24
   },
+  "wx.hail": {
+    "where": "Widget -> Compact main weather condition",
+    "zh": "冰雹",
+    "en": "Hail",
+    "maxChars": 24,
+    "note": "hail (without thunder)"
+  },
   "wx.haze": {
     "where": "Widget -> Compact main weather condition",
     "zh": "霾",
@@ -2782,6 +2789,13 @@
     "en": "Sleet showers",
     "maxChars": 24
   },
+  "wx.smoke": {
+    "where": "Widget -> Compact main weather condition",
+    "zh": "烟",
+    "en": "Smoke",
+    "maxChars": 24,
+    "note": "smoke in the air, e.g. from wildfires"
+  },
   "wx.snow": {
     "where": "Widget -> Compact main weather condition",
     "zh": "中雪",
@@ -2800,6 +2814,13 @@
     "en": "Snow showers",
     "maxChars": 24
   },
+  "wx.squall": {
+    "where": "Widget -> Compact main weather condition",
+    "zh": "飑",
+    "en": "Squalls",
+    "maxChars": 24,
+    "note": "squalls: sudden strong wind gusts"
+  },
   "wx.storm": {
     "where": "Widget -> Compact main weather condition",
     "zh": "暴雨",
@@ -2817,5 +2838,26 @@
     "zh": "雷阵雨伴有冰雹",
     "en": "Thunderstorm with hail",
     "maxChars": 24
+  },
+  "wx.tornado": {
+    "where": "Widget -> Compact main weather condition",
+    "zh": "龙卷",
+    "en": "Tornado",
+    "maxChars": 24,
+    "note": "tornado or funnel cloud"
+  },
+  "wx.volcanicAsh": {
+    "where": "Widget -> Compact main weather condition",
+    "zh": "火山灰",
+    "en": "Volcanic ash",
+    "maxChars": 24,
+    "note": "volcanic ash in the air"
+  },
+  "wx.windy": {
+    "where": "Widget -> Compact main weather condition",
+    "zh": "大风",
+    "en": "Windy",
+    "maxChars": 24,
+    "note": "dry weather with strong wind (Beaufort 6+), or a source saying windy"
   }
 }

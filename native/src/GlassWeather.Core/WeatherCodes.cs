@@ -43,11 +43,14 @@ public static class WeatherCodes
 
     // codes.js DETAIL_ORDER / detailFromWmo / detailFromQWeather: finer words under the categories, display only
     // (docs/settings-i18n.md 6.1). Each comes with its category from the same code; ordered mild → severe for tie-breaks.
+    // windy, smoke, squall, hail, volcanicAsh, tornado (2026-12-14): phenomena some sources name that have no category of
+    // their own; each rides on its source's category.
     public static IReadOnlyList<string> DetailOrder { get; } =
     [
-        "mist", "moderateHaze", "floatingDust", "lightShower", "snowGrains", "freezingDrizzle", "denseFog", "freezingFog",
-        "heavyHaze", "blowingSand", "sleetShower", "snowShower", "heavyShower", "severeFog", "severeHaze", "sandstorm",
-        "heavyThunder", "thunderHail", "severeSandstorm", "heavyStorm", "severeStorm", "extremeRain"
+        "windy", "mist", "moderateHaze", "floatingDust", "lightShower", "snowGrains", "freezingDrizzle", "denseFog", "freezingFog",
+        "heavyHaze", "smoke", "blowingSand", "sleetShower", "snowShower", "heavyShower", "severeFog", "severeHaze", "sandstorm",
+        "squall", "heavyThunder", "hail", "thunderHail", "volcanicAsh", "severeSandstorm", "heavyStorm", "severeStorm",
+        "extremeRain", "tornado"
     ];
 
     public static string? DetailFromWmo(double? code) => code switch
@@ -64,9 +67,11 @@ public static class WeatherCodes
         504 => "floatingDust", 507 => "sandstorm", 508 => "severeSandstorm", _ => null
     };
 
-    public static string FromQWeather(double? code, string? text) => code switch
+    // codes.js fromQWeather. 900 热 / 901 冷 are temperature notes: no category (2026-12-14)
+    public static string? FromQWeather(double? code, string? text) => code switch
     {
-        100 or 150 or 900 or 901 => "clear",
+        900 or 901 => null,
+        100 or 150 => "clear",
         102 or 152 => "few",
         101 or 103 or 151 or 153 => "partly",
         104 => "overcast",

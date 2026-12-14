@@ -27,7 +27,7 @@ public sealed class Metar(IWeatherHttp http)
             .Where(g => g.Length != 0 && !g.StartsWith("VC", StringComparison.Ordinal) && !g.StartsWith("RE", StringComparison.Ordinal))
             .ToArray();
         string? Find(string pattern) => groups.FirstOrDefault(g => Regex.IsMatch(g, pattern));
-        if (Find("TS") != null) return "thunder";
+        if (Find("TS|FC") != null) return "thunder";
         if (Find("FZ(RA|DZ)") != null) return "freezing";
         if (Find("SN|SG") is { } snow)
             return Find("RA|DZ") != null ? "sleet" : snow[0] == '+' ? "heavySnow" : snow[0] == '-' ? "lightSnow" : "snow";
@@ -37,7 +37,7 @@ public sealed class Metar(IWeatherHttp http)
         if (Find("DZ") != null) return "drizzle";
         if (Find("FG|BR") != null) return "fog";
         if (Find("HZ|FU") != null) return "haze";
-        if (Find("DU|SA|DS|SS|PO") != null) return "dust";
+        if (Find("DU|SA|DS|SS|PO|VA") != null) return "dust";
         return cover?.ToUpperInvariant() switch
         {
             "OVC" or "OVX" or "VV" => "overcast", "BKN" or "SCT" => "partly", "FEW" => "few",
@@ -62,6 +62,21 @@ public sealed class Metar(IWeatherHttp http)
         return report.Num("precip") is > 0;
     }
 
+    // metar.js metarToDetail: FC tornado, GR hail (with TS: thunder with hail), VA volcanic ash, FU smoke (not under HZ),
+    // SQ squall
+    public static string? ToDetail(string? weather)
+    {
+        var groups = Regex.Split(weather ?? "", @"\s+")
+            .Where(g => g.Length != 0 && !g.StartsWith("VC", StringComparison.Ordinal) && !g.StartsWith("RE", StringComparison.Ordinal))
+            .ToArray();
+        bool Has(string pattern) => groups.Any(g => Regex.IsMatch(g, pattern));
+        if (Has("FC")) return "tornado";
+        if (Has("GR")) return Has("TS") ? "thunderHail" : "hail";
+        if (Has("VA")) return "volcanicAsh";
+        if (Has("FU") && !Has("HZ")) return "smoke";
+        return Has("SQ") ? "squall" : null;
+    }
+
     public static JsonElement Parse(JsonElement report, long now)
     {
         var time = report.Num("obsTime") is { } seconds ? (long)(seconds * 1000) : ParseTime(report.Text("reportTime"));
@@ -73,7 +88,8 @@ public sealed class Metar(IWeatherHttp http)
             time, temp, dewpoint, feels = (double?)null, humidity = RelativeHumidity(temp, dewpoint), wind = kt * 1.852,
             windDeg = kt is not (null or 0) ? report.Num("wdir") : null, gust = report.Num("wgst") * 1.852,
             pressure = report.Num("slp") ?? report.Num("altim"), precip = (double?)null,
-            cat = ToCategory(report.Text("wxString"), report.Text("cover")), isDay = (bool?)null
+            cat = ToCategory(report.Text("wxString"), report.Text("cover")), detail = ToDetail(report.Text("wxString")),
+            isDay = (bool?)null
         });
     }
 

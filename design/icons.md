@@ -29,8 +29,18 @@
   | 雪 | 半径 2.4 的圆点 | `#FFFFFF` |
   | 闪电 | 折线填充 | `#FFD43B` |
   | 雾、霾、沙尘 | 3 条横线，圆头，描边 3 | 雾 `#E6ECF3`，霾 `#D9C8A6`，沙尘 `#D7B27A` |
+  | 风线 | 横线，一端卷成半圆，圆头，描边 2.6 | `#E6ECF3` |
+  | 冰面 | 横线（描边 3）下挂两个小三角 | `#CFEAFF` |
+  | 冰雹 | 半径 3.4 的白圆，1.4 的浅蓝描边 | `#FFFFFF`，描边 `#9FD3FF` |
+  | 龙卷 | 4 条逐级变短的横线收成漏斗，描边 3 | `#C9D2DE` |
+  | 烟 | 3 条竖向波浪线，描边 3.2 | `#B9B4AE` |
+  | 火山灰 | 实心深灰云，下面半径 2 的灰点 | 云 `#7D7873`，灰 `#A39C94` |
 - 每种天气都要有白天和 `-night` 两个版本。夜晚版用月亮替换太阳；本来没有太阳的（雾、沙尘、阴雨、雪）两个版本可以相同。
-- 显示哪个图标由引擎的 20 个融合类别（`cat`）决定，对应关系在 `native/src/GlassWeather.Core/WeatherCodes.cs` 的 `Categories`（`Icon` 字段），`CardContent.cs` 再按白天黑夜加 `-night`。没有对应的类别显示 `unknown`。
+- 显示哪个图标（`CardContent.Icon`，按白天黑夜加 `-night`）：
+  1. 细分词有专门图标的，用它：冰雹、雷阵雨伴冰雹 → `hail`，龙卷 → `tornado`，烟 → `smoke`，火山灰 → `ash`，飑 → `squall`，大风 → `windy`。「现在」风速达到 6 级、天气是晴到阴时也算大风（`CardContent.Detail`）。
+  2. 类别有专门图标的，用它：小雪 `lightSnow`（2 个雪点）、大雪 `heavySnow`（深色云、5 个雪点）、暴雪 `blizzard`（深色云、风线带雪）、冻雨 `freezing`（雨线落成冰面）、暴雨 `storm`（5 条长雨线）。
+  3. 其余用引擎 `WeatherCodes.Categories` 的 `Icon` 字段：小雨、中雨 → `rain`，中雪 → `snow`。没有对应的类别显示 `unknown`。
+- 少云 `few`：大太阳配一朵小云；多云 `partly`：云盖住大半个太阳。两者在 22 px 下也要能分开。
 - SVG 里只用 Direct2D 支持的特性：路径、基本形状、线性和径向渐变、`fill-rule`。不用滤镜、`<text>`、CSS、外部引用。渐变的 `id` 在一个图标里不能重复。
 
 ## 3. 卡片小图标（pin、gear、refresh、chevron）

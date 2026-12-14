@@ -466,6 +466,7 @@
   "wx.freezing": "Freezing rain",
   "wx.freezingDrizzle": "Freezing drizzle",
   "wx.freezingFog": "Freezing fog",
+  "wx.hail": "Hail",
   "wx.haze": "Haze",
   "wx.heavyHaze": "Heavy haze",
   "wx.heavyRain": "Heavy rain",
@@ -489,10 +490,15 @@
   "wx.shower": "Showers",
   "wx.sleet": "Sleet",
   "wx.sleetShower": "Sleet showers",
+  "wx.smoke": "Smoke",
   "wx.snow": "Moderate snow",
   "wx.snowGrains": "Snow grains",
   "wx.snowShower": "Snow showers",
+  "wx.squall": "Squalls",
   "wx.storm": "Very heavy rain",
   "wx.thunder": "Thunderstorm",
-  "wx.thunderHail": "Thunderstorm with hail"
+  "wx.thunderHail": "Thunderstorm with hail",
+  "wx.tornado": "Tornado",
+  "wx.volcanicAsh": "Volcanic ash",
+  "wx.windy": "Windy"
 }

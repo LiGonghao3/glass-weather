@@ -466,6 +466,7 @@
   "wx.freezing": "凍雨",
   "wx.freezingDrizzle": "凍毛毛雨",
   "wx.freezingFog": "凍霧",
+  "wx.hail": "冰雹",
   "wx.haze": "霾",
   "wx.heavyHaze": "重度霾",
   "wx.heavyRain": "大雨",
@@ -489,10 +490,15 @@
   "wx.shower": "陣雨",
   "wx.sleet": "雨夾雪",
   "wx.sleetShower": "陣雨夾雪",
+  "wx.smoke": "煙",
   "wx.snow": "中雪",
   "wx.snowGrains": "米雪",
   "wx.snowShower": "陣雪",
+  "wx.squall": "颮",
   "wx.storm": "豪雨",
   "wx.thunder": "雷陣雨",
-  "wx.thunderHail": "雷陣雨伴冰雹"
+  "wx.thunderHail": "雷陣雨伴冰雹",
+  "wx.tornado": "龍捲",
+  "wx.volcanicAsh": "火山灰",
+  "wx.windy": "大風"
 }

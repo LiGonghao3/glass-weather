@@ -49,9 +49,18 @@ internal static class CardContent
     /// <summary>A temperature in the display unit, rounded, without the degree sign.</summary>
     public static string Temp(double? celsius) => Units.TempText(celsius);
 
-    /// <summary>The weather words: the fine-grained `detail` when the engine has one, else the fused category.</summary>
+    /// <summary>The weather words: the fine-grained detail (<see cref="Detail"/>) when there is one, else the fused category.</summary>
     public static string Condition(JsonElement x) =>
-        (x.NonEmpty("detail") is { } d ? Tr.Maybe("wx." + d) : null) ?? (x.NonEmpty("cat") is { } c ? Tr.Maybe("wx." + c) : null) ?? x.Text("catZh") ?? "";
+        (Detail(x) is { } d ? Tr.Maybe("wx." + d) : null) ?? (x.NonEmpty("cat") is { } c ? Tr.Maybe("wx." + c) : null) ?? x.Text("catZh") ?? "";
+
+    /// <summary>Wind of Beaufort 6 or more (≥ 39 km/h, the fused mean wind of "now") turns a dry sky into 大风: CMA's
+    /// blue gale warning starts at a mean of force 6. Display only; forecast hours and days carry no fused wind, so there
+    /// windy comes only from the sources that say so (the engine's `windy` detail).</summary>
+    public const int WindyScale = 6;
+
+    /// <summary>The engine's `detail`, or `windy` for a sky category (clear … overcast) with a strong fused wind.</summary>
+    public static string? Detail(JsonElement x) => x.NonEmpty("detail")
+        ?? (x.Text("cat") is "clear" or "few" or "partly" or "overcast" && x.Num("windScale") >= WindyScale ? "windy" : null);
 
     /// <summary>"东北风" from `windDeg` (eight points); "风" when there is no direction.</summary>
     public static string WindName(JsonElement c) => c.Num("windDeg") is not { } deg || !double.IsFinite(deg) ? Tr.T("card.wind")
@@ -97,15 +106,26 @@ internal static class CardContent
         : DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)
             ? Tr.Culture.DateTimeFormat.AbbreviatedDayNames[(int)d.DayOfWeek] : "";
     private static DateTimeOffset LocalTime(long t, int offset) => DateTimeOffset.FromUnixTimeMilliseconds(t + offset * 1000L);
+    // Drawings of their own (design/icons.md section 2, 2026-12-14): a detail with one wins over its category (hail and
+    // thunder with hail → hail, a tornado, smoke, volcanic ash, squall, wind); then a category with one (小雪, 大雪,
+    // 暴雪, 冻雨, 暴雨); else the drawing the engine names (WeatherCodes `Icon`).
+    private static readonly Dictionary<string, string> DetailIcons = new()
+    {
+        ["hail"] = "hail", ["thunderHail"] = "hail", ["tornado"] = "tornado", ["smoke"] = "smoke", ["volcanicAsh"] = "ash",
+        ["squall"] = "squall", ["windy"] = "windy",
+    };
+    private static readonly HashSet<string> OwnDrawing = ["lightSnow", "heavySnow", "blizzard", "freezing", "storm"];
+
+    private static string Drawing(string cat) => OwnDrawing.Contains(cat) ? cat : WeatherCodes.Categories[cat].Icon;
+
     public static string Icon(JsonElement conditions, bool? day = null)
     {
-        // Each category names the drawing it uses (codes.js / WeatherCodes `icon`): 小雨 → rain, 暴雨 → heavyRain,
-        // 冻雨 → sleet, 小雪/大雪/暴雪 → snow. Using the category name itself (as the Electron renderer did) sent those six to
-        // the plain-cloud "unknown" drawing: a cloud with a rain chance but no drops, and since backtest #5 maps the models'
-        // small-amount codes to 小雨, that was most rainy hours (2026-11-21).
+        // A category without a drawing of its own takes the one the engine names (小雨 → rain, 中雪 → snow), never its own
+        // name: that used to send six categories to the plain-cloud "unknown" drawing (2026-11-21).
         var cat = conditions.Text("cat");
-        return cat == null || !WeatherCodes.Categories.TryGetValue(cat, out var info) ? "unknown"
-            : info.Icon + ((day ?? conditions.Boolean("isDay")) != false ? "" : "-night");
+        var night = (day ?? conditions.Boolean("isDay")) != false ? "" : "-night";
+        if (cat == null || !WeatherCodes.Categories.ContainsKey(cat)) return "unknown";
+        return (Detail(conditions) is { } d && DetailIcons.TryGetValue(d, out var drawing) ? drawing : Drawing(cat)) + night;
     }
 
     // A rain chance is shown from this %; the same threshold turns a dry forecast icon into light rain (below)
@@ -121,7 +141,7 @@ internal static class CardContent
         var cat = item.Text("cat");
         var wet = cat != null && WeatherCodes.Categories.TryGetValue(cat, out var info) && info.Precipitation;
         if (!wet && item.Num("pop") >= ChanceShownFrom)
-            return WeatherCodes.Categories[ChanceKind(item)].Icon + ((day ?? item.Boolean("isDay")) != false ? "" : "-night");
+            return Drawing(ChanceKind(item)) + ((day ?? item.Boolean("isDay")) != false ? "" : "-night");
         return Icon(item, day);
     }
 

@@ -24,6 +24,14 @@ public sealed class BrightSky(IWeatherHttp http)
         }
     };
 
+    // brightsky.js brightskyDetail: wind (on its sky category) and hail (on thunder)
+    public static string? Detail(string? icon, string? condition) =>
+        icon == "wind" ? "windy"
+        : icon == "hail" || (!IsKnownIcon(icon) && condition?.Trim().ToLowerInvariant() == "hail") ? "hail" : null;
+
+    private static bool IsKnownIcon(string? icon) => icon is "clear-day" or "clear-night" or "partly-cloudy-day"
+        or "partly-cloudy-night" or "cloudy" or "fog" or "wind" or "rain" or "sleet" or "snow" or "hail" or "thunderstorm";
+
     private static bool? IsDay(string? icon) =>
         icon?.Contains("night", StringComparison.OrdinalIgnoreCase) == true ? false :
         icon?.Contains("day", StringComparison.OrdinalIgnoreCase) == true ? true : null;
@@ -38,7 +46,7 @@ public sealed class BrightSky(IWeatherHttp http)
             time = ParseTime(w.Text("timestamp")) ?? now, temp = w.Num("temperature"), feels = (double?)null,
             humidity = w.Num("relative_humidity"), wind = w.Num("wind_speed_10"), windDeg = w.Num("wind_direction_10"),
             gust = w.Num("wind_gust_speed_10"), pressure = w.Num("pressure_msl"), precip = w.Num("precipitation_10"),
-            cat = IconToCategory(icon, w.Text("condition")), isDay = IsDay(icon)
+            cat = IconToCategory(icon, w.Text("condition")), detail = Detail(icon, w.Text("condition")), isDay = IsDay(icon)
         });
     }
 
@@ -56,7 +64,8 @@ public sealed class BrightSky(IWeatherHttp http)
             hours.Add(ToJson(new
             {
                 t, temp, humidity = w.Num("relative_humidity"), feels = (double?)null,
-                cat = IconToCategory(icon, w.Text("condition")), pop = w.Num("precipitation_probability"),
+                cat = IconToCategory(icon, w.Text("condition")), detail = Detail(icon, w.Text("condition")),
+                pop = w.Num("precipitation_probability"),
                 precip = w.Num("precipitation"), pressure = w.Num("pressure_msl"), wind = w.Num("wind_speed"),
                 windDeg = w.Num("wind_direction"), gust = w.Num("wind_gust_speed"), isDay = IsDay(icon)
             }));

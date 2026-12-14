@@ -293,7 +293,7 @@ Tr.Plural("src.count", n)          // 读 src.count.one / src.count.other
 
 - 每个源把自己的原始代码翻成 `detail`。和风的天气代码、WMO 代码比 20 类细，例如强阵雨、大暴雨、雷阵雨伴有冰雹、阵雪、冻毛毛雨、浮尘、扬沙、浓雾。
 - 融合出 `cat` 以后，在投给这个 `cat` 的源里按权重合计 `detail`，取最高的。平局时取更严重的。没有源给出细分时，`detail = cat`。
-- 界面显示 `wx.{detail}`；`cat` 继续决定图标和晴雨。
+- 界面显示 `wx.{detail}`；晴雨由 `cat` 决定。图标一般跟 `cat` 走，有专门图标的细分词（冰雹、龙卷、烟、火山灰、飑、大风）用自己的图标（`CardContent.Icon`，见 design/icons.md 第 2 节）。
 
 细分表（初稿，括号里是所属的 `cat`）：
 
@@ -303,6 +303,11 @@ Tr.Plural("src.count", n)          // 读 src.count.one / src.count.other
 | 雨 | 小阵雨 lightShower、强阵雨 heavyShower（shower / storm）；大暴雨 heavyStorm、特大暴雨 severeStorm、极端降雨 extremeRain（storm）；冻毛毛雨 freezingDrizzle（freezing） |
 | 雷 | 强雷阵雨 heavyThunder、雷阵雨伴有冰雹 thunderHail（thunder） |
 | 雪 | 阵雪 snowShower、米雪 snowGrains（lightSnow / snow / heavySnow）；阵雨夹雪 sleetShower（sleet） |
+| 没有自己类别的现象（2026-12-14） | 大风 windy（晴、少云、多云、阴）；烟 smoke（haze）；飑 squall（阴等天空类别）；冰雹 hail（thunder / sleet）；火山灰 volcanicAsh（dust）；龙卷 tornado（thunder）。来源：NWS 文字预报、METAR（FC、GR、FU、VA、SQ）、OpenWeatherMap（781、711、762、771）、Bright Sky（wind、hail） |
+
+「大风」还有一个来源：「现在」的融合平均风速达到 6 级（≥ 39 km/h）、天气是晴到阴时，卡片显示「大风」（`CardContent.Detail`，只管显示）。6 级对应中国气象局大风蓝色预警的平均风力门槛。逐小时和每天的预报没有融合风速，只认数据源报的大风。
+
+香港天文台的 80–82、90–93 号图标（大风、干燥、潮湿、炎热、暖、凉、寒冷）和和风的 900、901（热、冷）说的是风、湿度、温度，不是天空，不再算作晴或多云：这个源在那一刻不参加天气投票。
 
 不收「小到中雨」这类过渡说法。那是预报员对一段时间的概括，逐小时的数据里用不上。
 

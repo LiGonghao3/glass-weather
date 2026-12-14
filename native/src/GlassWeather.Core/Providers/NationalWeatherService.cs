@@ -45,6 +45,16 @@ public sealed class NationalWeatherService(IWeatherHttp http)
         ForecastCategories.FirstOrDefault(e => Regex.IsMatch(text ?? "", e.Pattern,
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)).Category ?? "partly";
 
+    // nws.js shortForecastToDetail: tornado, hail (with thunder: thunder with hail), smoke, wind words
+    public static string? ForecastDetail(string? text)
+    {
+        bool Has(string pattern) => Regex.IsMatch(text ?? "", pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        if (Has("tornado")) return "tornado";
+        if (Has("hail")) return Has("thunder") ? "thunderHail" : "hail";
+        if (Has("smoke")) return "smoke";
+        return Has("windy|breezy|blustery") ? "windy" : null;
+    }
+
     public static ForecastHours ParseHourly(JsonElement json)
     {
         int? offset = null;
@@ -58,7 +68,8 @@ public sealed class NationalWeatherService(IWeatherHttp http)
             hours.Add(ToJson(new
             {
                 t, temp, humidity = p.Get("relativeHumidity").Num("value"), feels = (double?)null,
-                cat = ForecastCategory(p.Text("shortForecast")), pop = p.Get("probabilityOfPrecipitation").Num("value"),
+                cat = ForecastCategory(p.Text("shortForecast")), detail = ForecastDetail(p.Text("shortForecast")),
+                pop = p.Get("probabilityOfPrecipitation").Num("value"),
                 precip = (double?)null, pressure = (double?)null, wind = ParseWindSpeed(p.Text("windSpeed")),
                 windDeg = CompassToDegrees(p.Text("windDirection")), gust = ParseWindSpeed(p.Text("windGust")),
                 isDay = p.Boolean("isDaytime")
@@ -92,7 +103,8 @@ public sealed class NationalWeatherService(IWeatherHttp http)
             time, temp, feels = (double?)null, humidity = p.Get("relativeHumidity").Num("value"),
             wind = p.Get("windSpeed").Num("value"), windDeg = p.Get("windDirection").Num("value"),
             gust = p.Get("windGust").Num("value"), pressure = p.Get("barometricPressure").Num("value") / 100,
-            precip = (double?)null, cat = ForecastCategory(p.Text("textDescription")), isDay = (bool?)null
+            precip = (double?)null, cat = ForecastCategory(p.Text("textDescription")),
+            detail = ForecastDetail(p.Text("textDescription")), isDay = (bool?)null
         });
     }
 
