@@ -2,6 +2,7 @@
   "name": "glass-weather",
   "version": "0.2.0",
   "description": "Liquid-glass desktop weather widget for Windows (native app in native/; src/core is the Node reference engine)",
+  "license": "MIT",
   "private": true,
   "scripts": {
     "test": "node test/fusion.test.js && node test/bias.test.js && node test/popcal.test.js && node test/providers.test.js && node test/providers-net.test.js",
