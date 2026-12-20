@@ -78,7 +78,7 @@ $notes
 2. 运行 ``GlassWeather.Widget.exe``。快捷方式和开机自启在设置窗口「通用」里开关。
 3. 64 位 Windows（在 Windows 11 上测试），不需要另装 .NET。
 
-程序没有代码签名，第一次运行时 Windows 可能弹出「Windows 已保护你的电脑」：点「更多信息」→「仍要运行」。开启了「智能应用控制」的电脑会直接拦截，需要在 Windows 安全中心里关闭它。
+程序没有代码签名，第一次运行时 Windows 可能弹出「Windows 已保护你的电脑」：点「更多信息」→「仍要运行」。被拦截或报毒时的处理见 [README](https://github.com/LiGonghao3/glass-weather#下载和安装时可能遇到的情况)。
 
 升级：退出小组件后用新版本的文件覆盖原文件夹。配置在 ``%APPDATA%\glass-weather``，不受影响。
 
