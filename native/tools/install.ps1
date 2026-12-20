@@ -10,9 +10,11 @@ $publish = Join-Path $native 'dist/GlassWeather'
 $install = Join-Path $env:LOCALAPPDATA 'Programs/GlassWeather.Native'
 $target = Join-Path $install 'GlassWeather.Widget.exe'
 
+# a fresh publish folder: robocopy /MIR below would otherwise carry over files of older layouts (e.g. settings/)
+if (Test-Path -LiteralPath $publish) { Remove-Item -LiteralPath $publish -Recurse -Force }
 & dotnet publish (Join-Path $native 'src/GlassWeather.Widget') -c Release -o $publish --nologo -v quiet
 if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed' }
-$required = @('GlassWeather.Widget.exe', 'GlassWeather.Widget.dll', 'settings/GlassWeather.Settings.exe', 'Shaders/Glass.hlsl', 'priors.json')
+$required = @('GlassWeather.Widget.exe', 'GlassWeather.Widget.dll', 'GlassWeather.Settings.exe', 'GlassWeather.Settings.dll', 'Shaders/Glass.hlsl', 'priors.json')
 foreach ($name in $required) {
     if (!(Test-Path -LiteralPath (Join-Path $publish $name) -PathType Leaf)) { throw "Incomplete publish: $name" }
 }

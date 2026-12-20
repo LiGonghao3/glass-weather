@@ -32,7 +32,7 @@ powershell -ExecutionPolicy Bypass -File native/tools/install.ps1
 版本号只在 `native/Directory.Build.props` 的 `<Version>` 里设置，按语义化版本 `主.次.修订`：只修问题升修订号，加功能或改配置格式升次版本号。
 
 1. 改 `native/Directory.Build.props` 和根目录 `package.json` 的版本号（两处必须一致），在 `CHANGELOG.md` 顶部加 `## <版本> - <日期>` 一节，提交并推送到 `main`。
-2. `powershell -ExecutionPolicy Bypass -File native/tools/release.ps1 -Publish`：跑测试，打包 `native/dist/release/GlassWeather-<版本>-win-x64.zip`（框架依赖，需要 .NET 10 桌面运行时）和 `.sha256`，打标签 `v<版本>`，再用 `gh` 发布 Release，CHANGELOG 里这一节就是发布说明。
+2. `powershell -ExecutionPolicy Bypass -File native/tools/release.ps1 -Publish`：跑测试，打包 `native/dist/release/GlassWeather-<版本>-win-x64.zip`（自带 .NET 运行时，用户不用另装）和 `.sha256`，打标签 `v<版本>`，再用 `gh` 发布 Release，CHANGELOG 里这一节就是发布说明。
 
 不加 `-Publish` 只打包，不打标签也不上传，可以先在本地试。工作区不干净、`HEAD` 不是 `origin/main`、或者标签已经存在时，脚本会拒绝发布。
 

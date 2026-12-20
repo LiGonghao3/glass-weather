@@ -168,7 +168,7 @@ internal sealed class GeneralPage(SettingsContext ctx) : Page(ctx)
     // ---- autostart and shortcuts; never touched for a test profile
     private static string DefaultProfile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "glass-weather");
     private bool Isolated => !string.Equals(Path.GetFullPath(Ctx.Config.Profile).TrimEnd('\\'), DefaultProfile.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
-    private static string WidgetExe => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "GlassWeather.Widget.exe"));
+    private static string WidgetExe => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "GlassWeather.Widget.exe"));
 
     private bool AutostartEnabled() => Isolated ? Cfg.Flag("autostart") : Registry.GetValue(RunKey, AppId, null) is string { Length: > 0 };
 

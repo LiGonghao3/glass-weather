@@ -3,6 +3,11 @@
 版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)：`主版本.次版本.修订号`。1.0 之前，次版本号变化可能带来配置或功能上的不兼容。
 每个版本的下载在 [Releases](https://github.com/LiGonghao3/glass-weather/releases)。
 
+## 0.2.1 - 2026-12-21
+
+- 下载包自带 .NET 运行时，不用再另装。
+- 设置窗口和小组件放在同一个文件夹（原来在 `settings` 子文件夹）。
+
 ## 0.2.0 - 2026-12-21
 
 首个公开版本。

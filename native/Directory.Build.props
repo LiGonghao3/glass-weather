@@ -3,7 +3,7 @@
        native/tools/release.ps1 -Publish: the tag v<Version> and the GitHub release are made from it.
        Semantic versioning: MAJOR.MINOR.PATCH (0.x while the config format and features may still change). -->
   <PropertyGroup>
-    <Version>0.2.0</Version>
+    <Version>0.2.1</Version>
     <Product>Glass Weather</Product>
   </PropertyGroup>
 </Project>

@@ -254,7 +254,7 @@ internal static class Program
 
     private static void OpenSettings(WidgetOptions options, NativeLog log)
     {
-        var path = Path.Combine(AppContext.BaseDirectory, "settings", "GlassWeather.Settings.exe");
+        var path = Path.Combine(AppContext.BaseDirectory, "GlassWeather.Settings.exe");
         if (!File.Exists(path))
         {
             SafeLog(log, "Could not find GlassWeather.Settings.exe.");

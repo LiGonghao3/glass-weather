@@ -2,7 +2,7 @@
 #   powershell -ExecutionPolicy Bypass -File native/tools/release.ps1            # build and package only
 #   powershell -ExecutionPolicy Bypass -File native/tools/release.ps1 -Publish   # also tag v<version> and create the release
 # The version comes from native/Directory.Build.props; CHANGELOG.md must have a "## <version>" section, which becomes
-# the release notes. Output: native/dist/release/GlassWeather-<version>-win-x64.zip and its .sha256.
+# the release notes. Output: native/dist/release/GlassWeather-<version>-win-x64.zip (self-contained) and its .sha256.
 param([switch]$Publish, [switch]$SkipTests)
 $ErrorActionPreference = 'Stop'
 $native = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
@@ -39,9 +39,14 @@ if (!$SkipTests) {
 $out = Join-Path $native 'dist/release'
 $app = Join-Path $out 'GlassWeather'
 if (Test-Path -LiteralPath $out) { Remove-Item -LiteralPath $out -Recurse -Force }
-& dotnet publish (Join-Path $native 'src/GlassWeather.Widget') -c Release -o $app --nologo -v quiet
-if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed' }
-$required = @('GlassWeather.Widget.exe', 'GlassWeather.Widget.dll', 'settings/GlassWeather.Settings.exe', 'Shaders/Glass.hlsl', 'priors.json')
+# self-contained: users need no .NET install. The settings window is published into the same folder afterwards, so the
+# two programs share one runtime (the widget's plus the WPF part only the settings window loads).
+foreach ($project in 'GlassWeather.Widget', 'GlassWeather.Settings') {
+    & dotnet publish (Join-Path $native "src/$project") -c Release -r win-x64 --self-contained -o $app --nologo -v quiet
+    if ($LASTEXITCODE -ne 0) { throw "dotnet publish $project failed" }
+}
+$required = @('GlassWeather.Widget.exe', 'GlassWeather.Widget.dll', 'GlassWeather.Settings.exe', 'GlassWeather.Settings.dll',
+    'Shaders/Glass.hlsl', 'priors.json', 'hostfxr.dll', 'coreclr.dll', 'PresentationFramework.dll')
 foreach ($name in $required) {
     if (!(Test-Path -LiteralPath (Join-Path $app $name) -PathType Leaf)) { throw "Incomplete publish: $name" }
 }
@@ -71,7 +76,9 @@ $notes
 
 1. 下载 ``GlassWeather-$version-win-x64.zip``，解压到任意文件夹（例如 ``%LOCALAPPDATA%\Programs\GlassWeather``）。
 2. 运行 ``GlassWeather.Widget.exe``。快捷方式和开机自启在设置窗口「通用」里开关。
-3. 需要 64 位 Windows（在 Windows 11 上测试）和 [.NET 10 桌面运行时](https://dotnet.microsoft.com/download/dotnet/10.0)；没装时程序会提示下载。
+3. 64 位 Windows（在 Windows 11 上测试），不需要另装 .NET。
+
+程序没有代码签名，第一次运行时 Windows 可能弹出「Windows 已保护你的电脑」：点「更多信息」→「仍要运行」。开启了「智能应用控制」的电脑会直接拦截，需要在 Windows 安全中心里关闭它。
 
 升级：退出小组件后用新版本的文件覆盖原文件夹。配置在 ``%APPDATA%\glass-weather``，不受影响。
 

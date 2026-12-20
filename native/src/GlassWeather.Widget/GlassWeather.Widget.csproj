@@ -24,18 +24,19 @@
     <EmbeddedResource Include="Assets/Icons.json" />
     <EmbeddedResource Include="Assets/Preview.json" />
   </ItemGroup>
+  <!-- the settings window lives next to the widget (one folder, one runtime when published self-contained); its
+       GlassWeather.Core.dll and priors.json are the widget's own -->
   <Target Name="StageSettings" AfterTargets="Build">
     <ItemGroup>
       <SettingsFile Include="../GlassWeather.Settings/bin/$(Configuration)/$(TargetFramework)/GlassWeather.Settings.*"
                     Exclude="../GlassWeather.Settings/bin/$(Configuration)/$(TargetFramework)/GlassWeather.Settings.pdb" />
-      <SettingsFile Include="../GlassWeather.Settings/bin/$(Configuration)/$(TargetFramework)/GlassWeather.Core.dll;../GlassWeather.Settings/bin/$(Configuration)/$(TargetFramework)/priors.json" />
     </ItemGroup>
-    <Copy SourceFiles="@(SettingsFile)" DestinationFolder="$(OutDir)settings" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(SettingsFile)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
   </Target>
   <Target Name="PublishSettings" AfterTargets="Publish">
     <ItemGroup>
-      <PublishedSettingsFile Include="$(OutDir)settings/*" />
+      <PublishedSettingsFile Include="$(OutDir)GlassWeather.Settings.*" Exclude="$(OutDir)GlassWeather.Settings.pdb" />
     </ItemGroup>
-    <Copy SourceFiles="@(PublishedSettingsFile)" DestinationFolder="$(PublishDir)settings" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(PublishedSettingsFile)" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" />
   </Target>
 </Project>
