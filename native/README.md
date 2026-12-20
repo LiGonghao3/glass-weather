@@ -10,6 +10,7 @@
 | `src/GlassWeather.Settings` | 左侧导航分页设置窗口（`Pages/`，`SettingsTheme.xaml` 是它的全部样式） |
 | `tests/GlassWeather.Core.Tests` | 与 Node 参考引擎逐字段对照、配置和密钥、缓存和调度测试 |
 | `tools/install.ps1` | 发布并安装到 `%LOCALAPPDATA%\Programs\GlassWeather.Native`，重启小组件 |
+| `tools/release.ps1` | 打包用户下载的 zip；加 `-Publish` 打标签并发布 GitHub Release（见下文「发布新版本」） |
 | `tools/golden/make-golden.js` | 用 `src/core`（Node 参考引擎）生成对照数据 |
 | `tools/settings-shot` | 把设置窗口整页渲染成 PNG，支持 `--page=locations\|sources\|appearance\|general\|about` 和 `--lang=<代码>` |
 | `tools/widget-preview.mjs` | 生成 `--preview` 用的演示天气 |
@@ -25,6 +26,15 @@ powershell -ExecutionPolicy Bypass -File native/tools/install.ps1
 ```
 
 安装不需要管理员权限，不会动 `%APPDATA%\glass-weather` 里的配置。快捷方式和开机自启在设置窗口「通用」里开关。
+
+## 发布新版本
+
+版本号只在 `native/Directory.Build.props` 的 `<Version>` 里设置，按语义化版本 `主.次.修订`：只修问题升修订号，加功能或改配置格式升次版本号。
+
+1. 改 `native/Directory.Build.props` 和根目录 `package.json` 的版本号（两处必须一致），在 `CHANGELOG.md` 顶部加 `## <版本> - <日期>` 一节，提交并推送到 `main`。
+2. `powershell -ExecutionPolicy Bypass -File native/tools/release.ps1 -Publish`：跑测试，打包 `native/dist/release/GlassWeather-<版本>-win-x64.zip`（框架依赖，需要 .NET 10 桌面运行时）和 `.sha256`，打标签 `v<版本>`，再用 `gh` 发布 Release，CHANGELOG 里这一节就是发布说明。
+
+不加 `-Publish` 只打包，不打标签也不上传，可以先在本地试。工作区不干净、`HEAD` 不是 `origin/main`、或者标签已经存在时，脚本会拒绝发布。
 
 ## 与 Node 参考引擎对照
 

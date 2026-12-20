@@ -5,7 +5,8 @@ Windows 桌面天气小组件：圆角液态玻璃卡片，默认贴在桌面上
 
 ## 安装和使用
 
-1. 构建并安装：`powershell -ExecutionPolicy Bypass -File native/tools/install.ps1`（需要 .NET 10 SDK，不需要管理员权限），之后从桌面或开始菜单打开 Glass Weather。详见[原生版说明](native/README.md)。
+1. 从 [Releases](https://github.com/LiGonghao3/glass-weather/releases/latest) 下载 `GlassWeather-<版本>-win-x64.zip`，解压到任意文件夹，运行 `GlassWeather.Widget.exe`。需要 [.NET 10 桌面运行时](https://dotnet.microsoft.com/download/dotnet/10.0)，不需要管理员权限。升级时退出小组件，用新文件覆盖即可。
+   从源码构建：`powershell -ExecutionPolicy Bypass -File native/tools/install.ps1`（需要 .NET 10 SDK），详见[原生版说明](native/README.md)。
 2. 第一次启动会打开设置窗口。添加地点（搜索地名，或者输入经纬度，支持度分秒；从国内地图复制的坐标会自动换算偏移），用 ★ 设为常用地点。
 3. 在「数据源」→「API 平台」中可以配置和风天气的 Host 和 Key，启用和风实况和分钟级降水。
 4. 「外观」里可以调玻璃效果（模糊、折射、色散、着色、压暗），以及设置窗口用浅色、深色还是跟随系统。
