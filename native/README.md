@@ -9,8 +9,8 @@
 | `src/GlassWeather.Widget` | 液态玻璃卡片、托盘、桌面层级、系统拖动；着色器在 `Shaders/Glass.hlsl` |
 | `src/GlassWeather.Settings` | 左侧导航分页设置窗口（`Pages/`，`SettingsTheme.xaml` 是它的全部样式） |
 | `tests/GlassWeather.Core.Tests` | 与 Node 参考引擎逐字段对照、配置和密钥、缓存和调度测试 |
-| `tools/install.ps1` | 发布并安装到 `%LOCALAPPDATA%\Programs\GlassWeather.Native`，重启小组件 |
-| `tools/release.ps1` | 打包用户下载的 zip；加 `-Publish` 打标签并发布 GitHub Release（见下文「发布新版本」） |
+| `tools/install.ps1` | 开发用：发布并安装到 `%LOCALAPPDATA%\Programs\GlassWeather.Native`，重启小组件（不经过安装包，不会自动更新） |
+| `tools/release.ps1` | 用 Velopack 打包安装包、免安装 zip 和更新包；加 `-Publish` 打标签并发布 GitHub Release（见下文「发布新版本」） |
 | `tools/golden/make-golden.js` | 用 `src/core`（Node 参考引擎）生成对照数据 |
 | `tools/settings-shot` | 把设置窗口整页渲染成 PNG，支持 `--page=locations\|sources\|appearance\|general\|about` 和 `--lang=<代码>` |
 | `tools/widget-preview.mjs` | 生成 `--preview` 用的演示天气 |
@@ -31,7 +31,7 @@ powershell -ExecutionPolicy Bypass -File native/tools/install.ps1
 
 版本号只在 `native/Directory.Build.props` 的 `<Version>` 里设置，按语义化版本 `主.次.修订`：只修问题升修订号，加功能或改配置格式升次版本号。
 
-1. 改 `native/Directory.Build.props` 和根目录 `package.json`、`package-lock.json` 的版本号（必须一致），在 `CHANGELOG.md` 顶部加 `## <版本> - <日期>` 一节，提交并推送到 `main`。
+1. 改 `native/Directory.Build.props` 和根目录 `package.json` 的版本号（两处必须一致），在 `CHANGELOG.md` 顶部加 `## <版本> - <日期>` 一节，提交并推送到 `main`。
 2. `powershell -ExecutionPolicy Bypass -File native/tools/release.ps1 -Publish`：跑测试，自带运行时发布两个程序，用 [Velopack](https://velopack.io)（`vpk`，`dotnet tool install -g vpk --version <Velopack 包的版本>`）打包，打标签 `v<版本>`，再用 `gh` 发布 Release，CHANGELOG 里这一节就是发布说明。
 
 产物在 `native/dist/release/vpk/`，全部上传到 Release：

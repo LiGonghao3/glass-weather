@@ -15,14 +15,28 @@ npm test                                                             # Node 参�
 
 ## 项目结构
 
-- `native/`：原生程序（C# / .NET 10）。Win32 小组件、D3D11 玻璃、WPF 设置窗口、C# 天气引擎和测试。
-- `src/core/`：天气引擎的 Node 版本，权重训练和 C# 引擎的对照测试都以它为准。
+```
+native/        原生程序（C# / .NET 10）：小组件、设置窗口、C# 天气引擎、测试、打包和发布脚本
+src/core/      天气引擎的 Node 版本（参考实现），C# 引擎的对照测试和回测都以它为准
+test/          Node 引擎的测试和数据源样本
+docs/          算法说明、回测记录和调研
+design/        界面规范和素材
+tools/         数据和研究脚本（Python / Node），不参与构建
+```
+
+- `native/`：结构见 [native/README.md](native/README.md)。
+- `src/core/`
   - `providers/`：Open-Meteo、和风、香港天文台、NWS、DWD、METAR
   - `fusion/`：稳健融合、参数（`priors.json`，C# 版运行时直接读取）、本地偏差订正（`bias.js`）、降水概率校准（`popcal.js`）、分钟降水订正
-- `test/`：Node 引擎测试和数据源样本。
-- `design/`：界面规范和素材（字体、字号、颜色、图标、文案、弹窗、素材授权），先看[索引](design/README.md)。
-- `docs/`：回测记录和调研，先看[索引](docs/README.md)。
-- `tools/`：回测脚本（`backtest*`，每次回测的规则写在 `PREREG.md`）、测站研究（`stations/`）、大陆范围网格的生成（`geo/`）。
+- `docs/`：先看[索引](docs/README.md)，第一节是现在的引擎一页看完。
+- `design/`：字体、字号、颜色、图标、文案、弹窗、素材授权，先看[索引](design/README.md)。
+- `tools/`
+  - `backtest.py`、`backtest2/` 到 `backtest7/`：七次回测，规则写在各自的 `PREREG.md` 或对应文档开头；`priors.json` 的参数出自这里
+  - `calibrate/`：实况观测的权重标定
+  - `geo/`：生成程序里用的国家网格、中国县级区划网格、大陆范围和预警来源表
+  - `stations/`：非机场测站的研究（[station-sources.md](docs/station-sources.md)，尚未用到产品里；回测 #7 用了其中的数据）
+  - `fuse-cli.js`：命令行查看某个坐标的融合结果
+- 本地数据不进仓库：`debug/`（回测下载的数据和结果）、`tools/*/.cache/`（下载缓存）。
 
 ## 调试工具
 

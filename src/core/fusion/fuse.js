@@ -1,6 +1,6 @@
 // Multi-source fusion: weighted means with robust outlier rejection for numbers,
 // weighted voting for conditions ("better to over-report rain than miss it").
-// Design notes: docs/fusion-design.md. Test evidence: docs/backtest-2026-11-19.md.
+// Design notes: docs/README.md (the engine on one page). Test evidence: docs/backtest-2026-11-19.md.
 const { CATEGORIES, DETAIL_ORDER, windDirZh, beaufort } = require('../codes');
 const {
   BASE_WEIGHTS, WEIGHTS_ARE_TEST, LAPSE, MAX_OBS_AGE_MIN, forecastWeight, modelMeanVar, obsVar, obsToModelRatio, OBS_WEIGHTING,

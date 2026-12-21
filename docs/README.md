@@ -1,6 +1,6 @@
 # 文档索引
 
-> 2026-12-09 整理。每份文档开头都标了状态：**现行**（描述现在的做法）、**记录**（一次回测或调研的结果，数字不会再改，但其中的参数可能已被后来的回测替换）、**历史**（已不再执行的计划或已完成的工作）。
+> 2026-12-09 整理。每份文档开头都标了状态：**现行**（描述现在的做法）、**记录**（一次回测或调研的结果，数字不会再改，但其中的参数可能已被后来的回测替换）。
 
 ## 现在的引擎，一页看完
 
@@ -48,11 +48,6 @@
 | [station-sources.md](station-sources.md) | 非机场测站能否用来学习：建议用 GHCNh，**尚未实施** |
 | [native-rewrite-research.md](native-rewrite-research.md) | 为什么改写成原生程序、成熟软件怎么做 |
 
-## 历史：不再执行的计划
+## 已删除的历史计划
 
-| 文档 | 为什么不再执行 |
-|---|---|
-| [fusion-design.md](fusion-design.md) | 2026-11-19 的融合规划（P0–P6）。区域划分、固定权重表等已被等权 + 本地订正取代 |
-| [weight-training-plan.md](weight-training-plan.md) | 全球分区训练权重的规划 v2，已被 global-plan v3 取代，随后整体改为 B 方案 |
-| [training-spec.md](training-spec.md) | 上面规划的选站和 loss 规格 |
-| [global-plan.md](global-plan.md) | 全球分区训练 v3，作为长期参考保留，暂不执行 |
+早期的融合规划（`fusion-design.md`）和全球分区训练的三份规划（`weight-training-plan.md`、`training-spec.md`、`global-plan.md`）已被等权融合 + 本地订正（B 方案）取代，2026-12-22 从仓库删除。要看原文：`git show deada9f:docs/<文件名>`。

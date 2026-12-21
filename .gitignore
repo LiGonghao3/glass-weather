@@ -1,17 +1,12 @@
-node_modules/
-debug/
+# build output
 dist/
-out/
+__pycache__/
+
+# local data: backtest inputs and outputs (debug/), download caches of the data tools (tools/*/.cache/)
+debug/
+.cache/
+
+node_modules/
 *.log
 .DS_Store
 Thumbs.db
-.cache/
-tools/e2e/e2e-report.txt
-tools/e2e/e2e-main.log
-tools/e2e/probe-report.txt
-tools/e2e/probe-main.log
-
-# weight-training data (raw downloads, archives, pairs) — never committed
-/data/
-
-__pycache__/

@@ -2,7 +2,7 @@
 
 > **调研记录**（2026-11-19）。现状见 [docs/README.md](README.md)。
 
-> 调研日期：2026-11-19。配套文档：[fusion-design.md](fusion-design.md)。
+> 调研日期：2026-11-19。
 
 ## 结论
 

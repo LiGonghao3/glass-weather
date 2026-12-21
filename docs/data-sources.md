@@ -3,7 +3,7 @@
 > **调研记录**（2026-11-19）：各平台的条款和接口可能已变化，接入前要重新核对。现状见 [docs/README.md](README.md)。
 
 > 调研日期：2026-11-19。"已实测"表示这次从本机或实验室服务器实际请求成功过；其余条目来自官方页面或第三方文档，接入前要再核对官方文档和条款。
-> 配套文档：[weight-training-plan.md](weight-training-plan.md)（执行计划）、[training-spec.md](training-spec.md)（训练规格）、[fusion-design.md](fusion-design.md) 3.2 节（早期的平台列表）。
+> 当时配套的训练计划和融合规划已删除（见[索引](README.md)末尾）。
 
 ## 先回答：现在是爬虫还是 API？
 
@@ -30,7 +30,7 @@ https://aviationweather.gov/api/data/metar?ids=ZGGG,VHHH,VMMC&format=json
 
 所以机场数据有两个用途：
 
-1. **训练**：IEM 的存档作为历史真值，见 [training-spec.md](training-spec.md)。
+1. **训练**：IEM 的存档作为历史真值。
 2. **小组件的实况源**：离用户最近的机场（比如 30 km 以内）作为一个观测源加入实况融合，权重按距离和海拔差衰减，参数由训练给出。注意机场在城郊、气温只报到整数度，所以它不会单独决定卡片上的数字。
 
 ## 平台清单
