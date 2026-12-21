@@ -37,6 +37,13 @@ internal sealed class SettingsContext(ConfigStore config, bool offscreen, Window
     /// <summary>Shows the window's own confirmation dialog (title, message, action label); set by the window.</summary>
     public Func<string, string, string, Task<bool>>? Confirmer { get; set; }
 
+    /// <summary>The confirmation dialog with a check box under the message; set by the window.</summary>
+    public Func<string, string, string, string, Task<(bool Ok, bool Option)>>? OptionConfirmer { get; set; }
+
+    /// <summary>Asks before an action, with an option the user can tick (off by default). Offscreen renders never go ahead.</summary>
+    public Task<(bool Ok, bool Option)> ConfirmOption(string title, string message, string action, string option) =>
+        Offscreen ? Task.FromResult((false, false)) : OptionConfirmer?.Invoke(title, message, action, option) ?? Task.FromResult((false, false));
+
     /// <summary>Asks before an action. Offscreen renders have nobody to ask and go ahead; without a dialog, nothing happens.</summary>
     public Task<bool> Confirm(string title, string message, string action) =>
         Offscreen ? Task.FromResult(true) : Confirmer?.Invoke(title, message, action) ?? Task.FromResult(false);

@@ -1,7 +1,11 @@
+using System.Diagnostics;
+using System.IO;
 using System.Reflection;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using GlassWeather.Core;
+using GlassWeather.Core.Storage;
 using GlassWeather.Core.Text;
 using static GlassWeather.Settings.Ui;
 
@@ -33,6 +37,11 @@ internal sealed class AboutPage(SettingsContext ctx) : Page(ctx)
     ];
 
     private StackPanel? credits;
+    private Button? updateButton;
+    private CheckBox? autoUpdate;
+    private readonly TextBlock updateStatus = StatusLine();
+    private string updateState = "idle";
+    private bool checkRequested;
 
     private const double AppIconSize = 44;
 
@@ -53,6 +62,16 @@ internal sealed class AboutPage(SettingsContext ctx) : Page(ctx)
         ApplyOpticalFont(appTitle, Ramp.Subtitle);
         head.Children.Add(appTitle);
         head.Children.Add(Hint(Tr.T("about.version", ("v", Version()))));
+        if (AppInstall.Kind != InstallKind.None)
+        {
+            // updates of the setup / portable copy: the widget checks and downloads (Updater), this row shows its state
+            updateButton = new Button { Content = Tr.T("about.update.check") };
+            updateButton.Click += async (_, _) => await Ctx.Safe(UpdateClicked);
+            Add(g, Setting(Tr.T("about.update"), updateButton, updateStatus));
+            autoUpdate = Toggle(Owner);
+            autoUpdate.Click += async (_, _) => await Ctx.Safe(() => Ctx.Save(new { autoUpdate = autoUpdate.IsChecked == true }, render: false));
+            Add(g, Setting(Tr.T("about.update.auto"), autoUpdate));
+        }
         Add(g, Setting(Tr.T("about.hotkey"), new TextBlock { Text = "Ctrl+Alt+W" }));
         Add(g, Wrap(Tr.T("about.capture"), Ramp.Body));
 
@@ -61,6 +80,7 @@ internal sealed class AboutPage(SettingsContext ctx) : Page(ctx)
 
     public override void Render()
     {
+        RenderUpdate();
         if (credits == null) return;
         credits.Children.Clear();
         var shown = Credits.Select(c => (c.Name, c.Note, c.Url))
@@ -70,6 +90,52 @@ internal sealed class AboutPage(SettingsContext ctx) : Page(ctx)
             var label = Tr.Maybe("credit." + name) ?? name;
             Add(credits, Setting(label, null, Hint(note.Length > 0 ? [Run(note + " · "), Link(url.Replace("https://", ""), url)] : [Link(url.Replace("https://", ""), url)])));
         }
+    }
+
+    // <profile>\update.json, written by the widget: idle | checking | latest | ready (+ available) | failed
+    private void RenderUpdate()
+    {
+        if (updateButton == null || autoUpdate == null) return;
+        Quiet(() => autoUpdate.IsChecked = Cfg.Boolean("autoUpdate") != false);
+        string? available = null;
+        try
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(Ctx.Config.Profile, "update.json")));
+            updateState = doc.RootElement.Text("state") ?? "idle";
+            available = doc.RootElement.Text("available");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { updateState = "idle"; }
+        // "latest" and "failed" also come from the daily check: show them only as the answer to a click here
+        var (text, brush) = updateState switch
+        {
+            "checking" => (Tr.T("about.update.checking"), "Fg2"),
+            "ready" => (Tr.T("about.update.ready", ("v", available ?? "")), "Ok"),
+            "latest" when checkRequested => (Tr.T("about.update.latest"), "Ok"),
+            "failed" when checkRequested => (Tr.T("about.update.failed"), "Err"),
+            _ => ("", "Fg"),
+        };
+        Status(updateStatus, text, brush);
+        var ready = updateState == "ready";
+        updateButton.Content = ready ? Tr.T("about.update.restart") : Tr.T("about.update.check");
+        if (ready) updateButton.Style = (Style)Owner.FindResource("PrimaryButton");
+        else updateButton.ClearValue(FrameworkElement.StyleProperty);
+        updateButton.IsEnabled = updateState != "checking";
+    }
+
+    private async Task UpdateClicked()
+    {
+        var profile = Ctx.Config.Profile;
+        if (updateState == "ready")
+        {
+            // the widget hands the update to Velopack and exits; Velopack closes this window, updates and starts the widget.
+            // With no widget running, starting it applies the downloaded update (VelopackApp.Run).
+            if (!await WidgetChannel.SendAsync(profile, "--apply-update") && Installation.Root is { } root)
+                Process.Start(new ProcessStartInfo(Path.Combine(root, "current", "GlassWeather.Widget.exe")) { UseShellExecute = false })?.Dispose();
+            return;
+        }
+        checkRequested = true;
+        if (await WidgetChannel.SendAsync(profile, "--check-update")) Status(updateStatus, Tr.T("about.update.checking"), "Fg2");
+        else Status(updateStatus, Tr.T("about.update.failed"), "Err");
     }
 
     private bool HasKey(string id) => id == "qw" ? Cfg.Get("qweather").Flag("keyEnc") : Cfg.Get("apiKeys").Flag(id);

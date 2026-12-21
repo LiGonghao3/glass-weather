@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using GlassWeather.Core;
 using GlassWeather.Core.Storage;
+using Velopack;
 using static GlassWeather.Widget.Native;
 
 namespace GlassWeather.Widget;
@@ -27,6 +28,12 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        // Velopack first: run as an install / update / uninstall hook, it does its job and exits here; on a normal start it
+        // applies an update downloaded earlier and restarts into it.
+        VelopackApp.Build()
+            .OnAfterUpdateFastCallback(_ => Quietly(Installation.PointUninstallAtSettings))
+            .OnBeforeUninstallFastCallback(_ => Quietly(Installation.RemoveStartupAndShortcuts))
+            .Run();
         var code = 0;
         NativeLog? log = null;
         try
@@ -48,7 +55,13 @@ internal static class Program
                 Process.Start(new ProcessStartInfo("explorer.exe", $"\"{self}\"") { UseShellExecute = false })?.Dispose();
                 return 0;
             }
-            if (!options.Isolated) SetCurrentProcessExplicitAppUserModelID("io.github.glassweather.widget");
+            if (!options.Isolated) SetCurrentProcessExplicitAppUserModelID(Installation.AppId);
+            if (!options.Isolated)
+            {
+                // Velopack's own uninstall is silent: send Windows' "Uninstall" to the settings window's dialog instead
+                Quietly(Installation.PointUninstallAtSettings);
+                Quietly(Installation.AdoptStartupAndShortcuts);
+            }
             Run(options, instance, log);
             code = Environment.ExitCode;
         }
@@ -59,6 +72,14 @@ internal static class Program
             code = 1;
         }
         return code;
+    }
+
+    // registry and shortcut chores of an installed copy: never a reason for the widget not to start or a hook to fail
+    private static void Quietly(Action action)
+    {
+        try { action(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException or
+            System.Runtime.InteropServices.COMException or InvalidOperationException) { }
     }
 
     private static void SafeLog(NativeLog log, string message)
@@ -114,6 +135,17 @@ internal static class Program
         window.Persist += Persist;
         window.PositionChanged += pos => Persist(WeatherJson.ToJson(new { nativePosition = pos }));
         window.OpenSettings += () => OpenSettings(options, log);
+        window.OpenUpdate += () => OpenSettings(options, log, "about");
+        using var updater = preview != null || options.Shots != null ? null :
+            Updater.Create(options.Profile, () => config.Data.Boolean("autoUpdate") != false, s => SafeLog(log, s));
+        if (updater != null)
+            updater.Ready += version => window.Dispatch(() =>
+            {
+                // announced once per version
+                if (config.Data.Text("updateNotified") == version) return;
+                window.NotifyUpdate(version);
+                Persist(WeatherJson.ToJson(new { updateNotified = version }));
+            });
         window.AgeChanged += ScheduleAge;
         var attemptedNames = new HashSet<string>(StringComparer.Ordinal);
         void BackfillLocationNames(JsonElement data)
@@ -207,6 +239,9 @@ internal static class Program
         instance?.Listen(command =>
         {
             var parsed = WidgetOptions.Parse(command);
+            if (parsed.Quit) { window.Close(); return; }
+            if (parsed.CheckUpdate) { if (updater != null) Observe(updater.CheckAsync()); return; }
+            if (parsed.ApplyUpdate) { window.Dispatch(() => { if (updater?.Apply() == true) window.Close(); }); return; }
             var snapshot = parsed.Snapshot;
             window.Dispatch(() =>
             {
@@ -252,7 +287,7 @@ internal static class Program
         return settings.Locations.Select(loc => new WeatherLocationState(loc, loc.Id == settings.HomeId, cache.Get(loc.Id), false)).ToArray();
     }
 
-    private static void OpenSettings(WidgetOptions options, NativeLog log)
+    private static void OpenSettings(WidgetOptions options, NativeLog log, string? page = null)
     {
         var path = Path.Combine(AppContext.BaseDirectory, "GlassWeather.Settings.exe");
         if (!File.Exists(path))
@@ -262,6 +297,7 @@ internal static class Program
         }
         var start = new ProcessStartInfo(path) { UseShellExecute = false };
         start.ArgumentList.Add("--profile=" + options.Profile);
+        if (page != null) start.ArgumentList.Add("--page=" + page);
         try { using var process = Process.Start(start); }
         catch (System.ComponentModel.Win32Exception ex)
         {

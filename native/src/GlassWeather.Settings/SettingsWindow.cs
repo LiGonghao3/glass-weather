@@ -102,6 +102,7 @@ internal sealed class SettingsWindow : Window
 
         ctx.ShowError = message => ShowBanner(message, error: true);
         ctx.Confirmer = Confirm;
+        ctx.OptionConfirmer = ConfirmOption;
         ctx.Saved += AfterSave;
         ctx.LoadCache();
         Rebuild();
@@ -118,12 +119,27 @@ internal sealed class SettingsWindow : Window
                 await config.ReloadAsync(ctx.Token);
                 if (!System.Text.Json.JsonElement.DeepEquals(before, config.Data)) AfterSave();
             });
+            // the widget's update checks (Updater): the About page shows their state
+            Watch("update.json", () => { if (current == "about" && pages.TryGetValue(current, out var p)) p.Render(); return Task.CompletedTask; });
         }
         Closed += (_, _) => { foreach (var w in watchers) w.Dispose(); ctx.Dispose(); };
     }
 
     private bool dark;
     private int dialogShown;
+
+    /// <summary>Opened by Windows' "Uninstall" (Installed apps): the uninstall dialog right away; cancelling it closes the window.</summary>
+    public void UninstallOnOpen() => ContentRendered += async (_, _) =>
+    {
+        if (!await Uninstaller.RunAsync(ctx)) Close();
+    };
+
+    /// <summary>Stops watching the profile folder, so it can be deleted.</summary>
+    public void StopWatching()
+    {
+        foreach (var w in watchers) w.Dispose();
+        watchers.Clear();
+    }
 
     private void OnSystemTheme(object? sender, UserPreferenceChangedEventArgs e)
     {
@@ -283,9 +299,16 @@ internal sealed class SettingsWindow : Window
     // title, the message, the action and Cancel. Cancel is the blue button and has the focus, so Enter does not confirm by
     // accident; the action is a plain button. Esc cancels.
     // Clicking the dimmed area does nothing: one of the two buttons has to be chosen.
-    private Task<bool> Confirm(string title, string message, string action)
+    private async Task<bool> Confirm(string title, string message, string action) =>
+        (await Dialog(title, message, action, null)).Ok;
+
+    // the same dialog with a check box under the message (off by default), e.g. "also delete locations and settings"
+    private Task<(bool Ok, bool Option)> ConfirmOption(string title, string message, string action, string option) =>
+        Dialog(title, message, action, option);
+
+    private Task<(bool Ok, bool Option)> Dialog(string title, string message, string action, string? option)
     {
-        var done = new TaskCompletionSource<bool>();
+        var done = new TaskCompletionSource<(bool, bool)>();
         var previous = Keyboard.FocusedElement as IInputElement;
         var ok = new Button { Content = action, MinWidth = 96 };
         var cancel = new Button { Content = Tr.T("common.cancel"), MinWidth = 96, Margin = new(8, 0, 0, 0), Style = (Style)FindResource("PrimaryButton") };
@@ -298,6 +321,8 @@ internal sealed class SettingsWindow : Window
         var body = new StackPanel();
         body.Children.Add(heading);
         body.Children.Add(Ui.Wrap(message, Ramp.Body, "Fg", new(0, 12, 0, 0)));
+        var check = option == null ? null : new CheckBox { Content = option, Margin = new(0, 16, 0, 0) };
+        if (check != null) body.Children.Add(check);
         body.Children.Add(buttons);
 
         var card = new Border
@@ -327,7 +352,7 @@ internal sealed class SettingsWindow : Window
                 fade.Completed += (_, _) => Gone();
                 dialogLayer.BeginAnimation(OpacityProperty, fade);
             }
-            done.SetResult(result);
+            done.SetResult((result, result && check?.IsChecked == true));
         }
         ok.Click += (_, _) => Close(true);
         cancel.Click += (_, _) => Close(false);

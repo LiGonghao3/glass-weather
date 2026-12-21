@@ -67,7 +67,7 @@ internal sealed class WidgetWindow : IDisposable
     public event Action<JsonElement>? Persist;
     public event Action<NativePosition>? PositionChanged;
     public event Action<string>? ViewLocation;
-    public event Action? Refresh, OpenSettings, Resume, AgeChanged;
+    public event Action? Refresh, OpenSettings, OpenUpdate, Resume, AgeChanged;
 
     public WidgetWindow(WidgetOptions options, CardState state, Action wake, JsonElement configuration)
     {
@@ -531,6 +531,7 @@ internal sealed class WidgetWindow : IDisposable
             case TrayMessage:
                 if ((uint)lp == WM_LBUTTONUP) SetVisible(!IsVisible);
                 else if ((uint)lp == WM_RBUTTONUP) ShowMenu(true);
+                else if ((uint)lp == NIN_BALLOONUSERCLICK && balloon == BalloonKind.Update) OpenUpdate?.Invoke();
                 return 0;
             case WmHotkey: SetVisible(!IsVisible); return 0;
             case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
@@ -860,12 +861,27 @@ internal sealed class WidgetWindow : IDisposable
         if (alreadyShown || tray == null || options.Isolated) return;
         hintTimer = new System.Threading.Timer(_ => Dispatch(() =>
         {
+            balloon = BalloonKind.Hint;
             tray.Balloon(Tr.T("tray.runningTitle", ("app", "Glass Weather")),
                 Tr.T("tray.hint", ("hotkey", "Ctrl+Alt+W")));
             Persist?.Invoke(WeatherJson.ToJson(new { trayHintShown = true }));
         }), null, 3000, Timeout.Infinite);
     }
     private System.Threading.Timer? hintTimer;
+
+    // A downloaded update, as a Windows notification from the tray icon; clicking it opens the settings window's About page.
+    public void NotifyUpdate(string version)
+    {
+        if (tray == null) return;
+        balloon = BalloonKind.Update;
+        tray.Balloon(Tr.T("tray.update.title", ("v", version)), Tr.T("tray.update.text"));
+    }
+
+    // the last balloon shown, so a click on the tray hint does not open the update page; not reset when it times out,
+    // since the notification can still be clicked later in the notification centre
+    private enum BalloonKind { None, Hint, Update }
+    private BalloonKind balloon;
+    private const uint NIN_BALLOONUSERCLICK = 0x405;
 
     public void Dispose()
     {

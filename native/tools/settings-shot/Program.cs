@@ -1,7 +1,9 @@
 // dotnet run --project native/tools/settings-shot -- --profile=<copy of a profile> --shot=<file.png> [--page=locations|sources|appearance|general|about] [--lang=en] [--width=860]
 //     [--confirm=<title key>,<message key>,<action key>]   open the window's confirmation dialog (string keys) and
 //                                                            render the window at its own size, 860×640
+//     [--confirm=<title key>,<message key>,<action key>,<option key>]   the same dialog with a check box
 //     [--edit=<qw|owm|tio|wapi>]   sources page: open that API platform's key editor
+//     [--installed]   show the rows of a setup install (updates on About, uninstall on General)
 using System.IO;
 using System.Reflection;
 using System.Windows;
@@ -22,14 +24,17 @@ static class Program
         var width = int.TryParse(Arg("--width"), out var w) ? w : 860;
         using var config = ConfigStore.OpenAsync(profile, cleanTemps: false).GetAwaiter().GetResult();
         var app = new Application();
+        if (args.Contains("--installed"))
+            Assembly.Load("GlassWeather.Settings").GetType("GlassWeather.Settings.AppInstall", true)!.GetProperty("Kind")!
+                .SetValue(null, InstallKind.Installed);
         var type = Assembly.Load("GlassWeather.Settings").GetType("GlassWeather.Settings.SettingsWindow", true)!;
         var window = (Window)Activator.CreateInstance(type, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null, [config, true, page, lang], null)!;
         // render the whole client area at the full page height, on the window's own background; the content stays inside
         // the window (not shown) because its styles and brushes live in the window's resources
         var confirm = Arg("--confirm").Split(',', StringSplitOptions.RemoveEmptyEntries);
         if (confirm.Length >= 3)
-            type.GetMethod("Confirm", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window,
-                [GlassWeather.Core.Text.Tr.T(confirm[0]), GlassWeather.Core.Text.Tr.T(confirm[1]), GlassWeather.Core.Text.Tr.T(confirm[2])]);
+            type.GetMethod(confirm.Length >= 4 ? "ConfirmOption" : "Confirm", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window,
+                confirm.Take(4).Select(k => (object)GlassWeather.Core.Text.Tr.T(k)).ToArray());
         if (Arg("--edit") is { Length: > 0 } edit && type.GetField("pages", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(window)
                 is System.Collections.IDictionary pages && pages["sources"] is { } sources)
             sources.GetType().GetMethod("EditPlatform", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(sources, [edit]);

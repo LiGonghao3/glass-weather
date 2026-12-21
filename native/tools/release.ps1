@@ -2,8 +2,13 @@
 #   powershell -ExecutionPolicy Bypass -File native/tools/release.ps1            # build and package only
 #   powershell -ExecutionPolicy Bypass -File native/tools/release.ps1 -Publish   # also tag v<version> and create the release
 # The version comes from native/Directory.Build.props; CHANGELOG.md must have a "## <version>" section, which becomes
-# the release notes. Output: native/dist/release/GlassWeather-<version>-win-x64.zip (self-contained) and its .sha256.
-param([switch]$Publish, [switch]$SkipTests)
+# the release notes. Packaging is Velopack (vpk: dotnet tool install -g vpk --version <the Velopack package's version>):
+# native/dist/release/vpk/ gets GlassWeather-win-Setup.exe (one-click install to %LOCALAPPDATA%\GlassWeather),
+# GlassWeather-win-Portable.zip, the full and delta update packages and the release feed (releases.win.json) that the
+# widget's Updater reads from the latest GitHub release.
+#   -Test -TestVersion 0.3.1 a test build: package id GlassWeatherTest, title "Glass Weather Test", into native/dist/test,
+#                            no tests, no download of earlier releases, no publishing (see native/README.md)
+param([switch]$Publish, [switch]$SkipTests, [switch]$Test, [string]$TestVersion)
 $ErrorActionPreference = 'Stop'
 $native = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 $root = (Resolve-Path -LiteralPath (Join-Path $native '..')).Path
@@ -11,7 +16,18 @@ function Invoke-Git { & git -C $root @args; if ($LASTEXITCODE -ne 0) { throw "gi
 
 $version = ([xml](Get-Content -LiteralPath (Join-Path $native 'Directory.Build.props') -Raw)).Project.PropertyGroup.Version
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Version '$version' in Directory.Build.props is not MAJOR.MINOR.PATCH" }
+if ($Test) {
+    if ($Publish) { throw '-Test builds are never published' }
+    if ($TestVersion) { $version = $TestVersion }
+    $SkipTests = $true
+}
+$packId = if ($Test) { 'GlassWeatherTest' } else { 'GlassWeather' }
+$packTitle = if ($Test) { 'Glass Weather Test' } else { 'Glass Weather' }
+$repo = 'https://github.com/LiGonghao3/glass-weather'
+$env:PATH += ";$env:USERPROFILE\.dotnet\tools"
+if (!(Get-Command vpk -ErrorAction SilentlyContinue)) { throw 'vpk not found: dotnet tool install -g vpk' }
 $tag = "v$version"
+if (!$Test) {
 $pkgVersion = (Get-Content -LiteralPath (Join-Path $root 'package.json') -Raw -Encoding UTF8 | ConvertFrom-Json).version
 if ($pkgVersion -ne $version) { throw "package.json says $pkgVersion, Directory.Build.props says ${version}: bump both" }
 
@@ -23,6 +39,7 @@ if ($start -lt 0) { throw "CHANGELOG.md has no '## $version' section" }
 $end = $changelog.Count
 for ($i = $start + 1; $i -lt $changelog.Count; $i++) { if ($changelog[$i] -match '^## ') { $end = $i; break } }
 $notes = ($changelog[($start + 1)..($end - 1)] -join "`n").Trim()
+} else { $notes = "Test build $version" }
 
 if ($Publish) {
     if (Invoke-Git status --porcelain) { throw 'Working tree is not clean: commit first' }
@@ -36,13 +53,16 @@ if (!$SkipTests) {
     if ($LASTEXITCODE -ne 0) { throw 'Tests failed' }
 }
 
-$out = Join-Path $native 'dist/release'
+$out = Join-Path $native $(if ($Test) { 'dist/test' } else { 'dist/release' })
 $app = Join-Path $out 'GlassWeather'
-if (Test-Path -LiteralPath $out) { Remove-Item -LiteralPath $out -Recurse -Force }
+$vpkOut = Join-Path $out 'vpk'
+# a test build keeps vpk/ (earlier test versions there give the delta packages and the feed); the app folder is fresh
+if (Test-Path -LiteralPath $app) { Remove-Item -LiteralPath $app -Recurse -Force }
+if (!$Test -and (Test-Path -LiteralPath $out)) { Remove-Item -LiteralPath $out -Recurse -Force }
 # self-contained: users need no .NET install. The settings window is published into the same folder afterwards, so the
 # two programs share one runtime (the widget's plus the WPF part only the settings window loads).
 foreach ($project in 'GlassWeather.Widget', 'GlassWeather.Settings') {
-    & dotnet publish (Join-Path $native "src/$project") -c Release -r win-x64 --self-contained -o $app --nologo -v quiet
+    & dotnet publish (Join-Path $native "src/$project") -c Release -r win-x64 --self-contained -o $app --nologo -v quiet "-p:Version=$version"
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish $project failed" }
 }
 $required = @('GlassWeather.Widget.exe', 'GlassWeather.Widget.dll', 'GlassWeather.Settings.exe', 'GlassWeather.Settings.dll',
@@ -54,44 +74,53 @@ Get-ChildItem -LiteralPath $app -Recurse -Filter *.pdb | Remove-Item -Force
 $built = (Get-Item -LiteralPath (Join-Path $app 'GlassWeather.Widget.exe')).VersionInfo.ProductVersion
 if (!$built.StartsWith($version)) { throw "Built exe reports version $built, expected $version" }
 
-$zip = Join-Path $out "GlassWeather-$version-win-x64.zip"
-# entries are written one by one: Windows PowerShell's ZipFile.CreateFromDirectory stores "\" separators, which other
-# unzip tools reject
-Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
-$archive = [IO.Compression.ZipFile]::Open($zip, [IO.Compression.ZipArchiveMode]::Create)
-try {
-    foreach ($file in Get-ChildItem -LiteralPath $app -Recurse -File) {
-        $entry = 'GlassWeather/' + $file.FullName.Substring($app.Length + 1).Replace('\', '/')
-        [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $file.FullName, $entry, [IO.Compression.CompressionLevel]::Optimal)
-    }
-} finally { $archive.Dispose() }
-$hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
-$sha = "$zip.sha256"
-[IO.File]::WriteAllText($sha, "$hash  $(Split-Path $zip -Leaf)`n")
+# the previous release's full package, so vpk can make a delta package (releases before 0.3.0 have none)
+if (!$Test) {
+    & vpk download github --repoUrl $repo -o $vpkOut 2>&1 | Out-Null
+    if ($LASTEXITCODE -ne 0) { Write-Output 'No earlier Velopack release to make a delta from' }
+}
+$icon = Join-Path $native 'src/GlassWeather.Widget/Assets/icon.ico'
+# shortcuts: only the Start menu one; the desktop shortcut and autostart are switches in the settings window
+& vpk pack --packId $packId --packVersion $version --packDir $app --mainExe GlassWeather.Widget.exe --packTitle $packTitle `
+    --packAuthors 'Glass Weather' --icon $icon --shortcuts StartMenuRoot -o $vpkOut
+if ($LASTEXITCODE -ne 0) { throw 'vpk pack failed' }
+
+$setup = Join-Path $vpkOut "$packId-win-Setup.exe"
+$portable = Join-Path $vpkOut "$packId-win-Portable.zip"
+$assets = @($setup, $portable, (Join-Path $vpkOut "$packId-$version-full.nupkg"), (Join-Path $vpkOut 'releases.win.json'),
+    (Join-Path $vpkOut 'RELEASES'), (Join-Path $vpkOut 'assets.win.json'))
+$delta = Join-Path $vpkOut "$packId-$version-delta.nupkg"
+if (Test-Path -LiteralPath $delta) { $assets += $delta }
+foreach ($a in $assets) { if (!(Test-Path -LiteralPath $a -PathType Leaf)) { throw "vpk output missing: $a" } }
+$sums = Join-Path $vpkOut 'SHA256SUMS.txt'
+$lines = foreach ($f in $setup, $portable) { "$((Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash.ToLowerInvariant())  $(Split-Path $f -Leaf)" }
+[IO.File]::WriteAllText($sums, (($lines -join "`n") + "`n"))
+$assets += $sums
+$setupMb = [math]::Round((Get-Item -LiteralPath $setup).Length / 1MB)
 
 $body = @"
 $notes
 
 ### 下载和安装
 
-1. 下载 ``GlassWeather-$version-win-x64.zip``，解压到任意文件夹（例如 ``%LOCALAPPDATA%\Programs\GlassWeather``）。
-2. 运行 ``GlassWeather.Widget.exe``。快捷方式和开机自启在设置窗口「通用」里开关。
-3. 64 位 Windows（在 Windows 11 上测试），不需要另装 .NET。
+下载 ``GlassWeather-win-Setup.exe``（约 $setupMb MB），双击即可：自动装到 ``%LOCALAPPDATA%\GlassWeather``，在开始菜单里添加快捷方式并启动小组件。不需要管理员权限，不需要另装 .NET。以后的版本会自动下载，在通知里点一下就能更新。
 
-程序没有代码签名，第一次运行时 Windows 可能弹出「Windows 已保护你的电脑」：点「更多信息」→「仍要运行」。被拦截或报毒时的处理见 [README](https://github.com/LiGonghao3/glass-weather#下载和安装时可能遇到的情况)。
+不想安装：下载 ``GlassWeather-win-Portable.zip``，解压到任意文件夹，运行里面的 ``Glass Weather.exe``，同样会自动更新。
 
-升级：退出小组件后用新版本的文件覆盖原文件夹。配置在 ``%APPDATA%\glass-weather``，不受影响。
+卸载：Windows 设置 →「应用」→「已安装的应用」，或者设置窗口 →「通用」→「卸载」。
 
-SHA-256：``$hash``
+程序没有代码签名，第一次运行时 Windows 可能弹出「Windows 已保护你的电脑」：点「更多信息」→「仍要运行」。被拦截或报毒时的处理见 [README](https://github.com/LiGonghao3/glass-weather#常见问题)。
+
+文件的 SHA-256 见 ``SHA256SUMS.txt``。
 "@
 $notesFile = Join-Path $out 'notes.md'
 [IO.File]::WriteAllText($notesFile, $body, (New-Object Text.UTF8Encoding $false))
-Write-Output "Packaged $version ($built): $zip"
+Write-Output "Packaged $packId $version ($built): $setup"
 
 if ($Publish) {
     Invoke-Git tag -a $tag -m "Glass Weather $version"
     Invoke-Git push --quiet origin $tag
-    & gh release create $tag $zip $sha --repo LiGonghao3/glass-weather --title "Glass Weather $version" --notes-file $notesFile --verify-tag
+    & gh release create $tag @assets --repo LiGonghao3/glass-weather --title "Glass Weather $version" --notes-file $notesFile --verify-tag
     if ($LASTEXITCODE -ne 0) { throw "gh release create failed (tag $tag is pushed; rerun the gh command or delete the tag)" }
     Write-Output "Released $tag"
 }

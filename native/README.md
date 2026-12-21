@@ -31,10 +31,40 @@ powershell -ExecutionPolicy Bypass -File native/tools/install.ps1
 
 版本号只在 `native/Directory.Build.props` 的 `<Version>` 里设置，按语义化版本 `主.次.修订`：只修问题升修订号，加功能或改配置格式升次版本号。
 
-1. 改 `native/Directory.Build.props` 和根目录 `package.json` 的版本号（两处必须一致），在 `CHANGELOG.md` 顶部加 `## <版本> - <日期>` 一节，提交并推送到 `main`。
-2. `powershell -ExecutionPolicy Bypass -File native/tools/release.ps1 -Publish`：跑测试，打包 `native/dist/release/GlassWeather-<版本>-win-x64.zip`（自带 .NET 运行时，用户不用另装）和 `.sha256`，打标签 `v<版本>`，再用 `gh` 发布 Release，CHANGELOG 里这一节就是发布说明。
+1. 改 `native/Directory.Build.props` 和根目录 `package.json`、`package-lock.json` 的版本号（必须一致），在 `CHANGELOG.md` 顶部加 `## <版本> - <日期>` 一节，提交并推送到 `main`。
+2. `powershell -ExecutionPolicy Bypass -File native/tools/release.ps1 -Publish`：跑测试，自带运行时发布两个程序，用 [Velopack](https://velopack.io)（`vpk`，`dotnet tool install -g vpk --version <Velopack 包的版本>`）打包，打标签 `v<版本>`，再用 `gh` 发布 Release，CHANGELOG 里这一节就是发布说明。
 
+产物在 `native/dist/release/vpk/`，全部上传到 Release：
+
+| 文件 | 用途 |
+|---|---|
+| `GlassWeather-win-Setup.exe` | 一键安装到 `%LOCALAPPDATA%\GlassWeather`，加开始菜单快捷方式并启动。`--installto <目录>` 装到别处，`--silent` 不启动 |
+| `GlassWeather-win-Portable.zip` | 免安装版，同样能自动更新 |
+| `GlassWeather-<版本>-full.nupkg`、`-delta.nupkg`、`releases.win.json`、`RELEASES`、`assets.win.json` | 更新源：小组件从最新 Release 读 `releases.win.json`，下载增量包或完整包 |
+| `SHA256SUMS.txt` | 安装包和 zip 的校验值 |
+
+打包前脚本会下载上一个 Release 的完整包来生成增量包；0.3.0 之前的版本没有，就只有完整包。
 不加 `-Publish` 只打包，不打标签也不上传，可以先在本地试。工作区不干净、`HEAD` 不是 `origin/main`、或者标签已经存在时，脚本会拒绝发布。
+
+### 安装、更新、卸载怎么工作
+
+- 安装后的目录：`Update.exe`、`current\`（程序）、`packages\`（下载的更新包）。`Installation`（Core）据此判断是安装版、免安装版还是开发构建；开发构建不检查更新。
+- 更新：`Updater`（小组件）启动 1 分钟后检查，以后每天一次，配置 `autoUpdate` 为 `false` 时只在「关于」里手动检查。下载好后托盘通知一次（`updateNotified` 记住版本），点通知打开「关于」，「更新并重启」通过实例通道发 `--apply-update`。状态写在配置目录的 `update.json`，「关于」页监视它。下载好但没点更新的版本，下次启动时 Velopack 自动装上。
+- 卸载：Velopack 写的系统卸载项 `UninstallString` 在每次启动和每次更新后被改成 `GlassWeather.Settings.exe --uninstall`，所以「已安装的应用」里卸载和设置窗口里卸载是同一个对话框（`Uninstaller`）。确认后：通知小组件退出，删除指向安装目录的开机自启和快捷方式，按选择删除配置目录，最后运行 `Update.exe --uninstall --silent`。
+- 从解压版换到安装版：安装版启动时，把指向别处 `GlassWeather.Widget.exe` 的开机自启和「Glass Weather」快捷方式改指向自己（`Installation.AdoptStartupAndShortcuts`；设了 `GLASSWEATHER_PROFILE` 的测试安装不做）。
+
+### 测试安装包（不碰自己的安装）
+
+```powershell
+powershell -ExecutionPolicy Bypass -File native/tools/release.ps1 -Test -TestVersion 0.3.0
+Copy-Item native/dist/test/vpk/GlassWeatherTest-win-Setup.exe native/dist/test/Setup-0.3.0.exe
+powershell -ExecutionPolicy Bypass -File native/tools/release.ps1 -Test -TestVersion 0.3.1
+$env:GLASSWEATHER_PROFILE = "$env:TEMP\gw-test-profile"
+$env:GLASSWEATHER_UPDATE_FEED = (Resolve-Path native/dist/test/vpk).Path
+& native/dist/test/Setup-0.3.0.exe --installto "$env:TEMP\gw-test-install"
+```
+
+`-Test` 用包名 `GlassWeatherTest`、标题「Glass Weather Test」，系统卸载项和开始菜单快捷方式都和正式版分开；`GLASSWEATHER_PROFILE` 换掉默认配置目录（实例通道也随之分开，可以和自己的小组件同时运行）；`GLASSWEATHER_UPDATE_FEED` 让更新从本地文件夹读取。装好的 0.3.0 一分钟后发现 0.3.1。开机自启的注册表值和正式版同名，测试时不要在设置里开关它。
 
 ## 与 Node 参考引擎对照
 

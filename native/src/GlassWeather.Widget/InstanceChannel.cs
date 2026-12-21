@@ -1,13 +1,12 @@
 using System.IO.Pipes;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using GlassWeather.Core.Storage;
 
 namespace GlassWeather.Widget;
 
 internal sealed class InstanceChannel : IDisposable
 {
-    private const string AppId = "io.github.glassweather.widget";
     private readonly Mutex mutex;
     private readonly CancellationTokenSource stop = new();
     private readonly string name;
@@ -15,8 +14,8 @@ internal sealed class InstanceChannel : IDisposable
 
     public InstanceChannel(WidgetOptions options)
     {
-        name = options.Isolated ? AppId + "." + Convert.ToHexStringLower(
-            SHA256.HashData(Encoding.UTF8.GetBytes(Path.TrimEndingDirectorySeparator(options.Profile).ToUpperInvariant()))[..12]) : AppId;
+        // one widget per profile: the standard profile keeps the plain app id, a test profile gets its own
+        name = Installation.ChannelName(options.Profile);
         mutex = new Mutex(initiallyOwned: true, @"Local\" + name, out var owned);
         Primary = owned;
         // Listen right away: a second launch during startup (autostart + a double-click) must not time out.

@@ -33,6 +33,8 @@ public sealed class ConfigStore : IDisposable
           "autostart": false,
           "layer": "desktop",
           "trayHintShown": false,
+          "autoUpdate": true,
+          "updateNotified": null,
           "language": "auto",
           "settingsTheme": "auto",
           "units": { "temp": "auto", "wind": "auto", "pressure": "auto" }

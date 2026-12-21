@@ -14,6 +14,49 @@
     "zh": "显示或隐藏小组件",
     "en": "Show or hide the widget"
   },
+  "about.update": {
+    "where": "Settings -> About page, row label for app updates",
+    "zh": "更新",
+    "en": "Updates"
+  },
+  "about.update.auto": {
+    "where": "Settings -> About page, toggle",
+    "zh": "自动检查更新",
+    "en": "Check for updates automatically"
+  },
+  "about.update.check": {
+    "where": "Settings -> About page, button",
+    "zh": "检查更新",
+    "en": "Check for updates"
+  },
+  "about.update.checking": {
+    "where": "Settings -> About page, status under the updates row",
+    "zh": "正在检查…",
+    "en": "Checking…"
+  },
+  "about.update.failed": {
+    "where": "Settings -> About page, status under the updates row",
+    "zh": "检查失败",
+    "en": "Couldn't check for updates"
+  },
+  "about.update.latest": {
+    "where": "Settings -> About page, status under the updates row",
+    "zh": "已是最新版本",
+    "en": "You're up to date"
+  },
+  "about.update.ready": {
+    "where": "Settings -> About page, status under the updates row",
+    "zh": "新版本 {v} 已下载",
+    "en": "Version {v} is downloaded",
+    "placeholders": [
+      "{v}"
+    ]
+  },
+  "about.update.restart": {
+    "where": "Settings -> About page, button; closes the widget and starts the new version",
+    "zh": "更新并重启",
+    "en": "Update and restart"
+  },
   "about.version": {
     "where": "Settings -> About page",
     "zh": "版本 {v}",
@@ -1280,6 +1323,16 @@
     "zh": "开始菜单快捷方式",
     "en": "Start menu shortcut"
   },
+  "gen.uninstall": {
+    "where": "Settings -> General page, row label",
+    "zh": "卸载 Glass Weather",
+    "en": "Uninstall Glass Weather"
+  },
+  "gen.uninstall.button": {
+    "where": "Settings -> General page, button",
+    "zh": "卸载",
+    "en": "Uninstall"
+  },
   "gen.units.auto": {
     "where": "Settings -> General page",
     "zh": "自动（{unit}）",
@@ -2398,6 +2451,54 @@
     "placeholders": [
       "{app}"
     ]
+  },
+  "tray.update.text": {
+    "where": "Widget -> Windows notification when an update is downloaded; clicking it opens Settings -> About",
+    "zh": "点击更新",
+    "en": "Click to update"
+  },
+  "tray.update.title": {
+    "where": "Widget -> Windows notification when an update is downloaded",
+    "zh": "Glass Weather {v} 可以更新",
+    "en": "Glass Weather {v} is available",
+    "placeholders": [
+      "{v}"
+    ]
+  },
+  "uninstall.action": {
+    "where": "Settings -> uninstall dialog, action button",
+    "zh": "卸载",
+    "en": "Uninstall"
+  },
+  "uninstall.body": {
+    "where": "Settings -> uninstall dialog (also opened by Uninstall in Windows Installed apps), message",
+    "zh": "程序、快捷方式和开机自启会被删除。",
+    "en": "The app, its shortcuts and the startup entry will be removed."
+  },
+  "uninstall.data.action": {
+    "where": "Settings -> second uninstall dialog (delete data), action button",
+    "zh": "删除并卸载",
+    "en": "Delete and uninstall"
+  },
+  "uninstall.data.body": {
+    "where": "Settings -> second uninstall dialog (delete data), message",
+    "zh": "地点、API Key 和学习数据会一起删除，无法恢复。",
+    "en": "Locations, API keys and learned data will be deleted. This can't be undone."
+  },
+  "uninstall.data.title": {
+    "where": "Settings -> second uninstall dialog (delete data), title",
+    "zh": "删除地点和设置",
+    "en": "Delete locations and settings"
+  },
+  "uninstall.deleteData": {
+    "where": "Settings -> uninstall dialog, check box (off by default)",
+    "zh": "同时删除地点和设置",
+    "en": "Also delete locations and settings"
+  },
+  "uninstall.title": {
+    "where": "Settings -> uninstall dialog, title",
+    "zh": "卸载 Glass Weather",
+    "en": "Uninstall Glass Weather"
   },
   "unit.distance.km": {
     "where": "Widget & Settings -> Units formatting",

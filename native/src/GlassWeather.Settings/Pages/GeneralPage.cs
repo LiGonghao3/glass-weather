@@ -95,6 +95,9 @@ internal sealed class GeneralPage(SettingsContext ctx) : Page(ctx)
         }
         Add(g, Setting(Tr.T("gen.config"), buttons, dataStatus));
         Add(g, Setting(Tr.T("gen.diag"), Btn(Tr.T("gen.diag.copy"), CopyDiagnostics)));
+        // only for the setup's copy: the portable zip is removed by deleting its folder, a build has nothing to remove
+        if (AppInstall.Kind == InstallKind.Installed)
+            Add(g, Setting(Tr.T("gen.uninstall"), Btn(Tr.T("gen.uninstall.button"), () => Uninstaller.RunAsync(Ctx))));
     }
 
     private sealed record LangItem(string Prefix, string Native, string Suffix, XmlLanguage NativeLang, FontFamily NativeFont)
@@ -166,8 +169,7 @@ internal sealed class GeneralPage(SettingsContext ctx) : Page(ctx)
     });
 
     // ---- autostart and shortcuts; never touched for a test profile
-    private static string DefaultProfile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "glass-weather");
-    private bool Isolated => !string.Equals(Path.GetFullPath(Ctx.Config.Profile).TrimEnd('\\'), DefaultProfile.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+    private bool Isolated => !Installation.SameFolder(Ctx.Config.Profile, Installation.DefaultProfile);
     private static string WidgetExe => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "GlassWeather.Widget.exe"));
 
     private bool AutostartEnabled() => Isolated ? Cfg.Flag("autostart") : Registry.GetValue(RunKey, AppId, null) is string { Length: > 0 };

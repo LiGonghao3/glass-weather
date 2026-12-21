@@ -3,6 +3,13 @@
 版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)：`主版本.次版本.修订号`。1.0 之前，次版本号变化可能带来配置或功能上的不兼容。
 每个版本的下载在 [Releases](https://github.com/LiGonghao3/glass-weather/releases)。
 
+## 0.3.0 - 2026-12-22
+
+- 安装包：下载 `GlassWeather-win-Setup.exe` 双击即装，装到 `%LOCALAPPDATA%\GlassWeather`，不需要管理员权限。也有免安装的 `GlassWeather-win-Portable.zip`。
+- 自动更新：每天检查一次，新版本在后台下载好后弹出通知，点通知打开设置窗口「关于」，点「更新并重启」。可以在「关于」里关掉自动检查。
+- 卸载：设置窗口「通用」→「卸载」，或 Windows「已安装的应用」里卸载，都会问是否同时删除地点和设置（默认保留）。
+- 0.2.x 是解压版，不会自动更新：先退出小组件，运行新的安装包，再删掉原来的文件夹。配置在 `%APPDATA%\glass-weather`，会继续使用；指向旧文件夹的开机自启和快捷方式会自动改到新安装。
+
 ## 0.2.1 - 2026-12-21
 
 - 下载包自带 .NET 运行时，不用再另装。

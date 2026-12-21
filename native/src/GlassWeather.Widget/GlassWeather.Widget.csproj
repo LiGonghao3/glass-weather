@@ -19,6 +19,8 @@
     <PackageReference Include="Vortice.D3DCompiler" Version="3.8.3" />
     <PackageReference Include="Vortice.Direct2D1" Version="3.8.3" />
     <PackageReference Include="Vortice.DirectComposition" Version="3.8.3" />
+    <!-- install, update and uninstall hooks, update checks (setup / portable zip built by native/tools/release.ps1) -->
+    <PackageReference Include="Velopack" Version="1.2.161" />
     <Content Include="Shaders/Glass.hlsl"
              CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <EmbeddedResource Include="Assets/Icons.json" />

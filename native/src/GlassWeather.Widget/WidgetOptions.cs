@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using GlassWeather.Core;
+using GlassWeather.Core.Storage;
 using static GlassWeather.Widget.Native;
 
 namespace GlassWeather.Widget;
@@ -23,6 +24,10 @@ internal sealed record WidgetOptions(string Profile, bool Isolated, bool Preview
     public IReadOnlyList<string> Unknown { get; init; } = [];
     public string? Menu { get; init; }   // --menu=card|tray (debug): open that context menu
     public string? Language { get; init; }   // --lang=<code> (preview/shot): override interface language
+    // sent by the settings window to the running widget: --check-update, --apply-update (update and restart), --quit (uninstall)
+    public bool CheckUpdate { get; init; }
+    public bool ApplyUpdate { get; init; }
+    public bool Quit { get; init; }
 
     public static WidgetOptions Parse(string[] args)
     {
@@ -34,6 +39,7 @@ internal sealed record WidgetOptions(string Profile, bool Isolated, bool Preview
         int fps = 60, exitAfter = 0;
         var unknown = new List<string>();
         string? menu = null, language = null;
+        bool checkUpdate = false, applyUpdate = false, quit = false;
         foreach (var arg in args)
         {
             var pair = arg.Split('=', 2);
@@ -70,13 +76,17 @@ internal sealed record WidgetOptions(string Profile, bool Isolated, bool Preview
                     break;
                 case "--menu": menu = value is "tray" ? "tray" : "card"; break;
                 case "--lang": language = value.Length > 0 ? value : null; break;
+                case "--check-update": checkUpdate = true; break;
+                case "--apply-update": applyUpdate = true; break;
+                case "--quit": quit = true; break;
                 default: unknown.Add(arg); break;   // ignored: e.g. an old Electron shortcut passing the repo path
             }
         }
 
         if ((preview || shots != null) && profile == null) throw new ArgumentException("--preview and --shot require --profile");
-        return new(profile ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "glass-weather"),
-            profile != null, preview, shots, snapshot, show, layer, locked, pass, reset, expanded, position, fps, exitAfter) { Unknown = unknown, Menu = menu, Language = language };
+        return new(profile ?? Installation.DefaultProfile,
+            profile != null, preview, shots, snapshot, show, layer, locked, pass, reset, expanded, position, fps, exitAfter)
+        { Unknown = unknown, Menu = menu, Language = language, CheckUpdate = checkUpdate, ApplyUpdate = applyUpdate, Quit = quit };
     }
 
     public static Layer ReadLayer(string? layer) => layer switch
