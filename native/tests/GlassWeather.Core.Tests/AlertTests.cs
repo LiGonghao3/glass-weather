@@ -270,7 +270,7 @@ public sealed class AlertTests
         Assert.Contains("de-dwd-en", AlertSources.For(52.52, 13.40).Select(s => s.Id));
         Assert.Empty(AlertSources.For(0, -150));
         // by the country, not a rectangle: Russia's would cover Xinjiang, the US one Ottawa
-        Assert.Equal(["cn-cma-xx"], AlertSources.For(43.86, 87.52).Select(s => s.Id).ToArray());
+        Assert.Equal(["cn-cma-xx"], AlertSources.For(43.83, 87.62).Select(s => s.Id).ToArray());
         Assert.DoesNotContain("us-noaa-nws-en", AlertSources.For(45.42, -75.70).Select(s => s.Id));
         Assert.Contains("us-noaa-nws-en", AlertSources.For(18.47, -66.11).Select(s => s.Id));   // San Juan, Puerto Rico
         // services registered under another country's code or name go where they warn: WMO's "VI" is Viet Nam (ISO's
@@ -285,7 +285,7 @@ public sealed class AlertTests
     [Fact]
     public void CountriesNear()
     {
-        Assert.Equal(["cn"], Geo.Countries.Near(43.86, 87.52));
+        Assert.Equal(["cn"], Geo.Countries.Near(43.83, 87.62));
         Assert.Contains("mo", Geo.Countries.Near(22.19, 113.54));   // smaller than a cell: found by the neighbourhood
         Assert.Contains("us", Geo.Countries.Near(49.0, -100.0));     // on the border: both sides
         Assert.Contains("ca", Geo.Countries.Near(49.0, -100.0));
