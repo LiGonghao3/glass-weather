@@ -19,6 +19,14 @@ Electron 版已经删除，原生版是唯一的版本。
 - 不复制 Rainmeter、Lively 的 GPL 代码。
 - 要查 Electron 版原来的行为、常数或文案，用 `git show c30fc17:<路径>` 看原文件，不凭记忆写。
 
+## 环境陷阱
+
+- **Claude 桌面版是 MSIX 打包应用**：从它的命令行启动的进程写 `%APPDATA%` 时，写入会被重定向到 `%LOCALAPPDATA%\Packages\Claude_*\LocalCache\Roaming\` 下的私有副本，读的时候和真实目录合并；但**删除会直接作用到真实目录**。
+  - 不要从代理命令行直接改、删 `%APPDATA%\glass-weather`。要看真实内容，用 `explorer.exe <脚本>` 启动一个脚本，它运行在打包环境之外。
+  - 小组件发现自己运行在打包环境里时，会通过 `explorer.exe` 在外面重新启动自己；`native/tools/install.ps1` 也通过 `explorer.exe` 启动。
+  - 2026-11-20 这个问题让真实配置丢过两个地点和和风 Key（已恢复）。
+- 有些代理的沙箱会给工作目录加"低完整性"标签，之后目录里的程序会启动失败。恢复方法是删除这个标签，而不是改成"中"级别：在 UAC 关闭的系统上，任务栏以"高"级别运行，被降级的进程无法注册托盘图标。
+
 ## 界面设计
 
 字体、字号、颜色、圆角、图标、文案、弹窗的规定都在 `design/`（先看 `design/README.md`）。改了其中任何一项，在同一个提交里更新对应页面；新素材按 `design/assets-licensing.md` 登记，不从图标库或别的应用复制。
