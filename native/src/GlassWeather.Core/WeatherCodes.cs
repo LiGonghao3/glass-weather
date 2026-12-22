@@ -124,6 +124,9 @@ public static class WeatherCodes
     // total is >= precipCall.dailyWetMm (named after the most severe precipitation hour, or FromWmo(51) when no hour has
     // a precipitation category); a dry day's daytime precipitation hours count as overcast. Fewer amounts (NWS, HKO):
     // any precipitation hour makes the day wet, as before.
+    // Snow level (backtest #8): with enough amounts, a day whose most severe precipitation is snow takes its level from the
+    // total of its snow hours (precipCall.snowDayMm); rain keeps its most severe hour.
+    private static readonly string[] SnowLevels = ["lightSnow", "snow", "heavySnow", "blizzard"];
     private static readonly Lazy<Fusion.PrecipCallParameters> PrecipCall = new(() =>
     {
         try { return Fusion.FusionPriors.LoadDefault().PrecipCall; }
@@ -137,7 +140,7 @@ public static class WeatherCodes
     {
         string? wet = null;
         int amounts = 0;
-        double total = 0;
+        double total = 0, snowMm = 0;
         var day = new List<int>();
         foreach (var h in hourly)
         {
@@ -146,6 +149,7 @@ public static class WeatherCodes
             {
                 amounts++;
                 total += mm;
+                if (SnowLevels.Contains(h.Text("cat"))) snowMm += mm;
             }
             if (h.Text("cat") is not { } cat || !Categories.TryGetValue(cat, out var info)) continue;
             if (info.Precipitation && (wet == null || info.Severity > Categories[wet].Severity)) wet = cat;
@@ -159,7 +163,9 @@ public static class WeatherCodes
         var rule = PrecipCall.Value;
         if (rule.DailyWetMm is { } wetMm && amounts >= rule.DailyMinHours)
         {
-            if (total >= wetMm - 1e-9) return wet ?? FromWmo(51);
+            if (total >= wetMm - 1e-9)
+                return rule.SnowDayMm is { } limits && SnowLevels.Contains(wet)
+                    ? SnowLevels[limits.Count(mm => snowMm >= mm - 1e-9)] : wet ?? FromWmo(51);
         }
         else if (wet != null) return wet;
         if (day.Count < 9) return null;
