@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using GlassWeather.Core;
+using GlassWeather.Core.Notify;
 using GlassWeather.Core.Display;
 using GlassWeather.Core.Storage;
 using GlassWeather.Core.Text;
@@ -346,7 +347,7 @@ internal sealed class WidgetWindow : IDisposable
 
     private void CheckDesktop()
     {
-        if (layer != Layer.Desktop || moving || hidden) return;
+        if (layer != Layer.Desktop || moving || hidden || Peeking()) return;
         var desktop = FindWindow("Progman", null);
         bool shown = false;
         for (var hwnd = GetWindow(Hwnd, 0); hwnd != 0; hwnd = GetWindow(hwnd, 2))
@@ -559,6 +560,7 @@ internal sealed class WidgetWindow : IDisposable
                 if ((uint)lp == WM_LBUTTONUP) SetVisible(!IsVisible);
                 else if ((uint)lp == WM_RBUTTONUP) ShowMenu(true);
                 else if ((uint)lp == NIN_BALLOONUSERCLICK && balloon is BalloonKind.Update or BalloonKind.Crash) OpenUpdate?.Invoke();
+                else if ((uint)lp == NIN_BALLOONUSERCLICK && balloon == BalloonKind.Weather) Peek();
                 return 0;
             case WmHotkey: SetVisible(!IsVisible); return 0;
             case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
@@ -969,9 +971,53 @@ internal sealed class WidgetWindow : IDisposable
         return true;
     }
 
+    /// <summary>A weather notification about the home location; clicking it brings the opened card to the front.</summary>
+    public void NotifyWeather(Notice notice)
+    {
+        var index = HomeIndex;
+        if (tray == null || index < 0) return;
+        var (title, text) = CardContent.Notice(notice, NewPage(index));
+        balloon = BalloonKind.Weather;
+        tray.Balloon(title, text);
+    }
+
+    private int HomeIndex => locations.TakeWhile(l => !l.IsHome).Count() is var i && i < locations.Count ? i : -1;
+
+    // The card usually lies under other windows: show it opened, on the home location and above them, until the time is up
+    // and the mouse is off it; then it goes back to how it was.
+    private const int PeekMs = 10_000;
+    private long peekUntil;      // Environment.TickCount64; 0 = not peeking
+    private bool peekOpened;
+
+    private void Peek()
+    {
+        SetVisible(true);
+        if (HomeIndex is >= 0 and var home && home != view.Page.Selected) SelectCity(home);
+        peekOpened |= !state.Expanded;
+        Expand(true);
+        if (layer != Layer.Desktop) return;
+        peekUntil = Environment.TickCount64 + PeekMs;
+        lifted = true;
+        Z(HWND_TOPMOST);
+        UpdateCaptureAllowed();
+    }
+
+    // true while the peek holds the card in front; ends it when it is over
+    private bool Peeking()
+    {
+        if (peekUntil == 0) return false;
+        GetCursorPos(out var p);
+        var (x, y) = Local(p);
+        if (Environment.TickCount64 < peekUntil || InCard(x, y)) return true;
+        peekUntil = 0;
+        if (peekOpened) Expand(false);
+        peekOpened = false;
+        return false;
+    }
+
     // the last balloon shown, so a click on the tray hint does not open the update page; not reset when it times out,
     // since the notification can still be clicked later in the notification centre
-    private enum BalloonKind { None, Hint, Update, Crash }
+    private enum BalloonKind { None, Hint, Update, Crash, Weather }
     private BalloonKind balloon;
     private const uint NIN_BALLOONUSERCLICK = 0x405;
 

@@ -235,6 +235,8 @@
   "gen.layer.top": "始終置頂",
   "gen.locked": "鎖定位置",
   "gen.noExe": "找不到 GlassWeather.Widget.exe",
+  "gen.notify": "天氣通知",
+  "gen.notify.hint": "橙色、紅色警報，快下雨或下雪時",
   "gen.openFolder": "開啟資料目錄",
   "gen.startMenu": "開始功能表捷徑",
   "gen.uninstall": "解除安裝 Glass Weather",

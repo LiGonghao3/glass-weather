@@ -235,6 +235,8 @@
   "gen.layer.top": "Immer im Vordergrund",
   "gen.locked": "Position fixieren",
   "gen.noExe": "GlassWeather.Widget.exe nicht gefunden",
+  "gen.notify": "Wetterbenachrichtigungen",
+  "gen.notify.hint": "Warnungen in Orange und Rot, nahender Regen oder Schnee",
   "gen.openFolder": "Datenordner öffnen",
   "gen.startMenu": "Startmenüverknüpfung",
   "gen.uninstall": "Glass Weather deinstallieren",

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using GlassWeather.Core;
+using GlassWeather.Core.Notify;
 using GlassWeather.Core.Storage;
 using Velopack;
 using static GlassWeather.Widget.Native;
@@ -242,7 +243,20 @@ internal static class Program
                 await Task.Delay(TimeSpan.FromSeconds(5), stop.Token).ConfigureAwait(false);
                 await weather.RefreshAllAsync(true, stop.Token).ConfigureAwait(false);
             }));
-            weather.Updated += () => window.Dispatch(() => window.SetLocations(weather.State()));
+            var said = NoticeState.Load(options.Profile);
+            var saidAt = 0L;
+            weather.Updated += () => window.Dispatch(() =>
+            {
+                var state = weather.State();
+                window.SetLocations(state);
+                // each fresh result of the home location is looked at once
+                if (config.Data.Boolean("notify") == false || state.FirstOrDefault(l => l.IsHome) is not { } home ||
+                    home.Result.Epoch("updatedAt") is not { } at || at == saidAt) return;
+                saidAt = at;
+                foreach (var notice in WeatherNotices.Next(home.Result, home.Location.Id, said,
+                    DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), DateTime.Now.Hour)) window.NotifyWeather(notice);
+                Observe(said.SaveAsync(options.Profile));
+            });
             BackfillLocationNames(settings);
         }
 

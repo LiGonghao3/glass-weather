@@ -235,6 +235,8 @@
   "gen.layer.top": "Always on top",
   "gen.locked": "Lock position",
   "gen.noExe": "GlassWeather.Widget.exe not found",
+  "gen.notify": "Weather notifications",
+  "gen.notify.hint": "Orange and red warnings, rain or snow on the way",
   "gen.openFolder": "Open data folder",
   "gen.startMenu": "Start menu shortcut",
   "gen.uninstall": "Uninstall Glass Weather",

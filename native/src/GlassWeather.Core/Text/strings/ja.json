@@ -235,6 +235,8 @@
   "gen.layer.top": "常に最前面",
   "gen.locked": "位置を固定",
   "gen.noExe": "GlassWeather.Widget.exe が見つかりません",
+  "gen.notify": "天気の通知",
+  "gen.notify.hint": "オレンジ・赤の警報、雨や雪が近いとき",
   "gen.openFolder": "データフォルダーを開く",
   "gen.startMenu": "スタートメニューのショートカット",
   "gen.uninstall": "Glass Weather をアンインストール",

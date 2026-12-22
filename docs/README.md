@@ -20,6 +20,7 @@
 | 文档 | 内容 |
 |---|---|
 | [alerts.md](alerts.md) | 天气预警：数据从哪来、怎么判断覆盖到这里、卡片怎么显示、覆盖范围和决定不做的地区 |
+| [notifications.md](notifications.md) | 天气通知：预警和下雨什么时候弹、为什么这样定（含回测 #9） |
 | [../design/README.md](../design/README.md) | 界面规范和素材：字体、字号、颜色、图标、文案、弹窗、素材授权 |
 | [settings-i18n.md](settings-i18n.md) | **现行**：设置界面分页重构、文案精简、多语言（8 种）、单位、天气细分词 `detail`、预警按界面语言选原文 |
 | [plan-b-local.md](plan-b-local.md) | 本地订正的方案（B 方案）。开头的方框列出了后来每次回测的改动 |
@@ -39,6 +40,7 @@
 | [backtest-6.md](backtest-6.md) | #6 电脑不常开时怎么采样 | 有效 |
 | [backtest-7.md](backtest-7.md) | #7 高差折扣、海拔、坐标偏移 | 有效 |
 | [backtest-8.md](backtest-8.md) | #8 全天雨雪等级：最强一小时还是累计量 | 雪按累计量（有效）；雨不改 |
+| [notifications.md](notifications.md) | #9 只有逐小时预报时，能不能提醒下雨 | 只说「未来 4 小时内」，概率 ≥ 70%（有效） |
 
 ## 记录：调研
 

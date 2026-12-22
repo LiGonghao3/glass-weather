@@ -23,13 +23,13 @@ internal sealed class GeneralPage(SettingsContext ctx) : Page(ctx)
     private readonly ComboBox language = new() { MinWidth = 180 };
     private readonly ComboBox temp = new() { MinWidth = 150 }, wind = new() { MinWidth = 150 }, pressure = new() { MinWidth = 150 };
     private readonly ComboBox layer = new() { MinWidth = 150 }, hotkey = new() { MinWidth = 150 };
-    private CheckBox locked = null!, clickThrough = null!, fade = null!, autostart = null!, startMenu = null!, desktop = null!;
+    private CheckBox locked = null!, clickThrough = null!, fade = null!, notify = null!, autostart = null!, startMenu = null!, desktop = null!;
     private readonly TextBlock clickThroughNote = Hint(Tr.T("gen.clickThrough.onlyTop"));
     private readonly TextBlock hotkeyStatus = StatusLine(), startupStatus = StatusLine(), dataStatus = StatusLine();
 
     protected override void Build(StackPanel page)
     {
-        locked = Toggle(Owner); clickThrough = Toggle(Owner); fade = Toggle(Owner);
+        locked = Toggle(Owner); clickThrough = Toggle(Owner); fade = Toggle(Owner); notify = Toggle(Owner);
         autostart = Toggle(Owner); startMenu = Toggle(Owner); desktop = Toggle(Owner);
         page.Children.Add(Title(Owner, Tr.T("page.general")));
 
@@ -81,6 +81,8 @@ internal sealed class GeneralPage(SettingsContext ctx) : Page(ctx)
         hotkey.Items.Add(new ComboBoxItem { Content = Tr.T("gen.hotkey.none"), Tag = Hotkey.None });
         Add(g, Setting(Tr.T("gen.hotkey"), hotkey, hotkeyStatus));
         hotkey.SelectionChanged += async (_, _) => { if (!Ctx.Rendering && Value(hotkey) is { } v) await Ctx.Safe(() => SetHotkey(v)); };
+        Add(g, Setting(Tr.T("gen.notify"), notify, Hint(Tr.T("gen.notify.hint"))));
+        notify.Click += async (_, _) => await Ctx.Safe(() => Ctx.Save(new { notify = notify.IsChecked == true }, render: false));
 
         // ---- startup
         g = Group(page, Tr.T("gen.group.startup"));
@@ -170,6 +172,7 @@ internal sealed class GeneralPage(SettingsContext ctx) : Page(ctx)
         clickThroughNote.Visibility = top ? Visibility.Collapsed : Visibility.Visible;
         fade.IsChecked = Cfg.Get("glass").Boolean("fadeLocked") != false;
         fade.IsEnabled = top && Cfg.Flag("clickThrough");
+        notify.IsChecked = Cfg.Boolean("notify") != false;
         autostart.IsChecked = AutostartEnabled();
         startMenu.IsChecked = File.Exists(ShortcutPath("startmenu"));
         desktop.IsChecked = File.Exists(ShortcutPath("desktop"));

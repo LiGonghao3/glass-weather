@@ -235,6 +235,8 @@
   "gen.layer.top": "항상 위",
   "gen.locked": "위치 고정",
   "gen.noExe": "GlassWeather.Widget.exe를 찾을 수 없음",
+  "gen.notify": "날씨 알림",
+  "gen.notify.hint": "주황색·빨간색 특보, 비나 눈이 다가올 때",
   "gen.openFolder": "데이터 폴더 열기",
   "gen.startMenu": "시작 메뉴 바로 가기",
   "gen.uninstall": "Glass Weather 제거",

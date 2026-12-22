@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using GlassWeather.Core;
+using GlassWeather.Core.Notify;
 using GlassWeather.Core.Text;
 using Vortice.Mathematics;
 
@@ -222,6 +223,23 @@ internal static class CardContent
 
     private static string Cap(string text) => text.Length > 0 ? char.ToUpper(text[0], Tr.Culture) + text[1..] : text;
 
+    /// <summary>Title and text of a weather notification: the card's own sentences, and which place it is about.</summary>
+    public static (string Title, string Text) Notice(Notice notice, CardPage page)
+    {
+        var place = page.Location?.Location.DisplayName() ?? "";
+        var item = notice.Item;
+        var time = item.Epoch("t") ?? page.Now;
+        if (notice.Kind == NoticeKind.RainSoon)
+            return (Cap(Tr.T("card.nowcast.starts", ("what", item.Text("type") == "snow" ? Tr.T("card.what.snow") : Tr.T("card.what.rain")),
+                ("m", MinutesUntil(time, page.Now)))), place);
+        if (notice.Kind == NoticeKind.RainLater)
+            return (Tr.T("card.nowcast.maybe", ("h", LocalTime(time, page.Offset).Hour), ("what", Falling(item.Text("cat")) ?? ChanceWord(item)),
+                ("pop", Value(item.Num("pop")))), place);
+        var parts = new[] { place, WarningTime(item, page), notice.More > 0 ? Tr.Plural("card.warnings.more", notice.More) : "" };
+        return (AlertTitle(item), string.Join(" · ", parts.Where(p => p.Length > 0)));
+    }
+    private static long MinutesUntil(long time, long now) => Math.Max(5, (long)Math.Round((time - now) / 300_000d) * 5);
+
     // The next two hours from the minute-by-minute nowcast: starting, stopping, continuing or dry.
     private static (string Text, bool Wet)? MinuteText(JsonElement minutely, long now)
     {
@@ -231,7 +249,7 @@ internal static class CardContent
         if (first < 0) return (Tr.T("card.nowcast.none2h"), false);
         var snowy = items.Where(m => m.Num("precip") > 0).Count(m => m.Text("type") == "snow") * 2 > items.Count(m => m.Num("precip") > 0);
         var what = snowy ? Tr.T("card.what.snow") : Tr.T("card.what.rain");
-        long Minutes(JsonElement m) => Math.Max(5, (long)Math.Round(((m.Epoch("t") ?? now) - now) / 300_000d) * 5);
+        long Minutes(JsonElement m) => MinutesUntil(m.Epoch("t") ?? now, now);
         if (first > 0) return (Cap(Tr.T("card.nowcast.starts", ("what", what), ("m", Minutes(items[first])))), true);
         var stop = Array.FindIndex(items, m => !(m.Num("precip") > 0));
         return stop < 0 ? (Cap(Tr.T("card.nowcast.continues", ("what", what))), true)

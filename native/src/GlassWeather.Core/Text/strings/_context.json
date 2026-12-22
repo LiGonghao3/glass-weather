@@ -1366,6 +1366,16 @@
     "zh": "找不到 GlassWeather.Widget.exe",
     "en": "GlassWeather.Widget.exe not found"
   },
+  "gen.notify": {
+    "where": "Settings -> General page, widget group, row label of the switch",
+    "zh": "天气通知",
+    "en": "Weather notifications"
+  },
+  "gen.notify.hint": {
+    "where": "Settings -> General page, widget group, one line below the switch: what is notified",
+    "zh": "橙色、红色预警，快下雨或下雪时",
+    "en": "Orange and red warnings, rain or snow on the way"
+  },
   "gen.openFolder": {
     "where": "Settings -> General page",
     "zh": "打开数据文件夹",

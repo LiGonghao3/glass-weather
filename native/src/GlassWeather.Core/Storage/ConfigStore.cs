@@ -33,6 +33,7 @@ public sealed class ConfigStore : IDisposable
           "autostart": false,
           "layer": "desktop",
           "hotkey": "ctrl+alt+w",
+          "notify": true,
           "trayHintShown": false,
           "autoUpdate": true,
           "updateNotified": null,

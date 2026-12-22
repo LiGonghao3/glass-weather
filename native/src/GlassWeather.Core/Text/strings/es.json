@@ -235,6 +235,8 @@
   "gen.layer.top": "Siempre visible",
   "gen.locked": "Bloquear posición",
   "gen.noExe": "No se encuentra GlassWeather.Widget.exe",
+  "gen.notify": "Notificaciones del tiempo",
+  "gen.notify.hint": "Avisos naranjas y rojos, lluvia o nieve próximas",
   "gen.openFolder": "Abrir la carpeta de datos",
   "gen.startMenu": "Acceso directo del menú Inicio",
   "gen.uninstall": "Desinstalar Glass Weather",
