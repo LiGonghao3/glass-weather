@@ -64,7 +64,7 @@ powershell -ExecutionPolicy Bypass -File native/tools/install.ps1
 ### 安装、更新、卸载怎么工作
 
 - 安装后的目录：`Update.exe`、`current\`（程序）、`packages\`（下载的更新包）。`Installation`（Core）据此判断是安装版、免安装版还是开发构建；开发构建不检查更新。
-- 更新：`Updater`（小组件）启动 1 分钟后检查，以后每天一次（失败后 1 小时再试），配置 `autoUpdate` 为 `false` 时只在「关于」里手动检查。下载好后托盘通知一次（`updateNotified` 记住版本），点通知打开「关于」，「更新并重启」通过实例通道发 `--apply-update`。状态写在配置目录的 `update.json`，「关于」页监视它。下载好但没点更新的版本，下次启动时 Velopack 自动装上。
+- 更新：`Updater`（小组件）启动 1 分钟后检查，以后每天一次（失败后 6 小时再试），配置 `autoUpdate` 为 `false` 时只在「关于」里手动检查。下载好后托盘通知一次（`updateNotified` 记住版本），点通知打开「关于」，「更新并重启」通过实例通道发 `--apply-update`。状态写在配置目录的 `update.json`，「关于」页监视它。下载好但没点更新的版本，下次启动时 Velopack 自动装上。
 - 卸载：Velopack 写的系统卸载项 `UninstallString` 在每次启动和每次更新后被改成 `GlassWeather.Settings.exe --uninstall`，所以「已安装的应用」里卸载和设置窗口里卸载是同一个对话框（`Uninstaller`）。确认后：通知小组件退出，删除指向安装目录的开机自启和快捷方式，按选择删除配置目录，最后运行 `Update.exe --uninstall --silent`。
 - 从解压版换到安装版：安装版启动时，把指向别处 `GlassWeather.Widget.exe` 的开机自启和「Glass Weather」快捷方式改指向自己（`Installation.AdoptStartupAndShortcuts`；设了 `GLASSWEATHER_PROFILE` 的测试安装不做）。
 

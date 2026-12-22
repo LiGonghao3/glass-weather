@@ -7,13 +7,13 @@ using Velopack.Sources;
 namespace GlassWeather.Widget;
 
 // Updates of a Velopack install (setup or portable zip), from the places in ReleaseSource: checked a minute after start and then
-// once a day (an hour after a failure) while autoUpdate is on, or when the settings window asks; a new version is
+// once a day (six hours after a failure) while autoUpdate is on, or when the settings window asks; a new version is
 // downloaded in the background and announced once (Ready). It is applied when the user chooses "update and restart" in the settings window, or at the next
 // start (Velopack applies a downloaded update in VelopackApp.Run). The state is written to <profile>\update.json for
 // the settings window.
 internal sealed class Updater : IDisposable
 {
-    private static readonly TimeSpan FirstCheck = TimeSpan.FromMinutes(1), Interval = TimeSpan.FromDays(1), Retry = TimeSpan.FromHours(1);
+    private static readonly TimeSpan FirstCheck = TimeSpan.FromMinutes(1), Interval = TimeSpan.FromDays(1), Retry = TimeSpan.FromHours(6);
 
     private readonly UpdateManager manager;
     private readonly string stateFile;
