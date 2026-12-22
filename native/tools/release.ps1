@@ -23,7 +23,6 @@ if ($Test) {
 }
 $packId = if ($Test) { 'GlassWeatherTest' } else { 'GlassWeather' }
 $packTitle = if ($Test) { 'Glass Weather Test' } else { 'Glass Weather' }
-$repo = 'https://github.com/LiGonghao3/glass-weather'
 $env:PATH += ";$env:USERPROFILE\.dotnet\tools"
 if (!(Get-Command vpk -ErrorAction SilentlyContinue)) { throw 'vpk not found: dotnet tool install -g vpk' }
 $tag = "v$version"
@@ -74,10 +73,12 @@ Get-ChildItem -LiteralPath $app -Recurse -Filter *.pdb | Remove-Item -Force
 $built = (Get-Item -LiteralPath (Join-Path $app 'GlassWeather.Widget.exe')).VersionInfo.ProductVersion
 if (!$built.StartsWith($version)) { throw "Built exe reports version $built, expected $version" }
 
-# the previous release's full package, so vpk can make a delta package (releases before 0.3.0 have none)
+# the latest release's full package, so vpk can make a delta package. Through gh, which is signed in: vpk download asks
+# GitHub anonymously, and that is refused after 60 requests an hour from one address.
 if (!$Test) {
-    & vpk download github --repoUrl $repo -o $vpkOut 2>&1 | Out-Null
-    if ($LASTEXITCODE -ne 0) { Write-Output 'No earlier Velopack release to make a delta from' }
+    New-Item -ItemType Directory -Force -Path $vpkOut | Out-Null
+    & gh release download --repo LiGonghao3/glass-weather --pattern '*-full.nupkg' --dir $vpkOut
+    if ($LASTEXITCODE -ne 0) { throw 'Could not download the latest release for the delta package' }
 }
 $icon = Join-Path $native 'src/GlassWeather.Widget/Assets/icon.ico'
 # shortcuts: only the Start menu one; the desktop shortcut and autostart are switches in the settings window
