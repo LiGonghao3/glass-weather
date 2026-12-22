@@ -55,7 +55,6 @@ RANK = {'FEW': 1, 'SCT': 2, 'BKN': 3, 'OVC': 4, 'VV': 5}
 CLEAR = ('CAVOK', 'SKC', 'CLR', 'NSC', 'NCD')
 LAYER = re.compile(r'^(FEW|SCT|BKN|OVC)(\d{3}|///)(CB|TCU|///)?$')
 VV = re.compile(r'^VV(\d{3}|///)$')
-UNKNOWN = re.compile(r'^/{6}(CB|TCU|///)?$')
 
 
 def parse_sky(raw):
@@ -63,7 +62,7 @@ def parse_sky(raw):
     body = re.split(r'\s(?:RMK|TEMPO|BECMG|NOSIG)\b', ' ' + raw)[0]
     toks = body.split()
     auto = int('AUTO' in toks)
-    layers, clear, unknown = [], None, False
+    layers, clear = [], None
     for t in toks:
         m = LAYER.match(t)
         if m:
@@ -76,8 +75,6 @@ def parse_sky(raw):
             continue
         if t in CLEAR:
             clear = t
-        elif UNKNOWN.match(t):
-            unknown = True
     if layers:
         cov = max(layers, key=lambda x: RANK[x[0]])[0]
         lows = [c for c, h in layers if h is None or h < 10000]   # unknown height (BKN///): count as low

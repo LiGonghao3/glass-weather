@@ -1,6 +1,6 @@
 # Backtest: do hand-written weights beat equal weights / data-driven weights?
 # Truth = airport METAR (IEM archive). Forecasts = Open-Meteo Previous Runs API at the airport point.
-import json, time, urllib.request, datetime as dt, math, sys, os
+import json, time, urllib.request, datetime as dt, os
 
 OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'debug'); os.makedirs(OUT, exist_ok=True)
 DAYS = 90

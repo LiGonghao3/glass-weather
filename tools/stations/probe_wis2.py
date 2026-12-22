@@ -6,7 +6,7 @@ delay between the observation time (properties.datetime) and the notification ('
 Usage: python probe_wis2.py [seconds] [broker]
 """
 import json, ssl, sys, time
-from datetime import datetime, timezone
+from datetime import datetime
 import paho.mqtt.client as mqtt
 
 SECS = int(sys.argv[1]) if len(sys.argv) > 1 else 120

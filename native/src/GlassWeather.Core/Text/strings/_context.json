@@ -54,6 +54,14 @@
     "zh": "已是最新版本",
     "en": "You're up to date"
   },
+  "about.update.notDownloaded": {
+    "where": "Settings -> About page, below the updates row: a new version was found but no download address worked",
+    "zh": "新版本 {v} 下载失败",
+    "en": "Couldn’t download version {v}",
+    "placeholders": [
+      "{v}"
+    ]
+  },
   "about.update.ready": {
     "where": "Settings -> About page, status under the updates row",
     "zh": "新版本 {v} 已下载",
@@ -2600,47 +2608,6 @@
     "where": "Widget & Settings -> Units formatting",
     "zh": "节",
     "en": "kn"
-  },
-  "unit.wind.bft": {
-    "where": "Widget & Settings -> Units formatting",
-    "zh": "{force} 级 · {speed}",
-    "en": "F{force} · {speed}",
-    "placeholders": [
-      "{force}",
-      "{speed}"
-    ]
-  },
-  "unit.wind.kmh": {
-    "where": "Widget & Settings -> Units formatting",
-    "zh": "{v} km/h",
-    "en": "{v} km/h",
-    "placeholders": [
-      "{v}"
-    ]
-  },
-  "unit.wind.kn": {
-    "where": "Widget & Settings -> Units formatting",
-    "zh": "{v} 节",
-    "en": "{v} kn",
-    "placeholders": [
-      "{v}"
-    ]
-  },
-  "unit.wind.mph": {
-    "where": "Widget & Settings -> Units formatting",
-    "zh": "{v} mph",
-    "en": "{v} mph",
-    "placeholders": [
-      "{v}"
-    ]
-  },
-  "unit.wind.ms": {
-    "where": "Widget & Settings -> Units formatting",
-    "zh": "{v} m/s",
-    "en": "{v} m/s",
-    "placeholders": [
-      "{v}"
-    ]
   },
   "uv.high": {
     "where": "Widget -> Expanded UV detail tile",

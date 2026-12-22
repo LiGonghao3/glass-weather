@@ -136,9 +136,6 @@ function fromText(t = '') {
   return 'overcast';
 }
 
-const COMPASS_ZH = { n: '北', nne: '北东北', ne: '东北', ene: '东东北', e: '东', ese: '东东南', se: '东南', sse: '南东南',
-  s: '南', ssw: '南西南', sw: '西南', wsw: '西西南', w: '西', wnw: '西西北', nw: '西北', nnw: '北西北' };
-
 function windDirZh(deg) {
   if (deg == null || !Number.isFinite(deg)) return '';
   const names = ['北', '东北', '东', '东南', '南', '西南', '西', '西北'];
@@ -216,4 +213,4 @@ function dailyCat(hourly, date, tzOffset = 0) {
 }
 
 module.exports = { CATEGORIES, DETAIL_ORDER, fromWmo, fromQWeather, fromText, detailFromWmo, detailFromQWeather, windDirZh, beaufort,
-  aqiCategory, COMPASS_ZH, dailyCat };
+  aqiCategory, dailyCat };

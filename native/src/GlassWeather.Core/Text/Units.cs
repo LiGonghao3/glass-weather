@@ -77,20 +77,6 @@ public sealed record Units(string Temp, string Wind, string Pressure)
     /// <summary>Rounded temperature number without the degree sign ("23", "-4"); "--" when missing.</summary>
     public string TempText(double? c) => c is { } v && double.IsFinite(v) ? Tr.Num(Math.Floor(TempValue(v) + 0.5)) : "--";
 
-    /// <summary>Wind speed with unit: "12 km/h", "3.3 m/s", "F3 · 12 km/h" (bft keeps km/h beside the force).</summary>
-    public string WindText(double? kmh)
-    {
-        if (kmh is not { } v || !double.IsFinite(v)) return "--";
-        var kmhText = Tr.T("unit.wind.kmh", ("v", Tr.Num(Math.Floor(v + 0.5))));
-        return Wind switch
-        {
-            "bft" => Tr.T("unit.wind.bft", ("force", BeaufortOf(v)), ("speed", kmhText)),
-            "ms" => Tr.T("unit.wind.ms", ("v", Tr.Num(WindValue(v), 1))),
-            "kmh" => kmhText,
-            _ => Tr.T("unit.wind." + Wind, ("v", Tr.Num(Math.Floor(WindValue(v) + 0.5)))),
-        };
-    }
-
     /// <summary>Pressure number and unit separately (the card puts the unit on the second line).</summary>
     public (string Value, string Unit) PressureText(double? hpa) => hpa is { } v && double.IsFinite(v)
         ? (Tr.Num(PressureValue(v), Pressure == "inhg" ? 2 : 0), Tr.T("unit.pressure." + Pressure))

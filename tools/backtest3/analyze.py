@@ -29,7 +29,7 @@ Scores: Brier score (BS), Brier skill vs the station's sample climatology of the
 for the wet/dry call: POD (hit rate), FAR (false alarm ratio), POFD (false alarm rate), frequency bias, ETS.
 Scored stations: anchors + neighbours of backtest #2 (the two dense clusters only enter the transfer pairs).
 """
-import gzip, json, math, os, sys, time
+import gzip, json, math, os, time
 import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -560,7 +560,6 @@ def methods_P(readers=(SELF,), kcal=None, kmcal=None, Ytr=Yw):
         Pt = POP[:, tg]
         Pc = apply_cal(Pt, shrunk(calB[r], PP['cal'][2]), kc)
         bsr = brier_state(POP, Ytr, PP['wMem'], delay(0), [(tg, sr)])[0]
-        bsc_full = None
         o = {'equal': mean_k(Pt), 'cal': mean_k(Pc), 'w': skill_mean(Pt, bsr),
              'mcal': apply_cal(rawP[:, tg, None], shrunk(mB[r], PP['mcal'][2]), km)[:, :, 0]}
         out.append((o, Pc))

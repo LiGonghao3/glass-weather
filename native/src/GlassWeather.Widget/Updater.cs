@@ -6,15 +6,14 @@ using Velopack.Sources;
 
 namespace GlassWeather.Widget;
 
-// Updates of a Velopack install (setup or portable zip) from the GitHub releases: checked a minute after start and then
-// once a day while autoUpdate is on, or when the settings window asks; a new version is downloaded in the background and
-// announced once (Ready). It is applied when the user chooses "update and restart" in the settings window, or at the next
+// Updates of a Velopack install (setup or portable zip), from the places in ReleaseSource: checked a minute after start and then
+// once a day (an hour after a failure) while autoUpdate is on, or when the settings window asks; a new version is
+// downloaded in the background and announced once (Ready). It is applied when the user chooses "update and restart" in the settings window, or at the next
 // start (Velopack applies a downloaded update in VelopackApp.Run). The state is written to <profile>\update.json for
 // the settings window.
 internal sealed class Updater : IDisposable
 {
-    public const string Repository = "https://github.com/LiGonghao3/glass-weather";
-    private static readonly TimeSpan FirstCheck = TimeSpan.FromMinutes(1), Interval = TimeSpan.FromDays(1);
+    private static readonly TimeSpan FirstCheck = TimeSpan.FromMinutes(1), Interval = TimeSpan.FromDays(1), Retry = TimeSpan.FromHours(1);
 
     private readonly UpdateManager manager;
     private readonly string stateFile;
@@ -33,18 +32,24 @@ internal sealed class Updater : IDisposable
         this.automatic = automatic;
         this.log = log;
         stateFile = Path.Combine(profile, "update.json");
-        timer = new Timer(_ => { if (this.automatic()) _ = CheckAsync(); }, null, FirstCheck, Interval);
         Write("idle", null);
+        timer = new Timer(_ => _ = CheckOnScheduleAsync(), null, FirstCheck, Timeout.InfiniteTimeSpan);
+    }
+
+    private async Task CheckOnScheduleAsync()
+    {
+        var next = !automatic() || await CheckAsync().ConfigureAwait(false) ? Interval : Retry;
+        try { timer.Change(next, Timeout.InfiniteTimeSpan); }
+        catch (ObjectDisposedException) { }
     }
 
     /// <summary>Null for a build or an install.ps1 copy: nothing to update.</summary>
     public static Updater? Create(string profile, Func<bool> automatic, Action<string> log)
     {
         if (Installation.Kind == InstallKind.None) return null;
-        // GLASSWEATHER_UPDATE_FEED: a local folder of packages instead of GitHub, to test updates without publishing
+        // GLASSWEATHER_UPDATE_FEED: a local folder of packages, to test updates without publishing
         IUpdateSource source = Environment.GetEnvironmentVariable("GLASSWEATHER_UPDATE_FEED") is { Length: > 0 } feed
-            ? new SimpleFileSource(new DirectoryInfo(feed))
-            : new GithubSource(Repository, null, false);
+            ? new SimpleFileSource(new DirectoryInfo(feed)) : new ReleaseSource(log);
         try
         {
             var manager = new UpdateManager(source);
@@ -57,30 +62,34 @@ internal sealed class Updater : IDisposable
         }
     }
 
-    public Task CheckAsync() => Task.Run(async () =>
+    /// <summary>False when the check or the download failed.</summary>
+    public Task<bool> CheckAsync() => Task.Run(async () =>
     {
-        if (!await busy.WaitAsync(0).ConfigureAwait(false)) return;
+        if (!await busy.WaitAsync(0).ConfigureAwait(false)) return true;
+        string? found = null;
         try
         {
             if (manager.UpdatePendingRestart is { } pending)
             {
                 Write("ready", pending.Version.ToString());
                 Ready?.Invoke(pending.Version.ToString());
-                return;
+                return true;
             }
             Write("checking", null);
             var info = await manager.CheckForUpdatesAsync().ConfigureAwait(false);
-            if (info == null) { Write("latest", null); return; }
-            var version = info.TargetFullRelease.Version.ToString();
+            if (info == null) { Write("latest", null); return true; }
+            var version = found = info.TargetFullRelease.Version.ToString();
             await manager.DownloadUpdatesAsync(info, null, stop.Token).ConfigureAwait(false);
             Write("ready", version);
             Ready?.Invoke(version);
+            return true;
         }
-        catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { return true; }
         catch (Exception e)
         {
             log("Update check failed: " + e.GetType().Name + ": " + e.Message);
-            Write("failed", null);
+            Write(found == null ? "failed" : "notDownloaded", found);
+            return false;
         }
         finally { busy.Release(); }
     });

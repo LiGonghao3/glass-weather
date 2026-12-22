@@ -26,7 +26,7 @@ internal readonly record struct CardLink(CardBounds Bounds, string Url);
 internal sealed record PanelGeometry(CardPage? Page, float Height, CardBounds Hours, int HourCount, float FooterY,
     IReadOnlyList<CardLink>? Links = null)
 {
-    public const float FooterButtonWidth = 28, RefreshX = 262, SettingsX = 298;
+    public const float RefreshX = 262, SettingsX = 298;
     public static PanelGeometry Empty { get; } = new(null, 0, default, 0, 0);
     /// <summary>How far the panel scrolls in a card of this height (CardState.OpenH).</summary>
     public float MaxVertical(float openHeight) => Math.Max(0, Height - (openHeight - CardState.CARD_H_COMPACT));

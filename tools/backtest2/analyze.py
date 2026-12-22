@@ -13,7 +13,7 @@ Conventions (same as backtest #1):
     day-to-day and station-to-station correlation is kept). 2000 resamples, 95 %.
 Output: debug/backtest2.json and a text summary on stdout.
 """
-import gzip, json, math, os, sys
+import gzip, json, math, os
 import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))

@@ -25,7 +25,7 @@ Learning sources per target (eligible, within 200 km, not the target itself):
   realtime SYNOP stations (ties on |dz|: the nearer one).
 Output: .cache/selection.json and .cache/classified.json.
 """
-import gzip, json, math, os, sys
+import json, os, sys
 
 import numpy as np
 

@@ -131,7 +131,7 @@ public sealed class ConfigTests : IDisposable
             position = new { x = -4, y = 11 }, glass = new { dark = 0.2 }
         }));
         Assert.Equal(new NativePosition(-6, 17, 144), config.ReadPosition(144));
-        await config.SetPositionAsync(new(250, 290, 144));
+        await config.SetAsync(ToJson(new { nativePosition = new NativePosition(250, 290, 144) }));
         Assert.Equal(new NativePosition(250, 290, 144), config.ReadPosition(96));
 
         var exported = config.ExportData();
@@ -168,7 +168,7 @@ public sealed class ConfigTests : IDisposable
         Assert.Equal("a", config.Data.Text("homeId"));
         await config.SetAsync(ToJson(new { cityIndex = 1 }));
         Assert.True(Directory.Exists(FilePath()));
-        Assert.Equal("unreadable", config.PublicData().Text("recovered"));
+        Assert.Equal("unreadable", config.Recovered);
         Assert.False(await config.RetryLoadAsync());
         Directory.Delete(FilePath());
         Write(good);
@@ -263,7 +263,7 @@ public sealed class ConfigTests : IDisposable
         await widget.SetAsync(Locations("a"));
         using var settings = await ConfigStore.OpenAsync(profile, cleanTemps: false);
         await Task.WhenAll(
-            widget.SetPositionAsync(new(51, 80, 96)),
+            widget.SetAsync(ToJson(new { nativePosition = new NativePosition(51, 80, 96) })),
             settings.SetAsync(Parse("""{"glass":{"blur":8},"locations":[{"id":"a","name":"Renamed","lat":39.9,"lon":116.4}]}""")));
         await widget.ReloadAsync();
         Assert.Equal(new NativePosition(51, 80, 96), widget.ReadPosition(96));

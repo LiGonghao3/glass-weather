@@ -40,16 +40,31 @@ powershell -ExecutionPolicy Bypass -File native/tools/install.ps1
 |---|---|
 | `GlassWeather-win-Setup.exe` | 一键安装到 `%LOCALAPPDATA%\GlassWeather`，加开始菜单快捷方式并启动。`--installto <目录>` 装到别处，`--silent` 不启动 |
 | `GlassWeather-win-Portable.zip` | 免安装版，同样能自动更新 |
-| `GlassWeather-<版本>-full.nupkg`、`-delta.nupkg`、`releases.win.json`、`RELEASES`、`assets.win.json` | 更新源：小组件从最新 Release 读 `releases.win.json`，下载增量包或完整包 |
+| `GlassWeather-<版本>-full.nupkg`、`-delta.nupkg`、`releases.win.json`、`RELEASES`、`assets.win.json` | 更新源，见下文「更新从哪里来」 |
 | `SHA256SUMS.txt` | 安装包和 zip 的校验值 |
 
 打包前脚本会下载上一个 Release 的完整包来生成增量包；0.3.0 之前的版本没有，就只有完整包。
 不加 `-Publish` 只打包，不打标签也不上传，可以先在本地试。工作区不干净、`HEAD` 不是 `origin/main`、或者标签已经存在时，脚本会拒绝发布。
 
+### 更新从哪里来
+
+`ReleaseSource`（小组件）按顺序试，15 秒读不到版本文件、下载 30 秒没有数据，就换下一处：
+
+| | 先试 | 不通时 |
+|---|---|---|
+| 版本文件 `releases.win.json`（版本号和校验值） | 最新 Release 的直接下载地址 | `updates` 分支里的副本，经 jsDelivr 读取（最多晚 12 小时） |
+| 更新包 `.nupkg` | 该版本 Release 的直接下载地址 | 副本里 `Mirrors` 列出的镜像地址 |
+
+- 不用 GitHub API：匿名查询按出口 IP 每小时限 60 次，共用代理或公司网络时很容易用完。
+- `updates` 分支由 `release.ps1 -Publish` 生成，只有这一个文件，不要手动合并。
+- **加镜像**：把 `.nupkg` 传到镜像站，再把地址写进 `release.ps1` 的 `$mirrors`，例如 `https://example.com/v{version}/{file}`。已安装的 0.3.2 及以后版本不用更新就能用上。包都按版本文件里的 SHA-256 核对，内容不对会被拒绝。目前还没有镜像，GitHub 完全连不上的用户能知道有新版本，但下载不了。
+- 不要把更新包放到 jsDelivr：它的规则禁止存放 Windows 程序和压缩包。
+- 增量包只给上一个版本用；跳过版本的用户下载完整包。增量包里「没变」的文件不带校验，用在更旧的版本上会漏掉中间版本的改动。
+
 ### 安装、更新、卸载怎么工作
 
 - 安装后的目录：`Update.exe`、`current\`（程序）、`packages\`（下载的更新包）。`Installation`（Core）据此判断是安装版、免安装版还是开发构建；开发构建不检查更新。
-- 更新：`Updater`（小组件）启动 1 分钟后检查，以后每天一次，配置 `autoUpdate` 为 `false` 时只在「关于」里手动检查。下载好后托盘通知一次（`updateNotified` 记住版本），点通知打开「关于」，「更新并重启」通过实例通道发 `--apply-update`。状态写在配置目录的 `update.json`，「关于」页监视它。下载好但没点更新的版本，下次启动时 Velopack 自动装上。
+- 更新：`Updater`（小组件）启动 1 分钟后检查，以后每天一次（失败后 1 小时再试），配置 `autoUpdate` 为 `false` 时只在「关于」里手动检查。下载好后托盘通知一次（`updateNotified` 记住版本），点通知打开「关于」，「更新并重启」通过实例通道发 `--apply-update`。状态写在配置目录的 `update.json`，「关于」页监视它。下载好但没点更新的版本，下次启动时 Velopack 自动装上。
 - 卸载：Velopack 写的系统卸载项 `UninstallString` 在每次启动和每次更新后被改成 `GlassWeather.Settings.exe --uninstall`，所以「已安装的应用」里卸载和设置窗口里卸载是同一个对话框（`Uninstaller`）。确认后：通知小组件退出，删除指向安装目录的开机自启和快捷方式，按选择删除配置目录，最后运行 `Update.exe --uninstall --silent`。
 - 从解压版换到安装版：安装版启动时，把指向别处 `GlassWeather.Widget.exe` 的开机自启和「Glass Weather」快捷方式改指向自己（`Installation.AdoptStartupAndShortcuts`；设了 `GLASSWEATHER_PROFILE` 的测试安装不做）。
 
@@ -79,7 +94,7 @@ dotnet test native/GlassWeather.sln -c Release
 权重实验还没提交时，对照测试会因为工作区里的 `priors.json` 不同而失败，这是预期的。可以单独生成工作区的对照数据：
 
 ```powershell
-$golden = Join-Path (Resolve-Path native/obj).Path 'working-golden'
+$golden = Join-Path $env:TEMP 'working-golden'
 node native/tools/golden/make-golden.js "--out=$golden/weather.json"
 dotnet test native/tests/GlassWeather.Core.Tests -c Release "-p:WeatherGoldenDirectory=$golden"
 ```

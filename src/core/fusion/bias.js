@@ -90,10 +90,6 @@ function stateBias(state, src, field, lead, seg, now) {
   return { bias: (c.num / c.den) * (c.n / (c.n + B.n0)) * freshness(c, now), n: c.n };
 }
 
-// freshness of one key (1 when it does not exist)
-function stateFresh(state, src, field, lead, seg, now) {
-  return freshness(state.table[key(src, field, lead, seg)], now);
-}
 
 // decaying mean absolute error (after correction) of one key, or null before the first sample
 function stateMae(state, src, field, lead, seg) {
@@ -315,5 +311,5 @@ function applyToSources(sources, learn, { now = Date.now(), lon = 0, tzOffset = 
 
 module.exports = {
   applyToSources, createState, migrate, used, recordHours, record, addObs, update, prune, correctionFor, shrink, segment, leadBin, stateBias, stateMae,
-  stateFresh, freshness, gateOpen, LAPSE,
+  freshness, gateOpen, LAPSE,
 };

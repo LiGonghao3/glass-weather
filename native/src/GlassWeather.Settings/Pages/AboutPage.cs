@@ -127,6 +127,7 @@ internal sealed class AboutPage(SettingsContext ctx) : Page(ctx)
         {
             "checking" => (Tr.T("about.update.checking"), "Fg2"),
             "ready" => (Tr.T("about.update.ready", ("v", available ?? "")), "Ok"),
+            "notDownloaded" => (Tr.T("about.update.notDownloaded", ("v", available ?? "")), "Err"),
             "latest" when checkRequested => (Tr.T("about.update.latest"), "Ok"),
             "failed" when checkRequested => (Tr.T("about.update.failed"), "Err"),
             _ => ("", "Fg"),

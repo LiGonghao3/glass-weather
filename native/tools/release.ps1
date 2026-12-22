@@ -123,5 +123,22 @@ if ($Publish) {
     Invoke-Git push --quiet origin $tag
     & gh release create $tag @assets --repo LiGonghao3/glass-weather --title "Glass Weather $version" --notes-file $notesFile --verify-tag
     if ($LASTEXITCODE -ne 0) { throw "gh release create failed (tag $tag is pushed; rerun the gh command or delete the tag)" }
+
+    # The copy of the feed for networks that cannot reach GitHub (ReleaseSource.cs): the only file of the branch "updates",
+    # read through jsDelivr (up to 12 hours behind). $mirrors: addresses that serve the packages, {version} and {file}
+    # filled in by the widget; upload the .nupkg files there before running this.
+    $mirrors = @()
+    $list = ($mirrors | ForEach-Object { '"' + $_ + '"' }) -join ','
+    $copy = Join-Path $out 'releases.win.json'
+    $feed = [IO.File]::ReadAllText((Join-Path $vpkOut 'releases.win.json'))
+    [IO.File]::WriteAllText($copy, $feed.Substring(0, $feed.IndexOf('{') + 1) + "`"Mirrors`":[$list]," + $feed.Substring($feed.IndexOf('{') + 1))
+    $blob = Invoke-Git hash-object -w --no-filters $copy
+    $env:GIT_INDEX_FILE = Join-Path $out 'updates.index'   # a tree of its own; the checkout is not touched
+    try { Invoke-Git update-index --add --cacheinfo "100644,$blob,releases.win.json"; $tree = Invoke-Git write-tree }
+    finally { Remove-Item Env:GIT_INDEX_FILE }
+    $parent = & git -C $root ls-remote origin refs/heads/updates | ForEach-Object { ($_ -split "`t")[0] }
+    if ($parent) { Invoke-Git fetch --quiet origin updates }
+    $commit = if ($parent) { Invoke-Git commit-tree $tree -p $parent -m "Feed of $tag" } else { Invoke-Git commit-tree $tree -m "Feed of $tag" }
+    Invoke-Git push --quiet origin "${commit}:refs/heads/updates"
     Write-Output "Released $tag"
 }

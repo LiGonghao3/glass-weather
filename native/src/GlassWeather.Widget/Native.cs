@@ -78,11 +78,9 @@ internal static unsafe class Native
     [DllImport("user32")] public static extern nint SetTimer(nint hwnd, nint id, uint ms, nint proc);
     [DllImport("user32")] public static extern bool KillTimer(nint hwnd, nint id);
     [DllImport("user32")] public static extern nint MonitorFromPoint(POINT p, uint flags);
-    [DllImport("user32")] public static extern nint MonitorFromWindow(nint hwnd, uint flags);
     [DllImport("user32")] public static extern bool GetMonitorInfo(nint mon, ref MONITORINFO mi);
     [DllImport("user32", CharSet = CharSet.Unicode)] public static extern nint FindWindow(string? cls, string? name);
     [DllImport("user32")] public static extern nint GetWindow(nint hwnd, int cmd);
-    [DllImport("user32")] public static extern nint GetForegroundWindow();
     [DllImport("user32", CharSet = CharSet.Unicode)] public static extern int GetClassName(nint hwnd, char* buf, int max);
     [DllImport("user32")] public static extern nint SetWinEventHook(uint min, uint max, nint mod, WinEventProc proc, uint pid, uint tid, uint flags);
     [DllImport("user32")] public static extern nint LoadCursor(nint inst, nint id);

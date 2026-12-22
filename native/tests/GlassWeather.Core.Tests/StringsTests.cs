@@ -91,7 +91,7 @@ public sealed class StringsTests
         {
             "wx.", "src.", "src.short.", "place.kind.", "alert.type.", "alert.level.",
             "coverage.", "credit.", "aqi.", "err.", "unit.name.", "unit.short.",
-            "unit.wind.", "unit.pressure.", "unit.distance.", "wind.", "uv.",
+            "unit.pressure.", "unit.distance.", "wind.", "uv.",
         };
         foreach (var file in Directory.EnumerateFiles(Src, "*.cs", SearchOption.AllDirectories)
                      .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")))

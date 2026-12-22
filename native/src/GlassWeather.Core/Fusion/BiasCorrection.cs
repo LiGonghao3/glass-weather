@@ -204,9 +204,6 @@ public sealed class BiasCorrection
         return Math.Exp(-Math.Max(0, ageDays - staleDays) / memoryDays);
     }
 
-    public double StateFresh(BiasState state, string src, string field, int lead, int seg, long? now) =>
-        Freshness(state.Table.GetValueOrDefault(Key(src, field, lead, seg)), now);
-
     // shrunk bias of one key in one state (0 when nothing has been learned)
     public (double Bias, int N) StateBias(BiasState state, string src, string field, int lead, int seg, long? now = null)
     {

@@ -407,9 +407,6 @@ public sealed class ConfigStore : IDisposable
             ? new(Round(dx * dpi / 96), Round(dy * dpi / 96), dpi) : null;
     }
 
-    public Task SetPositionAsync(NativePosition position, CancellationToken token = default) =>
-        SetAsync(ToJson(new { nativePosition = position }), token);
-
     public string GetQWeatherKey() => QWeatherKey.Decode(Data.Get("qweather").Text("keyEnc"), Profile);
 
     public QWeatherCredentials? QWeatherCredentials()
@@ -457,16 +454,6 @@ public sealed class ConfigStore : IDisposable
         var qweather = new Dictionary<string, string> { ["host"] = host };
         if (newKey != null) qweather["keyEnc"] = QWeatherKey.Encode(newKey);
         return SetAsync(ToJson(new { qweather }), token);
-    }
-
-    public JsonElement PublicData()
-    {
-        var current = Volatile.Read(ref snapshot);
-        var weather = current.Data.Get("qweather");
-        var apiKeys = current.Data.Get("apiKeys");
-        return current.Data.With(("qweather", new { host = weather.Text("host"), hasKey = weather.Flag("keyEnc") }),
-            ("apiKeys", ApiKeyIds.ToDictionary(id => id, id => apiKeys.Flag(id))),
-            ("recovered", current.Recovery));
     }
 
     public JsonElement ExportData()
