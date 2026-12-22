@@ -172,19 +172,27 @@ function aqiCategory(aqi) {
 // wet only if the total is >= precipCall.dailyWetMm (its category: the most severe precipitation hour, or fromWmo(51)
 // when no hour has a precipitation category); a dry day's daytime precipitation hours count as overcast in the median.
 // With fewer amounts (NWS, HKO) any precipitation hour still makes the day wet.
+// Snow level (backtest #8): 小雪 / 中雪 / 大雪 / 暴雪 of a day are 24-hour amounts, and hours of steady moderate snow add up to
+// a heavy snow day. With enough amounts, a day whose most severe precipitation is snow takes its level from the total of
+// its snow hours (precipCall.snowDayMm). Rain keeps its most severe hour: the total was not reliably better there.
 // Before, a day was its single worst hour, so one overcast hour made the whole day overcast: on days that were actually
 // clear, half the icons said overcast (backtest #4: daily hit rate 37 % → 51 %, every continent better or equal).
 const SKY_RANK = { clear: 0, few: 1, partly: 2, overcast: 3, fog: 3, haze: 3, dust: 3 };
 const SKY_OF_RANK = ['clear', 'few', 'partly', 'overcast'];
+const SNOW_LEVELS = ['lightSnow', 'snow', 'heavySnow', 'blizzard'];
 const PRECIP_CALL = require('./fusion/priors.json').precipCall || {};
 function dailyCat(hourly, date, tzOffset = 0) {
-  let wet = null, amounts = 0, total = 0;
+  let wet = null, amounts = 0, total = 0, snowMm = 0;
   const day = [];
   for (const h of hourly || []) {
     if (!h || h.t == null || !Number.isFinite(h.t)) continue;
     const local = new Date(h.t + tzOffset * 1000);
     if (local.toISOString().slice(0, 10) !== date) continue;
-    if (h.precip != null && Number.isFinite(h.precip)) { amounts++; total += h.precip; }
+    if (h.precip != null && Number.isFinite(h.precip)) {
+      amounts++;
+      total += h.precip;
+      if (SNOW_LEVELS.includes(h.cat)) snowMm += h.precip;
+    }
     if (!h.cat || !CATEGORIES[h.cat]) continue;
     const isWet = CATEGORIES[h.cat].precip;
     if (isWet && (!wet || CATEGORIES[h.cat].sev > CATEGORIES[wet].sev)) wet = h.cat;
@@ -195,7 +203,12 @@ function dailyCat(hourly, date, tzOffset = 0) {
     }
   }
   if (PRECIP_CALL.dailyWetMm != null && amounts >= (PRECIP_CALL.dailyMinHours ?? 20)) {
-    if (total >= PRECIP_CALL.dailyWetMm - 1e-9) return wet || fromWmo(51);
+    if (total >= PRECIP_CALL.dailyWetMm - 1e-9) {
+      if (PRECIP_CALL.snowDayMm && SNOW_LEVELS.includes(wet)) {
+        return SNOW_LEVELS[PRECIP_CALL.snowDayMm.filter(mm => snowMm >= mm - 1e-9).length];
+      }
+      return wet || fromWmo(51);
+    }
   } else if (wet) return wet;
   if (day.length < 9) return null;
   day.sort((a, b) => a - b);

@@ -53,6 +53,8 @@
     "dailyWetShare": 0.7,
     "dailyWetMm": 0.2,
     "dailyMinHours": 20,
+    "snowDayMm": [2.5, 5, 10],
+    "snowDayNote": "docs/backtest-8.md: the level of a source's snow day (light, moderate, heavy, very heavy) comes from the melted amount (mm) of its snow hours, not from its most severe hour. Rain keeps the most severe hour: the total was not reliably better.",
     "note": "Rain/no-rain on the card: an hour is wet when >= hourlyWetShare of the source weight says precipitation, a day when >= dailyWetShare does; a source's day is wet when its daily total is >= dailyWetMm (needs dailyMinHours hours with an amount, else any precipitation hour). Current conditions keep 0.4 (not tested)."
   },
   "popCal": {

@@ -448,6 +448,37 @@ t('dailyCat with amounts: a source day is wet only from 0.2 mm in total (backtes
   assert.equal(dailyCat(partial, D, tz), 'lightRain');
 });
 
+t('dailyCat: the level of a snow day is its 24-hour amount, not its most severe hour (backtest #8)', () => {
+  const H = 3600e3;
+  const tz = 8 * 3600;
+  const day0 = Date.UTC(2026, 11, 22) - tz * 1000;
+  const D = '2026-12-22';
+  // hours 0..n-1 have {cat, precip}, the rest are dry and overcast
+  const day = (n, cat, precip) => Array.from({ length: 24 }, (_, h) =>
+    ({ t: day0 + h * H, cat: h < n ? cat : 'overcast', precip: h < n ? precip : 0 }));
+  // steady snow adds up: 12 h x 0.7 mm = 8.4 mm, whatever the hours are called
+  assert.equal(dailyCat(day(12, 'snow', 0.7), D, tz), 'heavySnow');
+  assert.equal(dailyCat(day(12, 'lightSnow', 0.7), D, tz), 'heavySnow');
+  // one moderate hour does not make a moderate day
+  assert.equal(dailyCat(day(1, 'snow', 0.6), D, tz), 'lightSnow');
+  // the limits belong to the higher level: 2.5, 5 and 10 mm (sums of tenths must not fall short)
+  assert.equal(dailyCat(day(24, 'lightSnow', 0.1), D, tz), 'lightSnow');
+  assert.equal(dailyCat(day(5, 'lightSnow', 0.5), D, tz), 'snow');
+  assert.equal(dailyCat(day(10, 'lightSnow', 0.5), D, tz), 'heavySnow');
+  assert.equal(dailyCat(day(20, 'lightSnow', 0.5), D, tz), 'blizzard');
+  // rain that fell before the snow does not count towards the snow level
+  const mixed = day(3, 'lightRain', 2);
+  for (const h of [20, 21]) Object.assign(mixed[h], { cat: 'snow', precip: 0.5 });
+  assert.equal(dailyCat(mixed, D, tz), 'lightSnow');
+  // rain keeps its most severe hour; sleet is no snow level
+  assert.equal(dailyCat(day(12, 'lightRain', 3), D, tz), 'lightRain');
+  assert.equal(dailyCat(day(12, 'sleet', 1), D, tz), 'sleet');
+  // too few amounts → the most severe hour, as before
+  const partial = day(12, 'snow', 0.7);
+  for (let h = 0; h < 6; h++) delete partial[h].precip;
+  assert.equal(dailyCat(partial, D, tz), 'snow');
+});
+
 t('fromWmo: the small-amount codes 51/53/55 are light rain, not drizzle (backtest #5 section 5)', () => {
   for (const c of [51, 53, 55]) assert.equal(fromWmo(c), 'lightRain', `code ${c}`);
   assert.equal(fromWmo(56), 'freezing');
