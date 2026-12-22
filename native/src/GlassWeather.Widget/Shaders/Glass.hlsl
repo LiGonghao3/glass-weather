@@ -23,7 +23,8 @@ cbuffer Params : register(b0)
     float2 uHalf;         // card half size
     float2 uScale;        // jelly stretch
     float  uRadius, uBezel, uRefract, uDispersion;
-    float  uTint, uOpacity, uDark, _pad0;
+    float  uTint, uOpacity, uDark;
+    float  uTurns;        // crop pass: quarter turns of a rotated screen (ScreenRotation.cs)
 };
 
 Texture2D    tSrc   : register(t0);   // crop: duplicated output; blur: previous pass; glass: blurred
@@ -44,7 +45,12 @@ VSOut VS(uint id : SV_VertexID)
 float4 PS_Crop(VSOut i) : SV_Target
 {
     float2 uv = (uWinPosPhys + i.uv * uWinPhys) / uOutSize;
-    float3 c = tSrc.SampleLevel(sLin, clamp(uv, 0.0005, 0.9995), 0).rgb;
+    uv = clamp(uv, 0.0005, 0.9995);
+    // Windows hands out a rotated screen's image unrotated
+    if (uTurns == 1) uv = float2(uv.y, 1 - uv.x);
+    else if (uTurns == 2) uv = 1 - uv;
+    else if (uTurns == 3) uv = float2(1 - uv.y, uv.x);
+    float3 c = tSrc.SampleLevel(sLin, uv, 0).rgb;
     return float4(lerp(float3(0.16, 0.18, 0.22), c, uHasSrc), 1);
 }
 

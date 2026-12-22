@@ -2,13 +2,14 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using GlassWeather.Core;
+using GlassWeather.Core.Storage;
 using SharpGen.Runtime;
 using Vortice.DXGI;
 using static GlassWeather.Widget.Native;
 
 namespace GlassWeather.Widget;
 
-internal sealed class GraphicsHost(WidgetWindow window, CardState card, WidgetOptions options, Action<string> log) : IDisposable
+internal sealed class GraphicsHost(WidgetWindow window, CardState card, WidgetOptions options, Action<string> log, Action<Exception> failed) : IDisposable
 {
     [DllImport("kernel32")] private static extern uint WaitForSingleObjectEx(nint handle, uint ms, bool alertable);
 
@@ -37,6 +38,7 @@ internal sealed class GraphicsHost(WidgetWindow window, CardState card, WidgetOp
         catch (Exception ex)
         {
             log("Graphics initialization failed: " + ex);
+            failed(ex);
             Environment.ExitCode = 1;
         }
         finally { if (!shutdown.IsCancellationRequested) window.Close(); }
@@ -55,7 +57,7 @@ internal sealed class GraphicsHost(WidgetWindow window, CardState card, WidgetOp
             rect = new RECT { Left = at.X, Top = at.Y, Right = at.X + rect.Width * scale, Bottom = at.Y + rect.Height * scale };
         }
         using var renderer = new GlassRenderer(adapter?.Adapter, window.Hwnd, rect.Width, rect.Height);
-        if (options.Backdrop != null) renderer.SetBackdrop(options.Backdrop);
+        if (options.Backdrop != null) renderer.SetBackdrop(options.Backdrop, options.BackdropTurns);
         var overflows = new List<string>();
         renderer.Overflows = overflows;
         foreach (var expanded in new[] { false, true })
@@ -63,8 +65,8 @@ internal sealed class GraphicsHost(WidgetWindow window, CardState card, WidgetOp
             card.SetExpanded(expanded, immediate: true);
             var shot = Path.Combine(path, expanded ? "expanded.bmp" : "compact.bmp");
             renderer.Render(card, window.View, rect, null, scale, window.Style, Stopwatch.GetTimestamp(), 1, shot, out var panel);
-            if (expanded && panel.MaxVertical > 0)
-                renderer.Render(card, window.View with { Vertical = panel.MaxVertical }, rect, null, scale, window.Style,
+            if (expanded && panel.MaxVertical(card.OpenH) > 0)
+                renderer.Render(card, window.View with { Vertical = panel.MaxVertical(card.OpenH) }, rect, null, scale, window.Style,
                     Stopwatch.GetTimestamp(), 1, Path.Combine(path, "expanded-scrolled.bmp"), out _);
         }
         File.WriteAllLines(Path.Combine(path, "overflows.txt"), overflows.Distinct());
@@ -115,27 +117,28 @@ internal sealed class GraphicsHost(WidgetWindow window, CardState card, WidgetOp
     private void RenderWindow()
     {
         var failures = 0;
+        var repeats = new RepeatLog(log);
         while (!shutdown.IsCancellationRequested)
         {
             try
             {
                 while (!window.IsVisible && !shutdown.IsCancellationRequested) request.WaitOne();
                 if (shutdown.IsCancellationRequested) return;
-                RenderOutput(ref failures);
+                RenderOutput(ref failures, repeats.Write);
             }
             catch (SharpGenException ex)
             {
                 if (shutdown.IsCancellationRequested) return;
                 // Desktop changes and driver resets can invalidate the D3D device, swap chain and DXGI output together.
                 // Never give up: a driver reset, a long lock or an RDP session can take a while. Back off to 5 s.
-                log($"Rebuilding graphics after 0x{ex.ResultCode.Code:X8}");
+                repeats.Write($"Rebuilding graphics after 0x{ex.ResultCode.Code:X8}");
                 failures = Math.Min(failures + 1, 20);
                 shutdown.Token.WaitHandle.WaitOne(TimeSpan.FromMilliseconds(Math.Min(250 * failures, 5000)));
             }
         }
     }
 
-    private void RenderOutput(ref int failures)
+    private void RenderOutput(ref int failures, Action<string> repeated)
     {
         var rect = window.Rect;
         var monitor = MonitorFromPoint(AtCard(rect), MONITOR_DEFAULTTONEAREST);
@@ -143,7 +146,7 @@ internal sealed class GraphicsHost(WidgetWindow window, CardState card, WidgetOp
         using var binding = FindAdapter(AtCard(rect));
         using var renderer = new GlassRenderer(binding?.Adapter, window.Hwnd, rect.Width, rect.Height);
         using var capture = binding == null ? null
-            : new DesktopCapture(renderer.Device, renderer.Ctx, CaptureRect, Wake, log);
+            : new DesktopCapture(renderer.Device, renderer.Ctx, CaptureRect, Wake, repeated);
         if (capture != null)
         {
             capture.MaxFps = options.BackgroundFps;
@@ -173,6 +176,7 @@ internal sealed class GraphicsHost(WidgetWindow window, CardState card, WidgetOp
             var delta = (float)Math.Clamp(Stopwatch.GetElapsedTime(last, now).TotalSeconds, 1d / 240, .05);
             last = now;
             animating = card.Step(delta);
+            window.HeightChanged();
             var shot = Interlocked.Exchange(ref requestedShot, null);
             animating |= renderer.Render(card, window.View, rect, window.CaptureAllowed ? capture : null,
                 window.Scale, window.Style, now, delta, shot, out var panel);
@@ -185,7 +189,7 @@ internal sealed class GraphicsHost(WidgetWindow window, CardState card, WidgetOp
     private POINT AtCard(RECT rect) => new()
     {
         X = rect.Left + rect.Width / 2,
-        Y = rect.Top + (int)((CardState.PAD + card.TargetH / 2) * window.Scale)
+        Y = rect.Top + (int)((CardState.PAD + card.CardH / 2) * window.Scale)   // the height now: an opening card is still on its way up
     };
 
     private RECT CaptureRect()
@@ -202,6 +206,8 @@ internal sealed class GraphicsHost(WidgetWindow window, CardState card, WidgetOp
 
     private static OutputBinding? FindAdapter(POINT pt)
     {
+        // the nearest one: the middle of a card hanging over the edge of the desktop is on no screen
+        var monitor = MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST);
         using var factory = DXGI.CreateDXGIFactory1<IDXGIFactory1>();
         for (uint a = 0; factory.EnumAdapters1(a, out var adapter).Success; a++)
         {
@@ -210,8 +216,7 @@ internal sealed class GraphicsHost(WidgetWindow window, CardState card, WidgetOp
                 using (output)
                 {
                     var d = output.Description;
-                    var r = d.DesktopCoordinates;
-                    if (d.AttachedToDesktop && pt.X >= r.Left && pt.X < r.Right && pt.Y >= r.Top && pt.Y < r.Bottom)
+                    if (d.AttachedToDesktop && d.Monitor == monitor)
                         return new(adapter, output.QueryInterface<IDXGIOutput1>());
                 }
             }

@@ -189,6 +189,20 @@ internal static class Ui
         return rows;
     }
 
+    /// <summary>Lets a row fade, then closes the gap; the caller removes it (or rebuilds the list) afterwards.</summary>
+    public static Task FadeOut(FrameworkElement row)
+    {
+        if (row.ActualHeight <= 0 || !SystemParameters.ClientAreaAnimation) return Task.CompletedTask;
+        var done = new TaskCompletionSource();
+        row.IsHitTestVisible = false;
+        row.ClipToBounds = true;
+        row.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, Motion.RemoveFade) { EasingFunction = Motion.FastOutEase });
+        var close = new DoubleAnimation(row.ActualHeight, 0, Motion.RemoveClose) { BeginTime = Motion.RemoveCloseDelay, EasingFunction = Motion.FastOutEase };
+        close.Completed += (_, _) => done.TrySetResult();
+        row.BeginAnimation(FrameworkElement.HeightProperty, close);
+        return done.Task;
+    }
+
     /// <summary>Adds a row to a group, with a divider above every row but the first.</summary>
     public static T Add<T>(StackPanel group, T content, Thickness? padding = null) where T : UIElement
     {

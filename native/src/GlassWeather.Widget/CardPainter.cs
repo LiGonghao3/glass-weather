@@ -486,17 +486,17 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
                 var x = 24 * Ease(shift, .2f, .8f, .2f, 1) * view.Direction;
                 var alpha = Ease(fade, .25f, .1f, .25f, 1);
                 DrawPage(previous, view with { Vertical = 0, Horizontal = 0, Hover = false, DotsHover = false, ButtonHover = CardAction.None },
-                    transform, h, -x, 1 - alpha, now, 0);
-                DrawPage(current, view, transform, h, 24 * view.Direction - x, alpha, now, dt);
+                    transform, h, state.OpenH, -x, 1 - alpha, now, 0);
+                DrawPage(current, view, transform, h, state.OpenH, 24 * view.Direction - x, alpha, now, dt);
             }
             else
             {
                 previous.Dispose();
                 previous = null;
-                DrawPage(current, view, transform, h, 0, 1, now, dt);
+                DrawPage(current, view, transform, h, state.OpenH, 0, 1, now, dt);
             }
         }
-        else DrawPage(current, view, transform, h, 0, 1, now, dt);
+        else DrawPage(current, view, transform, h, state.OpenH, 0, 1, now, dt);
 
         context.Transform = transform;
         DrawToast(view, h, now);
@@ -504,7 +504,7 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
         return animated;
     }
 
-    private void DrawPage(PageTexture page, CardView view, Matrix3x2 transform, float height, float shift, float opacity, long now, float dt)
+    private void DrawPage(PageTexture page, CardView view, Matrix3x2 transform, float height, float openHeight, float shift, float opacity, long now, float dt)
     {
         if (opacity <= 0) return;
         context.Transform = Matrix3x2.CreateTranslation(shift, 0) * transform;
@@ -518,7 +518,7 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
             Svg("chevron", 165, 162, 10, opacity * hoverArrow * .5f, arrowRotate * MathF.PI);
         }
         if (height <= CompactHeight || panelOpacity == 0) return;
-        var top = CompactHeight - Math.Clamp(view.Vertical, 0, page.Geometry.MaxVertical);
+        var top = CompactHeight - Math.Clamp(view.Vertical, 0, page.Geometry.MaxVertical(openHeight));
         var panelAlpha = opacity * panelOpacity;
         context.PushAxisAlignedClip(new Rect(0, CompactHeight, Width, height - CompactHeight), AntialiasMode.Aliased);
         Blit(panel, 0, top, panelAlpha);

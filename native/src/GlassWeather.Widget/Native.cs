@@ -103,8 +103,13 @@ internal static unsafe class Native
     public static short LoWord(nint v) => (short)(v & 0xFFFF);
     public static short HiWord(nint v) => (short)((v >> 16) & 0xFFFF);
 
+    // GW_DEBUG_WORKAREA=left,top,right,bottom (debug only): behave as on a screen with this work area
+    private static readonly int[]? DebugWorkArea = Environment.GetEnvironmentVariable("GW_DEBUG_WORKAREA") is { Length: > 0 } text
+        ? Array.ConvertAll(text.Split(','), int.Parse) : null;
+
     public static RECT WorkAreaAt(POINT p)
     {
+        if (DebugWorkArea is [var left, var top, var right, var bottom]) return new() { Left = left, Top = top, Right = right, Bottom = bottom };
         var mi = new MONITORINFO { cbSize = (uint)sizeof(MONITORINFO) };
         GetMonitorInfo(MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST), ref mi);
         return mi.rcWork;

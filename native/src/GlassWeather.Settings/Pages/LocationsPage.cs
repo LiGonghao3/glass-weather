@@ -190,15 +190,7 @@ internal sealed class LocationsPage(SettingsContext ctx) : Page(ctx)
     private Task FadeOutRow(string id)
     {
         var row = rowGroup?.Children.OfType<Border>().FirstOrDefault(b => b.Child is FrameworkElement { Tag: string t } && t == id);
-        if (row == null || row.ActualHeight <= 0 || !SystemParameters.ClientAreaAnimation) return Task.CompletedTask;
-        var done = new TaskCompletionSource();
-        row.IsHitTestVisible = false;
-        row.ClipToBounds = true;
-        row.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, Motion.RemoveFade) { EasingFunction = Motion.FastOutEase });
-        var close = new DoubleAnimation(row.ActualHeight, 0, Motion.RemoveClose) { BeginTime = Motion.RemoveCloseDelay, EasingFunction = Motion.FastOutEase };
-        close.Completed += (_, _) => done.TrySetResult();
-        row.BeginAnimation(FrameworkElement.HeightProperty, close);
-        return done.Task;
+        return row == null ? Task.CompletedTask : FadeOut(row);
     }
 
     private async Task DoSearch()

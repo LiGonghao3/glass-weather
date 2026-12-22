@@ -3,6 +3,8 @@ using Vortice.Direct3D11;
 using Vortice.DXGI;
 using Vortice.Mathematics;
 using Vortice;
+using GlassWeather.Core.Display;
+using GlassWeather.Core.Storage;
 using static GlassWeather.Widget.Native;
 
 namespace GlassWeather.Widget;
@@ -20,7 +22,7 @@ internal sealed class DesktopCapture : IDisposable
     readonly Func<RECT> _interest;          // desktop rect (physical) whose changes matter
     readonly Action _changed;
     readonly Thread _thread;
-    readonly ManualResetEventSlim _enabled = new(false);
+    readonly ManualResetEventSlim _enabled = new(false), _stopping = new(false);
     readonly Action<string> _log;
     volatile bool _stop;
 
@@ -33,6 +35,7 @@ internal sealed class DesktopCapture : IDisposable
     public ID3D11Texture2D? Copy { get; private set; }
     public ID3D11ShaderResourceView? CopySrv { get; private set; }
     public RECT OutputRect { get; private set; }   // desktop coordinates of the duplicated output
+    public int Turns { get; private set; }        // a rotated screen: its image comes unrotated (ScreenRotation)
     public bool HasFrame { get; private set; }
 
     // stats (read by the logger)
@@ -52,6 +55,7 @@ internal sealed class DesktopCapture : IDisposable
         _output = output;
         var rect = output.Description.DesktopCoordinates;
         OutputRect = new RECT { Left = rect.Left, Top = rect.Top, Right = rect.Right, Bottom = rect.Bottom };
+        Turns = Math.Max(0, (int)output.Description.Rotation - 1);   // DXGI_MODE_ROTATION: 0 unspecified, 1 identity, 2 = 90° ...
         _thread.Start();
     }
 
@@ -63,6 +67,14 @@ internal sealed class DesktopCapture : IDisposable
 
     void Run()
     {
+        // The desktop can be out of reach for hours (a remote session, an exclusive full-screen game): wait longer after
+        // each failure, and don't write the same line each time (_log is a RepeatLog).
+        var failures = 0;
+        void Retry(string message)
+        {
+            _log(message);
+            _stopping.Wait(RepeatLog.RetryDelay(++failures));
+        }
         while (!_stop)
         {
             if (!_enabled.IsSet)
@@ -75,16 +87,19 @@ internal sealed class DesktopCapture : IDisposable
             if (_dup == null)
             {
                 try { _dup = _output!.DuplicateOutput(_dev); _needFull = true; }
-                catch (Exception e) { _log("Desktop duplication unavailable: " + e.Message); Thread.Sleep(500); continue; }
+                catch (Exception e) { Retry("Desktop duplication unavailable: " + e.Message); continue; }
             }
 
             var r = _dup.AcquireNextFrame(500, out var info, out var res);
-            if (r.Code == Vortice.DXGI.ResultCode.WaitTimeout.Code) { Timeouts++; continue; }
+            if (r.Code == Vortice.DXGI.ResultCode.WaitTimeout.Code) { Timeouts++; failures = 0; continue; }
             if (r.Failure)
             {
-                Lost++; _log($"Desktop duplication lost (0x{r.Code:X8}).");
-                _dup.Dispose(); _dup = null; Thread.Sleep(200); continue;
+                Lost++;
+                _dup.Dispose(); _dup = null;
+                Retry($"Desktop duplication lost (0x{r.Code:X8}).");
+                continue;
             }
+            failures = 0;
             try
             {
                 if (info.LastPresentTime == 0) continue;     // pointer-only update
@@ -126,7 +141,8 @@ internal sealed class DesktopCapture : IDisposable
         var desc = tex.Description;
         var I = _interest();
         // interest rect relative to the output, grown a bit (refraction samples up to ~26 px beyond the card)
-        int ix0 = I.Left - OutputRect.Left - 64, iy0 = I.Top - OutputRect.Top - 64, ix1 = I.Right - OutputRect.Left + 64, iy1 = I.Bottom - OutputRect.Top + 64;
+        var (ix0, iy0, ix1, iy1) = ScreenRotation.ToImage(I.Left - OutputRect.Left - 64, I.Top - OutputRect.Top - 64,
+            I.Right - OutputRect.Left + 64, I.Bottom - OutputRect.Top + 64, OutputRect.Width, OutputRect.Height, Turns);
         bool hit(int l, int t, int rr, int b) => l < ix1 && rr > ix0 && t < iy1 && b > iy0;
 
         _mt.Enter();
@@ -178,9 +194,11 @@ internal sealed class DesktopCapture : IDisposable
     public void Dispose()
     {
         _stop = true;
+        _stopping.Set();
         _enabled.Set();
         _thread.Join();
         _enabled.Dispose();
+        _stopping.Dispose();
         _dup?.Dispose(); CopySrv?.Dispose(); Copy?.Dispose(); _mt.Dispose();
     }
 }

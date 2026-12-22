@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
+using GlassWeather.Core.Display;
 using Vortice.D3DCompiler;
 using Vortice.Direct2D1;
 using Vortice.Direct3D;
@@ -20,7 +21,7 @@ struct GlassParams
     public Vector2 Win, Center;
     public Vector2 Half, Scale;
     public float Radius, Bezel, Refract, Dispersion;
-    public float Tint, Opacity, Dark, Pad0;
+    public float Tint, Opacity, Dark, Turns;
 }
 
 // D3D11 + DirectComposition renderer for one window. Glass passes are the WebGL pipeline ported 1:1
@@ -48,7 +49,7 @@ internal sealed class GlassRenderer : IDisposable
     private (int X, int Y, int W, int H, float Blur, nint Surface, long Time)? backdrop;
 
     // --shot --backdrop: a picture instead of the desktop
-    private (ID3D11Texture2D Tex, ID3D11ShaderResourceView Srv, byte[] Px, int W, int H)? picture;
+    private (ID3D11Texture2D Tex, ID3D11ShaderResourceView Srv, byte[] Px, int W, int H, int Turns)? picture;
 
     // Direct2D / DirectWrite for the card text
     readonly ID2D1Factory1 _d2dFactory;
@@ -106,8 +107,9 @@ internal sealed class GlassRenderer : IDisposable
         _dcomp.Commit().CheckError();
     }
 
-    /// <summary>Screenshots only: refracts this uncompressed 24-bit BMP instead of the desktop.</summary>
-    public void SetBackdrop(string path)
+    /// <summary>Screenshots only: refracts this uncompressed 24-bit BMP instead of the desktop. With turns, the GPU gets it
+    /// the way Windows hands out a rotated screen; the result must look the same (native/README.md, --backdrop-turns).</summary>
+    public void SetBackdrop(string path, int turns = 0)
     {
         var file = File.ReadAllBytes(path);
         int offset = BitConverter.ToInt32(file, 10), w = BitConverter.ToInt32(file, 18), h = BitConverter.ToInt32(file, 22);
@@ -121,11 +123,23 @@ internal sealed class GlassRenderer : IDisposable
                 int from = offset + (h - 1 - y) * row + x * 3, to = (y * w + x) * 4;   // BMP rows are bottom-up
                 px[to] = file[from]; px[to + 1] = file[from + 1]; px[to + 2] = file[from + 2]; px[to + 3] = 255;
             }
-        var tex = Device.CreateTexture2D(new Texture2DDescription(Format.B8G8R8A8_UNorm, (uint)w, (uint)h, 1, 1, BindFlags.ShaderResource));
-        Ctx.UpdateSubresource(px, tex, 0, (uint)w * 4, 0);
+        var (tw, th) = turns % 2 == 0 ? (w, h) : (h, w);
+        var image = px;
+        if (turns != 0)
+        {
+            image = new byte[px.Length];
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    var (tx, ty, _, _) = ScreenRotation.ToImage(x, y, x + 1, y + 1, w, h, turns);
+                    px.AsSpan((y * w + x) * 4, 4).CopyTo(image.AsSpan((ty * tw + tx) * 4));
+                }
+        }
+        var tex = Device.CreateTexture2D(new Texture2DDescription(Format.B8G8R8A8_UNorm, (uint)tw, (uint)th, 1, 1, BindFlags.ShaderResource));
+        Ctx.UpdateSubresource(image, tex, 0, (uint)tw * 4, 0);
         picture?.Srv.Dispose(); picture?.Tex.Dispose();
         backdrop = null;   // a new view may get the old one's address
-        picture = (tex, Device.CreateShaderResourceView(tex), px, w, h);
+        picture = (tex, Device.CreateShaderResourceView(tex), px, w, h, turns);
     }
 
     void CreateSwapChain(int w, int h)
@@ -220,6 +234,7 @@ internal sealed class GlassRenderer : IDisposable
                 WinPosPhys = new Vector2(win.Left - outRect.Left, win.Top - outRect.Top),
                 OutSize = new Vector2(Math.Max(1, outRect.Width), Math.Max(1, outRect.Height)),
                 WinPhys = new Vector2(_w, _h), HasSrc = screen != null ? 1 : 0, DpiScale = scale,
+                Turns = picture?.Turns ?? capture?.Turns ?? 0,
             };
             float sigma = style.Blur * scale * 0.5f;
             var key = (win.Left - outRect.Left, win.Top - outRect.Top, _w, _h, sigma,

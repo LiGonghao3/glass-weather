@@ -4,15 +4,25 @@
     "zh": "小组件不会出现在截图和屏幕共享里。",
     "en": "The widget doesn't appear in screenshots or screen sharing."
   },
+  "about.crash": {
+    "where": "Settings -> About page, row shown after the program crashed",
+    "zh": "上次意外退出",
+    "en": "Last crash"
+  },
+  "about.crash.question": {
+    "where": "First line of that GitHub issue, for the user to answer",
+    "zh": "崩溃前你在做什么？",
+    "en": "What were you doing before the crash?"
+  },
+  "about.crash.report": {
+    "where": "Settings -> About page, button: opens a new GitHub issue with the crash filled in",
+    "zh": "反馈",
+    "en": "Report"
+  },
   "about.group.data": {
     "where": "Settings -> About page",
     "zh": "数据来源",
     "en": "Data sources"
-  },
-  "about.hotkey": {
-    "where": "Settings -> About page",
-    "zh": "显示或隐藏小组件",
-    "en": "Show or hide the widget"
   },
   "about.update": {
     "where": "Settings -> About page, row label for app updates",
@@ -617,6 +627,23 @@
     "where": "Widget -> Compact precipitation summary line",
     "zh": "未来 12 小时降水概率较低",
     "en": "Rain unlikely in the next 12 hours"
+  },
+  "card.nowcast.easing": {
+    "where": "Widget -> Compact precipitation summary line, while it is raining or snowing now",
+    "zh": "{what}可能在 {h} 点前后停",
+    "en": "{what} may stop around {h}:00",
+    "placeholders": [
+      "{what}",
+      "{h}"
+    ]
+  },
+  "card.nowcast.lasting": {
+    "where": "Widget -> Compact precipitation summary line, while it is raining or snowing now",
+    "zh": "未来 12 小时可能持续有{what}",
+    "en": "{what} likely for the next 12 hours",
+    "placeholders": [
+      "{what}"
+    ]
   },
   "card.nowcast.maybe": {
     "where": "Widget -> Compact precipitation summary line",
@@ -1249,6 +1276,24 @@
     "where": "Settings -> General page",
     "zh": "小组件",
     "en": "Widget"
+  },
+  "gen.hotkey": {
+    "where": "Settings -> General page, widget group, row label of the shortcut list",
+    "zh": "显示或隐藏小组件",
+    "en": "Show or hide the widget"
+  },
+  "gen.hotkey.none": {
+    "where": "Settings -> General page, last entry of the shortcut list: no shortcut",
+    "zh": "无",
+    "en": "None"
+  },
+  "gen.hotkey.taken": {
+    "where": "Settings -> General page, below the shortcut list after choosing one that is taken",
+    "zh": "{hotkey} 已被其他程序占用",
+    "en": "{hotkey} is used by another program",
+    "placeholders": [
+      "{hotkey}"
+    ]
   },
   "gen.import": {
     "where": "Settings -> General page",
@@ -2435,6 +2480,16 @@
     "placeholders": [
       "{n}"
     ]
+  },
+  "tray.crash.text": {
+    "where": "Widget -> Windows notification at the start after a crash; clicking it opens Settings -> About",
+    "zh": "点击反馈",
+    "en": "Click to report"
+  },
+  "tray.crash.title": {
+    "where": "Widget -> Windows notification at the start after a crash",
+    "zh": "Glass Weather 上次意外退出",
+    "en": "Glass Weather closed unexpectedly"
   },
   "tray.hint": {
     "where": "Widget -> First-run tray balloon notification",

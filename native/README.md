@@ -12,7 +12,7 @@
 | `tools/install.ps1` | 开发用：发布并安装到 `%LOCALAPPDATA%\Programs\GlassWeather.Native`，重启小组件（不经过安装包，不会自动更新） |
 | `tools/release.ps1` | 用 Velopack 打包安装包、免安装 zip 和更新包；加 `-Publish` 打标签并发布 GitHub Release（见下文「发布新版本」） |
 | `tools/golden/make-golden.js` | 用 `src/core`（Node 参考引擎）生成对照数据 |
-| `tools/settings-shot` | 把设置窗口整页渲染成 PNG，支持 `--page=locations\|sources\|appearance\|general\|about`、`--lang=<代码>` 和 `--scale=2`（200% 清晰度） |
+| `tools/settings-shot` | 把设置窗口整页渲染成 PNG，支持 `--page=locations\|sources\|appearance\|general\|about`、`--lang=<代码>`、`--click=<按钮的文案键>`（先点这个按钮）和 `--scale=2`（200% 清晰度） |
 | `tools/widget-preview.mjs` | 生成 `--preview` 用的演示天气 |
 
 ## 构建、测试、安装
@@ -96,11 +96,12 @@ $widget = (Resolve-Path 'native/src/GlassWeather.Widget/bin/Release/net10.0-wind
 运行中再次启动并传 `--show`、`--hide`、`--expanded=on|off`、`--layer=desktop|top`、`--position-locked=on|off`、
 `--click-through=on|off`、`--reset-position`、`--snapshot`（把当前画面存成配置目录下的 `widget.bmp`）会转给已在运行的实例。
 `--menu=card|tray` 打开对应的右键菜单（调试用，不因失去焦点而关闭）；`--exit-after=30` 30 秒后退出；`--preview --shot=<目录>`（可加 `--lang=<代码>` 切换预览语言）用演示数据离屏输出紧凑、展开和展开到底的 BMP 及 `overflows.txt` 溢出检查报告；不加 `--preview`，就用 `--profile` 目录里的配置和天气缓存（检查真实数据的显示时用）。
-`--shot` 再加 `--backdrop=<24 位 BMP>`，会把这张图当作桌面，按 200% 渲染带折射的玻璃，`--pos=x,y` 是卡片窗口在图里的位置；`--profile` 目录里有 `preview.json` 时，`--preview` 用它代替内置的演示数据。`--film=<json>` 按固定时间步逐帧渲染拖动和展开（格式见 `GraphicsHost.RenderFilm`），用来做动图。README 的截图和动图就是这样生成的：`python design/tools/readme-shots.py`（中文、英文各一套）。
-调试时设环境变量 `GW_DEBUG_NO_EXCLUDE=1`，窗口就不会从截图里排除（此时玻璃会采到自己，只用于截屏检查）。
+`--shot` 再加 `--backdrop=<24 位 BMP>`，会把这张图当作桌面，按 200% 渲染带折射的玻璃，`--pos=x,y` 是卡片窗口在图里的位置；`--profile` 目录里有 `preview.json` 时，`--preview` 用它代替内置的演示数据。`--film=<json>` 按固定时间步逐帧渲染拖动和展开（格式见 `GraphicsHost.RenderFilm`），用来做动图。`--backdrop-turns=1|2|3` 把同一张图按竖放、倒放的显示器那样交给显卡，结果必须和不加时逐像素相同（检查 `PS_Crop` 的旋转）。README 的截图和动图就是这样生成的：`python design/tools/readme-shots.py`（中文、英文各一套）。
+调试时设环境变量 `GW_DEBUG_NO_EXCLUDE=1`，窗口就不会从截图里排除（此时玻璃会采到自己，只用于截屏检查）。`GW_DEBUG_WORKAREA=左,上,右,下` 模拟这么大的屏幕可用区域，用来检查矮屏上的展开。`--crash=start|ui|thread|native`（只在有 `--profile` 时生效）让程序以这种方式崩溃，用来检查崩溃反馈。
 
 ## 数据
 
 `%APPDATA%\glass-weather`：`config.json`（原子写入，留 `.bak`，损坏时改名保留并从备份恢复；含 `language` 和 `units`，默认 `auto`）、`weather-cache.json`（融合结果，含每个地点的海拔）、
-`sources-cache.json`（各源最近一次的原始结果）、`minutely-na.json`（没有分钟降水的地点）、`bias\<机场>.json`（本地学习，状态版本 2）、`native.log`（上限 1 MB）。窗口位置存在 `nativePosition`（物理像素和 DPI）。
+`sources-cache.json`（各源最近一次的原始结果）、`minutely-na.json`（没有分钟降水的地点）、`bias\<机场>.json`（本地学习，状态版本 2）、`native.log`（上限 1 MB）、`crash.json`（最近一次崩溃，见下）、`running.json`（运行标记，正常退出时删除）。窗口位置存在 `nativePosition`（物理像素和 DPI）。
+崩溃反馈（`Core/Storage/CrashReport.cs`）：托管异常由两个程序自己写进 `crash.json`；驱动等原生崩溃程序来不及记，下次启动时发现 `running.json` 还在，就按进程号去 Windows 应用程序日志里找（`WindowsCrashLog`，事件 1000 和 1026），找不到说明是关机、结束进程或更新，不算崩溃。小组件启动 3 秒后用托盘通知提示一次；启动就失败时直接打开「关于」页。同一版本的同一种崩溃只提示一次，反馈过就不再出现（只有 GitHub 一条路，2026-12-23 用户决定，不提供复制）；14 天后作废。不记异常消息，因为里面可能有地点、网址或路径。
 和风 Key 用 DPAPI（当前用户）加密，格式 `dpapi-u:`；旧版留下的 `dpapi:` 格式会在启动时自动转存一次。

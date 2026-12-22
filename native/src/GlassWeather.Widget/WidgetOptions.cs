@@ -24,7 +24,10 @@ internal sealed record WidgetOptions(string Profile, bool Isolated, bool Preview
     public IReadOnlyList<string> Unknown { get; init; } = [];
     public string? Menu { get; init; }   // --menu=card|tray (debug): open that context menu
     public string? Backdrop { get; init; }   // --backdrop=<24-bit .bmp> (with --shot): render the glass over this picture
+    public int BackdropTurns { get; init; }   // --backdrop-turns=1|2|3: hand it over like a screen rotated by 90°, 180°, 270°
     public string? Film { get; init; }   // --film=<json> (with --shot): render an animation frame by frame (GraphicsHost.RenderFilm)
+    // --crash=start|ui|thread|native (debug, only with --profile): end the program that way, to test CrashReport
+    public string? Crash { get; init; }
     public string? Language { get; init; }   // --lang=<code> (preview/shot): override interface language
     // sent by the settings window to the running widget: --check-update, --apply-update (update and restart), --quit (uninstall)
     public bool CheckUpdate { get; init; }
@@ -38,9 +41,9 @@ internal sealed record WidgetOptions(string Profile, bool Isolated, bool Preview
         bool preview = false, reset = false, snapshot = false;
         Layer? layer = null;
         POINT? position = null;
-        int fps = 60, exitAfter = 0;
+        int fps = 60, exitAfter = 0, turns = 0;
         var unknown = new List<string>();
-        string? menu = null, language = null, backdrop = null, film = null;
+        string? menu = null, language = null, backdrop = null, film = null, crash = null;
         bool checkUpdate = false, applyUpdate = false, quit = false;
         foreach (var arg in args)
         {
@@ -78,6 +81,8 @@ internal sealed record WidgetOptions(string Profile, bool Isolated, bool Preview
                     break;
                 case "--menu": menu = value is "tray" ? "tray" : "card"; break;
                 case "--backdrop": backdrop = FullPath(option, value); break;
+                case "--backdrop-turns": turns = value is "1" or "2" or "3" ? value[0] - '0' : throw new ArgumentException("--backdrop-turns expects 1, 2 or 3"); break;
+                case "--crash": crash = value; break;
                 case "--film": film = FullPath(option, value); break;
                 case "--lang": language = value.Length > 0 ? value : null; break;
                 case "--check-update": checkUpdate = true; break;
@@ -90,7 +95,7 @@ internal sealed record WidgetOptions(string Profile, bool Isolated, bool Preview
         if ((preview || shots != null) && profile == null) throw new ArgumentException("--preview and --shot require --profile");
         return new(profile ?? Installation.DefaultProfile,
             profile != null, preview, shots, snapshot, show, layer, locked, pass, reset, expanded, position, fps, exitAfter)
-        { Unknown = unknown, Menu = menu, Language = language, Backdrop = backdrop, Film = film, CheckUpdate = checkUpdate, ApplyUpdate = applyUpdate, Quit = quit };
+        { Unknown = unknown, Menu = menu, Language = language, Backdrop = backdrop, BackdropTurns = turns, Film = film, Crash = profile != null ? crash : null, CheckUpdate = checkUpdate, ApplyUpdate = applyUpdate, Quit = quit };
     }
 
     public static Layer ReadLayer(string? layer) => layer switch

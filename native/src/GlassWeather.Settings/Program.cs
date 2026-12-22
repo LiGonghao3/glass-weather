@@ -20,6 +20,13 @@ internal static class Program
         // the uninstall dialog may open while the settings window is already open
         using var singleton = new Mutex(true, @"Local\GlassWeather.Settings." + id + (uninstall ? ".uninstall" : ""), out var first);
         if (!first) return 0;
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+        {
+            if (e.ExceptionObject is not Exception error) return;
+            CrashReport.From(error, "settings", DateTimeOffset.Now).Save(profile);
+            try { new NativeLog(profile).AppendAsync("Settings crashed: " + error).GetAwaiter().GetResult(); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        };
         try
         {
             using var config = ConfigStore.OpenAsync(profile, cleanTemps: false).GetAwaiter().GetResult();

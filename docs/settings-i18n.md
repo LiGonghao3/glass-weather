@@ -148,7 +148,7 @@
 ### 3.5 关于
 
 - Glass Weather {版本}
-- 快捷键：Ctrl+Alt+W 显示或隐藏
+- 快捷键（2026-12-23 移到「通用」→「小组件」，可选组合或「无」）
 - 数据来源：Open-Meteo（CC BY 4.0）、OpenStreetMap（© OpenStreetMap contributors，ODbL）、NOAA / NWS、DWD（经 Bright Sky）、香港天文台、和风天气、各国气象部门的 CAP 预警。每项带链接。
 - 「小组件不会出现在截图和屏幕共享里。」
 

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
@@ -21,10 +22,10 @@ internal sealed class GeneralPage(SettingsContext ctx) : Page(ctx)
 
     private readonly ComboBox language = new() { MinWidth = 180 };
     private readonly ComboBox temp = new() { MinWidth = 150 }, wind = new() { MinWidth = 150 }, pressure = new() { MinWidth = 150 };
-    private readonly ComboBox layer = new() { MinWidth = 150 };
+    private readonly ComboBox layer = new() { MinWidth = 150 }, hotkey = new() { MinWidth = 150 };
     private CheckBox locked = null!, clickThrough = null!, fade = null!, autostart = null!, startMenu = null!, desktop = null!;
     private readonly TextBlock clickThroughNote = Hint(Tr.T("gen.clickThrough.onlyTop"));
-    private readonly TextBlock startupStatus = StatusLine(), dataStatus = StatusLine();
+    private readonly TextBlock hotkeyStatus = StatusLine(), startupStatus = StatusLine(), dataStatus = StatusLine();
 
     protected override void Build(StackPanel page)
     {
@@ -75,6 +76,11 @@ internal sealed class GeneralPage(SettingsContext ctx) : Page(ctx)
         clickThrough.Click += async (_, _) => await Ctx.Safe(() => Ctx.Save(new { clickThrough = clickThrough.IsChecked == true }));
         Add(g, Setting(Tr.T("gen.fade"), fade, indent: 20));
         fade.Click += async (_, _) => await Ctx.Safe(() => Ctx.Save(new { glass = new { fadeLocked = fade.IsChecked == true } }, render: false));
+
+        foreach (var h in Hotkey.All) hotkey.Items.Add(new ComboBoxItem { Content = h.Label, Tag = h.Id });
+        hotkey.Items.Add(new ComboBoxItem { Content = Tr.T("gen.hotkey.none"), Tag = Hotkey.None });
+        Add(g, Setting(Tr.T("gen.hotkey"), hotkey, hotkeyStatus));
+        hotkey.SelectionChanged += async (_, _) => { if (!Ctx.Rendering && Value(hotkey) is { } v) await Ctx.Safe(() => SetHotkey(v)); };
 
         // ---- startup
         g = Group(page, Tr.T("gen.group.startup"));
@@ -157,6 +163,7 @@ internal sealed class GeneralPage(SettingsContext ctx) : Page(ctx)
         // "normal" was removed (2026-11-21); an old config with it behaves as desktop
         var top = Cfg.Text("layer") == "top";
         Select(layer, top ? "top" : "desktop");
+        Select(hotkey, Hotkey.From(Cfg.Text("hotkey"))?.Id ?? Hotkey.None);
         locked.IsChecked = Cfg.Flag("positionLocked");
         clickThrough.IsChecked = Cfg.Flag("clickThrough");
         clickThrough.IsEnabled = top;
@@ -167,6 +174,26 @@ internal sealed class GeneralPage(SettingsContext ctx) : Page(ctx)
         startMenu.IsChecked = File.Exists(ShortcutPath("startmenu"));
         desktop.IsChecked = File.Exists(ShortcutPath("desktop"));
     });
+
+    [DllImport("user32")] private static extern bool RegisterHotKey(nint window, int id, uint modifiers, uint key);
+    [DllImport("user32")] private static extern bool UnregisterHotKey(nint window, int id);
+
+    // Tried out here first: the widget registers it a moment after the save, and could not say that another program has it.
+    private async Task SetHotkey(string id)
+    {
+        if (Hotkey.From(id) is { } wanted && wanted != Hotkey.From(Cfg.Text("hotkey")))
+        {
+            if (!RegisterHotKey(0, 1, wanted.Modifiers, wanted.Key))
+            {
+                Render();
+                Status(hotkeyStatus, Tr.T("gen.hotkey.taken", ("hotkey", wanted.Label)), "Err");
+                return;
+            }
+            UnregisterHotKey(0, 1);
+        }
+        Status(hotkeyStatus, "", "Fg");
+        await Ctx.Save(new { hotkey = id });
+    }
 
     // ---- autostart and shortcuts; never touched for a test profile
     private bool Isolated => !Installation.SameFolder(Ctx.Config.Profile, Installation.DefaultProfile);

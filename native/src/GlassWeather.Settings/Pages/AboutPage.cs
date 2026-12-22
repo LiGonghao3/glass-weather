@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.IO;
-using System.Reflection;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
@@ -61,7 +60,7 @@ internal sealed class AboutPage(SettingsContext ctx) : Page(ctx)
         var appTitle = new TextBlock { Text = "Glass Weather", FontSize = Ramp.Subtitle, FontWeight = FontWeights.SemiBold };
         ApplyOpticalFont(appTitle, Ramp.Subtitle);
         head.Children.Add(appTitle);
-        head.Children.Add(Hint(Tr.T("about.version", ("v", Version()))));
+        head.Children.Add(Hint(Tr.T("about.version", ("v", CrashReport.AppVersion))));
         if (AppInstall.Kind != InstallKind.None)
         {
             // updates of the setup / portable copy: the widget checks and downloads (Updater), this row shows its state
@@ -72,10 +71,28 @@ internal sealed class AboutPage(SettingsContext ctx) : Page(ctx)
             autoUpdate.Click += async (_, _) => await Ctx.Safe(() => Ctx.Save(new { autoUpdate = autoUpdate.IsChecked == true }, render: false));
             Add(g, Setting(Tr.T("about.update.auto"), autoUpdate));
         }
-        Add(g, Setting(Tr.T("about.hotkey"), new TextBlock { Text = "Ctrl+Alt+W" }));
+        if (CrashReport.Read(Ctx.Config.Profile, DateTimeOffset.Now) is { Reported: false } crash) AddCrash(g, crash);
         Add(g, Wrap(Tr.T("about.capture"), Ramp.Body));
 
         credits = Group(page, Tr.T("about.group.data"));
+    }
+
+    // The last crash (Core/Storage/CrashReport): the row goes away once reported, and the same crash is not offered again.
+    private void AddCrash(StackPanel group, CrashReport crash)
+    {
+        Grid? row = null;
+        var note = Hint($"{crash.Time.ToLocalTime().ToString("g", Tr.Culture)} · {crash.Error}");
+        var report = new Button { Content = Tr.T("about.crash.report") };
+        report.Click += async (_, _) => await Ctx.Safe(async () =>
+        {
+            if (!Ctx.Offscreen) Process.Start(new ProcessStartInfo(crash.IssueUrl(Tr.T("about.crash.question"))) { UseShellExecute = true })?.Dispose();
+            CrashReport.MarkReported(Ctx.Config.Profile, crash);
+            report.IsEnabled = false;   // no second one while the row fades
+            if (row!.Parent is not Border line) return;
+            await FadeOut(line);
+            group.Children.Remove(line);
+        });
+        row = Add(group, Setting(Tr.T("about.crash"), report, note));
     }
 
     public override void Render()
@@ -139,11 +156,4 @@ internal sealed class AboutPage(SettingsContext ctx) : Page(ctx)
     }
 
     private bool HasKey(string id) => id == "qw" ? Cfg.Get("qweather").Flag("keyEnc") : Cfg.Get("apiKeys").Flag(id);
-
-    private static string Version()
-    {
-        var v = Assembly.GetEntryAssembly()?.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "";
-        var plus = v.IndexOf('+');
-        return plus > 0 ? v[..Math.Min(v.Length, plus + 8)] : v;
-    }
 }

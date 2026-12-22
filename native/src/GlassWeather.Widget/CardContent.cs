@@ -28,7 +28,8 @@ internal sealed record PanelGeometry(CardPage? Page, float Height, CardBounds Ho
 {
     public const float FooterButtonWidth = 28, RefreshX = 262, SettingsX = 298;
     public static PanelGeometry Empty { get; } = new(null, 0, default, 0, 0);
-    public float MaxVertical => Math.Max(0, Height - (CardState.CARD_H_MAX - CardState.CARD_H_COMPACT));
+    /// <summary>How far the panel scrolls in a card of this height (CardState.OpenH).</summary>
+    public float MaxVertical(float openHeight) => Math.Max(0, Height - (openHeight - CardState.CARD_H_COMPACT));
     public float MaxHorizontal => Math.Max(0, HourCount * 44 - 2 - Hours.Width);
 }
 
@@ -193,16 +194,34 @@ internal static class CardContent
         if (minutely.NonEmpty("summary") is { } summary && Tr.Current.Code == "zh-Hans")
             return (summary, minutely.Get("items").Rows().Any(m => m.Num("precip") > 0));
         if (MinuteText(minutely, page.Now) is { } minuteText) return minuteText;
+        if (Falling(page.Current.Text("cat")) is { } falling) return (WhileFalling(page, falling), true);
         var rain = result.Get("hourly").Rows().Skip(1).Take(12).FirstOrDefault(h => h.Num("pop") >= 50);
         if (!rain.HasValue()) return (Tr.T("card.nowcast.dry"), false);
         var time = rain.Epoch("t") ?? page.Now;
         // the hour's own category when it says what falls (小雪, 雷阵雨 …), else the kind its temperature suggests
-        var cat = rain.Text("cat");
-        var what = cat != null && WeatherCodes.Categories.TryGetValue(cat, out var info) && info.Precipitation
-            ? (info.Icon is "snow" ? Tr.T("card.what.snow") : info.Icon is "sleet" ? Tr.T("card.what.sleet") : Tr.T("card.what.rain")) : ChanceWord(rain);
+        var what = Falling(rain.Text("cat")) ?? ChanceWord(rain);
         return (Tr.T("card.nowcast.maybe", ("h", LocalTime(time, page.Offset).Hour), ("what", what),
             ("pop", Value(rain.Num("pop")))), true);
     }
+    // Raining or snowing already, and no minute data: when it may stop, not when it may start. Stopped means two dry hours
+    // running, since single hours jump around 50 %.
+    private static string WhileFalling(CardPage page, string what)
+    {
+        var hours = page.Result.Get("hourly").Rows().Skip(1).Take(12).ToArray();
+        bool Dry(JsonElement h) => !(h.Num("pop") >= 50) && Falling(h.Text("cat")) == null;
+        var stop = Array.FindIndex(hours, Dry);
+        while (stop >= 0 && stop + 1 < hours.Length && !Dry(hours[stop + 1])) stop = Array.FindIndex(hours, stop + 1, Dry);
+        return Cap(stop < 0 ? Tr.T("card.nowcast.lasting", ("what", what))
+            : Tr.T("card.nowcast.easing", ("what", what), ("h", LocalTime(hours[stop].Epoch("t") ?? page.Now, page.Offset).Hour)));
+    }
+
+    /// <summary>"rain", "snow" or "sleet" when that is what the category is, else null.</summary>
+    private static string? Falling(string? cat) =>
+        cat == null || !WeatherCodes.Categories.TryGetValue(cat, out var info) || !info.Precipitation ? null
+            : Tr.T(info.Icon is "snow" ? "card.what.snow" : info.Icon is "sleet" ? "card.what.sleet" : "card.what.rain");
+
+    private static string Cap(string text) => text.Length > 0 ? char.ToUpper(text[0], Tr.Culture) + text[1..] : text;
+
     // The next two hours from the minute-by-minute nowcast: starting, stopping, continuing or dry.
     private static (string Text, bool Wet)? MinuteText(JsonElement minutely, long now)
     {
@@ -213,7 +232,6 @@ internal static class CardContent
         var snowy = items.Where(m => m.Num("precip") > 0).Count(m => m.Text("type") == "snow") * 2 > items.Count(m => m.Num("precip") > 0);
         var what = snowy ? Tr.T("card.what.snow") : Tr.T("card.what.rain");
         long Minutes(JsonElement m) => Math.Max(5, (long)Math.Round(((m.Epoch("t") ?? now) - now) / 300_000d) * 5);
-        string Cap(string text) => text.Length > 0 ? char.ToUpper(text[0], Tr.Culture) + text[1..] : text;
         if (first > 0) return (Cap(Tr.T("card.nowcast.starts", ("what", what), ("m", Minutes(items[first])))), true);
         var stop = Array.FindIndex(items, m => !(m.Num("precip") > 0));
         return stop < 0 ? (Cap(Tr.T("card.nowcast.continues", ("what", what))), true)

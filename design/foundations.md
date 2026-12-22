@@ -6,7 +6,7 @@
 
 ## 1. 卡片
 
-尺寸（`CardState.cs`）：宽 340，紧凑态高 176，展开最高 600，圆角 28。
+尺寸（`CardState.cs`）：宽 340，紧凑态高 176，展开高 600，圆角 28。大小不提供给用户调整（2026-12-22 用户决定），只跟随 Windows 缩放。屏幕可用高度放不下时，展开高度缩短到上下各留 8（最低 240），其余内容滚动看；卡片靠近屏幕下方时，展开边长高边上移，收起按原路回到原位，用户在展开时拖动过就留在新位置（`Core/Display/CardPlacement.cs`）。
 
 ### 1.1 颜色
 
@@ -132,7 +132,7 @@
 | `SlideTrail` | 280 ms | 另一端走完全程的时间 |
 | `Toggle` | 250 ms | 开关的圆点滑到另一端（只走 20 px，所以更短），同一条 `FastOut` 曲线（`Ui.Toggle`） |
 | `Reorder` | 280 ms | 地点上移、下移后，各行从原位置滑到新位置（`LocationsPage.SlideRows`） |
-| `RemoveFade` / `RemoveClose` | 150 ms / 260 ms（晚 70 ms 开始） | 删除地点：这一行先淡出，再收起高度，下面的行和卡片底边跟着上移（`LocationsPage.FadeOutRow`），动画放完才保存并重建列表 |
+| `RemoveFade` / `RemoveClose` | 150 ms / 260 ms（晚 70 ms 开始） | 删除一行（删除地点、「关于」里反馈过的崩溃）：这一行先淡出，再收起高度，下面的行和卡片底边跟着上移（`Ui.FadeOut`），动画放完才保存并重建列表 |
 | `PageEnter` / `PageFade` | 280 ms / 180 ms，上浮 16 px | 点导航切页时，新页面从下方 16 px 上浮到位并淡入（`SettingsWindow.EnterPage`）。淡入前先把透明度设成 0，避免新页面先完整闪一帧 |
 | `FastOut` | cubic-bezier(0.2, 0.8, 0.2, 1) | 先快后慢：第一帧约走 1/5，之后长距离减速收尾。小组件卡片切换地点的平移用的也是这条曲线 |
 

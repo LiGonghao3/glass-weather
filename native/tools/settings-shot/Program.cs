@@ -3,6 +3,7 @@
 //                                                            render the window at its own size, 860×640
 //     [--confirm=<title key>,<message key>,<action key>,<option key>]   the same dialog with a check box
 //     [--edit=<qw|owm|tio|wapi>]   sources page: open that API platform's key editor
+//     [--click=<string key>]   press the button with that label and let its animation finish first
 //     [--installed]   show the rows of a setup install (updates on About, uninstall on General)
 using System.IO;
 using System.Reflection;
@@ -14,6 +15,14 @@ using GlassWeather.Core.Storage;
 
 static class Program
 {
+    static Button? Find(DependencyObject at, Func<Button, bool> match)
+    {
+        if (at is Button b && match(b)) return b;
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(at); i++)
+            if (Find(VisualTreeHelper.GetChild(at, i), match) is { } found) return found;
+        return null;
+    }
+
     [STAThread]
     static int Main(string[] args)
     {
@@ -56,6 +65,19 @@ static class Program
         _ = System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(() => frame.Continue = false, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         System.Windows.Threading.Dispatcher.PushFrame(frame);
         Layout(out height);
+        if (Arg("--click") is { Length: > 0 } click)
+        {
+            var label = GlassWeather.Core.Text.Tr.T(click);
+            var button = Find(host, b => b.ActualHeight > 0 && Equals(b.Content, label))!;
+            // through the dispatcher, like a real click, so that awaits in the handler come back to this thread
+            _ = button.Dispatcher.BeginInvoke(() => button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)));
+            var wait = new System.Windows.Threading.DispatcherFrame();
+            var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            timer.Tick += (_, _) => { timer.Stop(); wait.Continue = false; };
+            timer.Start();
+            System.Windows.Threading.Dispatcher.PushFrame(wait);
+            Layout(out height);
+        }
         var background = new DrawingVisual();
         using (var dc = background.RenderOpen())
             dc.DrawRectangle(window.TryFindResource("Fallback") as Brush ?? Brushes.WhiteSmoke, null, new Rect(0, 0, width, height));

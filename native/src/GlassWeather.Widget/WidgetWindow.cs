@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using GlassWeather.Core;
+using GlassWeather.Core.Display;
 using GlassWeather.Core.Storage;
 using GlassWeather.Core.Text;
 using static GlassWeather.Widget.Native;
@@ -45,7 +46,13 @@ internal sealed class WidgetWindow : IDisposable
     private float scale = 1;
     private Layer layer;
     private bool locked, clickThrough, passThrough, lifted, settingZ, hidden = true, suspended;
+    private Hotkey? hotkey;
     private bool reserveExpanded;
+    // Where the window's top was before opening moved the card up, to go back to when it closes; null once the user has
+    // put the card somewhere else. slideTo is its top while open.
+    private int? restTop;
+    private int slideTo;
+    private float slidHeight;
     private bool moving, dragged, blocked;
     private POINT cursorStart;
     private int windowStartX, windowStartY;
@@ -109,7 +116,7 @@ internal sealed class WidgetWindow : IDisposable
             if (!options.Isolated)
             {
                 tray = new ShellTray(Hwnd, TrayMessage);
-                RegisterHotKey(Hwnd, 1, 0x0001 | 0x0002 | 0x4000, 0x57);
+                ApplyHotkey();
             }
         }
     }
@@ -138,7 +145,13 @@ internal sealed class WidgetWindow : IDisposable
             Place((int)saved.X, (int)saved.Y);
         else PlaceDefault();
         if (!ValidPosition()) PlaceDefault();
-        if (state.Expanded) EnsureOnScreen(state.TargetH);
+        FitHeight();
+        if (state.Expanded)
+        {
+            state.SetExpanded(true, immediate: true);
+            StartSlide();
+            Slide();
+        }
         SetVisible(options.Show != false);
     }
 
@@ -160,6 +173,9 @@ internal sealed class WidgetWindow : IDisposable
         {
             Interlocked.Exchange(ref shrinkQueued, 0);
             if (state.Expanded || moving || !reserveExpanded) return;
+            Slide();
+            if (restTop != null && !ValidPosition()) PlaceDefault();   // the screen it stood on has changed meanwhile
+            restTop = null;
             Volatile.Write(ref reserveExpanded, false);
             var rect = Rect;
             Place(rect.Left, rect.Top);
@@ -228,15 +244,26 @@ internal sealed class WidgetWindow : IDisposable
         layer = WidgetOptions.ReadLayer(config.Text("layer"));
         locked = config.Flag("positionLocked");
         clickThrough = config.Flag("clickThrough");
+        hotkey = Hotkey.From(config.Text("hotkey"));
         Volatile.Write(ref style, GlassStyle.FromConfig(config.Get("glass")));
         return language || unitsChanged;
+    }
+
+    // a copy running on a test profile leaves the keyboard to the user's own widget
+    private void ApplyHotkey()
+    {
+        if (options.Isolated) return;
+        UnregisterHotKey(Hwnd, 1);
+        if (hotkey != null) RegisterHotKey(Hwnd, 1, hotkey.Modifiers | 0x4000, hotkey.Key);   // MOD_NOREPEAT
     }
 
     public void ApplyConfig(JsonElement config)
     {
         var oldLayer = layer;
+        var oldHotkey = hotkey;
         if (ReadSettings(config)) SetLocations(locations);
         if (layer != oldLayer && IsVisible) ApplyLayer();
+        if (hotkey != oldHotkey) ApplyHotkey();
         UpdatePassThrough();
         wake();
     }
@@ -248,7 +275,7 @@ internal sealed class WidgetWindow : IDisposable
         if (command.ClickThrough is { } pass) SetClickThrough(pass);
         if (command.Expanded is { } expanded) Expand(expanded);
         if (command.ResetPosition) ResetPosition();
-        if (command.Position is { } p) { Place(p.X, p.Y); EnsureOnScreen(state.TargetH); }
+        if (command.Position is { } p) { Place(p.X, p.Y); Refit(moved: true); }
         if (command.Show != null || requestShow) SetVisible(command.Show ?? true);
         if (command.Menu is { } kind)
         {
@@ -410,10 +437,10 @@ internal sealed class WidgetWindow : IDisposable
         var layout = Volatile.Read(ref panel);
         if (state.Expanded && layout.Page == view.Page && layout.Height != 0 && y >= CardState.CARD_H_COMPACT && y < state.CardH)
         {
-            var footer = layout.FooterY + CardState.CARD_H_COMPACT - Math.Clamp(view.Vertical, 0, layout.MaxVertical);
+            var footer = layout.FooterY + CardState.CARD_H_COMPACT - Math.Clamp(view.Vertical, 0, layout.MaxVertical(state.OpenH));
             if (new CardBounds(PanelGeometry.RefreshX, footer, 28, 28).Contains(x, y)) return (CardAction.Refresh, -1);
             if (new CardBounds(PanelGeometry.SettingsX, footer, 28, 28).Contains(x, y)) return (CardAction.Settings, -1);
-            var panelY = y - CardState.CARD_H_COMPACT + Math.Clamp(view.Vertical, 0, layout.MaxVertical);
+            var panelY = y - CardState.CARD_H_COMPACT + Math.Clamp(view.Vertical, 0, layout.MaxVertical(state.OpenH));
             if (layout.Links is { } links)
                 for (var i = 0; i < links.Count; i++)
                     if (links[i].Bounds.Contains(x, panelY)) return (CardAction.Link, i);
@@ -486,10 +513,10 @@ internal sealed class WidgetWindow : IDisposable
         {
             var layout = Volatile.Read(ref panel);
             if (layout.Page != view.Page) return;
-            var localY = y - CardState.CARD_H_COMPACT + Math.Clamp(view.Vertical, 0, layout.MaxVertical);
+            var localY = y - CardState.CARD_H_COMPACT + Math.Clamp(view.Vertical, 0, layout.MaxVertical(state.OpenH));
             if (layout.Hours.Contains(x, localY))
                 Publish(view with { Horizontal = Math.Clamp(view.Horizontal + delta, 0, layout.MaxHorizontal) });
-            else Publish(view with { Vertical = Math.Clamp(view.Vertical + delta, 0, layout.MaxVertical) });
+            else Publish(view with { Vertical = Math.Clamp(view.Vertical + delta, 0, layout.MaxVertical(state.OpenH)) });
             HoverAt(x, y);
             return;
         }
@@ -531,7 +558,7 @@ internal sealed class WidgetWindow : IDisposable
             case TrayMessage:
                 if ((uint)lp == WM_LBUTTONUP) SetVisible(!IsVisible);
                 else if ((uint)lp == WM_RBUTTONUP) ShowMenu(true);
-                else if ((uint)lp == NIN_BALLOONUSERCLICK && balloon == BalloonKind.Update) OpenUpdate?.Invoke();
+                else if ((uint)lp == NIN_BALLOONUSERCLICK && balloon is BalloonKind.Update or BalloonKind.Crash) OpenUpdate?.Invoke();
                 return 0;
             case WmHotkey: SetVisible(!IsVisible); return 0;
             case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
@@ -615,7 +642,11 @@ internal sealed class WidgetWindow : IDisposable
                     var y0 = (int)MathF.Round(at.Y - grabY * Scale);
                     SetWindowPos(Hwnd, 0, x0, y0, r.Width, r.Height, SWP_NOZORDER | SWP_NOACTIVATE);
                 }
-                else SetWindowPos(Hwnd, 0, r.Left, r.Top, r.Width, r.Height, SWP_NOZORDER | SWP_NOACTIVATE);
+                else
+                {
+                    SetWindowPos(Hwnd, 0, r.Left, r.Top, r.Width, r.Height, SWP_NOZORDER | SWP_NOACTIVATE);
+                    Refit(moved: true);
+                }
                 wake();
                 return 0;
             }
@@ -626,12 +657,18 @@ internal sealed class WidgetWindow : IDisposable
             case WM_RBUTTONUP: ShowMenu(false); return 0;
             case WM_DISPLAYCHANGE:
                 Interlocked.Increment(ref displayRevision);
-                if (!moving && !ValidPosition()) PlaceDefault();
+                if (!moving)
+                {
+                    var lost = !ValidPosition();
+                    if (lost) PlaceDefault();
+                    Refit(moved: lost);
+                }
                 UpdateCaptureAllowed();
                 wake();
                 return 0;
             case WM_SETTINGCHANGE:
                 // a theme, wallpaper or taskbar change must not move the card (main.js never did)
+                if (!moving) FitHeight();
                 UpdateCaptureAllowed();
                 return 0;
             case WmPowerBroadcast:
@@ -684,6 +721,8 @@ internal sealed class WidgetWindow : IDisposable
         {
             dragged = false;
             state.DragEnd();
+            restTop = null;   // it stays where the user put it
+            FitHeight();
             Snap();
             SavePosition();
         }
@@ -693,6 +732,7 @@ internal sealed class WidgetWindow : IDisposable
             var (x, y) = Local(end);
             if (InCard(x, y) && (y < CardState.CARD_H_COMPACT || !state.Expanded)) Expand(!state.Expanded);
         }
+        Slide();   // the steps left out while the button was down
         UpdatePassThrough();
         UpdateCaptureAllowed();
         wake();
@@ -727,14 +767,15 @@ internal sealed class WidgetWindow : IDisposable
     private void Expand(bool expanded)
     {
         if (state.Expanded == expanded) return;
-        state.SetExpanded(expanded);
         if (expanded)
         {
             Volatile.Write(ref reserveExpanded, true);
             var rect = Rect;
             Place(rect.Left, rect.Top);
-            EnsureOnScreen(state.TargetH);
+            FitHeight();
+            StartSlide();
         }
+        state.SetExpanded(expanded);
         UpdateCaptureAllowed();
         Persist?.Invoke(WeatherJson.ToJson(new { expanded }));
         AgeChanged?.Invoke();
@@ -755,6 +796,7 @@ internal sealed class WidgetWindow : IDisposable
     private void ResetPosition()
     {
         PlaceDefault();
+        Refit(moved: true);
         SavePosition();
     }
 
@@ -779,16 +821,53 @@ internal sealed class WidgetWindow : IDisposable
         if (x != r.Left || y != r.Top) Place(x, y);
     }
 
-    // main.js ensureOnScreen(): when the expanded card would run past the bottom of the work area, move it up.
-    private void EnsureOnScreen(float cardH)
+    private RECT WorkArea()
     {
         var r = Rect;
-        var s = Scale;
-        var a = WorkAreaAt(new POINT { X = r.Left + r.Width / 2, Y = r.Top + (int)((CardState.PAD + CardState.CARD_H_COMPACT / 2) * s) });
-        var bottom = r.Top + (CardState.PAD + cardH) * s;
-        if (bottom <= a.Bottom - 8 * s) return;
-        var y = (int)MathF.Max(a.Top + (8 - CardState.PAD) * s, a.Bottom - (8 + cardH + CardState.PAD) * s);
-        if (y != r.Top) Place(r.Left, y);
+        return WorkAreaAt(new POINT { X = r.Left + r.Width / 2, Y = r.Top + (int)((CardState.PAD + CardState.CARD_H_COMPACT / 2) * Scale) });
+    }
+
+    // the opened card is no higher than the screen it is on
+    private void FitHeight()
+    {
+        if (options.Shots == null)
+            state.OpenH = CardPlacement.OpenHeight(WorkArea().Height, Scale, CardState.CARD_H_MAX, CardState.CARD_H_LEAST);
+    }
+
+    // the window was put somewhere else (not by dragging) or its screen changed: an open card fits there at once
+    private void Refit(bool moved)
+    {
+        if (moved) restTop = null;
+        FitHeight();
+        if (!state.Expanded) return;
+        StartSlide();
+        var r = Rect;
+        if (slideTo != r.Top) Place(r.Left, slideTo);
+    }
+
+    // An opened card that would run past the bottom of the work area moves up while it grows, and back down as it closes.
+    private void StartSlide()
+    {
+        restTop ??= Rect.Top;   // opened again while still closing: the first place counts
+        var a = WorkArea();
+        var pad = CardState.PAD * Scale;
+        slideTo = (int)MathF.Round(CardPlacement.OpenTop(restTop.Value + pad, state.OpenH, a.Top, a.Bottom, Scale) - pad);
+    }
+
+    private void Slide()
+    {
+        if (restTop is not { } rest || moving) return;
+        var top = (int)MathF.Round(CardPlacement.SlideTop(rest, slideTo, state.CardH, CardState.CARD_H_COMPACT, state.OpenH));
+        var r = Rect;
+        if (top != r.Top) Place(r.Left, top);
+    }
+
+    /// <summary>Called by the render thread after each step of the card's height.</summary>
+    public void HeightChanged()
+    {
+        if (slidHeight == state.CardH) return;
+        slidHeight = state.CardH;
+        Dispatch(Slide);
     }
 
     // main.js validPosition(): the compact card must lie mostly inside some monitor's work area
@@ -810,7 +889,7 @@ internal sealed class WidgetWindow : IDisposable
         var items = fromTray
             ? new List<MenuItem>
             {
-                new(6, IsVisible ? Tr.T("menu.hide") : Tr.T("menu.show"), IsVisible ? "" : "", Hint: "Ctrl+Alt+W"),
+                new(6, IsVisible ? Tr.T("menu.hide") : Tr.T("menu.show"), IsVisible ? "" : "", Hint: hotkey?.Label),
                 new(1, Tr.T("menu.refresh"), ""),
                 MenuItem.Line,
                 new(2, Tr.T("menu.lockPosition"), "", locked),
@@ -832,7 +911,7 @@ internal sealed class WidgetWindow : IDisposable
                 new(4, Tr.T("menu.resetPosition"), ""),
                 MenuItem.Line,
                 new(5, Tr.T("menu.settings"), ""),
-                new(6, Tr.T("menu.hide"), "", Hint: "Ctrl+Alt+W"),
+                new(6, Tr.T("menu.hide"), "", Hint: hotkey?.Label),
             };
         POINT cursor;
         if (at is { } p) cursor = p; else GetCursorPos(out cursor);
@@ -858,12 +937,12 @@ internal sealed class WidgetWindow : IDisposable
     // Windows 11 puts new tray icons in the ^ overflow, where users don't find them: say so once (main.js showTrayHintOnce)
     public void ShowTrayHintOnce(bool alreadyShown)
     {
-        if (alreadyShown || tray == null || options.Isolated) return;
+        if (alreadyShown || tray == null || options.Isolated || hotkey is not { } keys) return;
         hintTimer = new System.Threading.Timer(_ => Dispatch(() =>
         {
             balloon = BalloonKind.Hint;
             tray.Balloon(Tr.T("tray.runningTitle", ("app", "Glass Weather")),
-                Tr.T("tray.hint", ("hotkey", "Ctrl+Alt+W")));
+                Tr.T("tray.hint", ("hotkey", keys.Label)));
             Persist?.Invoke(WeatherJson.ToJson(new { trayHintShown = true }));
         }), null, 3000, Timeout.Infinite);
     }
@@ -877,9 +956,22 @@ internal sealed class WidgetWindow : IDisposable
         tray.Balloon(Tr.T("tray.update.title", ("v", version)), Tr.T("tray.update.text"));
     }
 
+    /// <summary>The last run crashed; clicking the notification opens the About page, where it can be reported. False
+    /// without a tray icon. Any thread.</summary>
+    public bool NotifyCrash()
+    {
+        if (tray == null) return false;
+        Dispatch(() =>
+        {
+            balloon = BalloonKind.Crash;
+            tray.Balloon(Tr.T("tray.crash.title"), Tr.T("tray.crash.text"));
+        });
+        return true;
+    }
+
     // the last balloon shown, so a click on the tray hint does not open the update page; not reset when it times out,
     // since the notification can still be clicked later in the notification centre
-    private enum BalloonKind { None, Hint, Update }
+    private enum BalloonKind { None, Hint, Update, Crash }
     private BalloonKind balloon;
     private const uint NIN_BALLOONUSERCLICK = 0x405;
 

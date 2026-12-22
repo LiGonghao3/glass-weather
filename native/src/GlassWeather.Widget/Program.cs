@@ -36,9 +36,11 @@ internal static class Program
             .Run();
         var code = 0;
         NativeLog? log = null;
+        WidgetOptions? options = null;
+        RunMarker? run = null;
         try
         {
-            var options = WidgetOptions.Parse(args);
+            options = WidgetOptions.Parse(args);
             log = new NativeLog(options.Profile);
             if (options.Unknown.Count > 0) SafeLog(log, "Ignored arguments: " + string.Join(' ', options.Unknown));
             using var instance = options.Shots == null ? new InstanceChannel(options) : null;
@@ -62,16 +64,66 @@ internal static class Program
                 Quietly(Installation.PointUninstallAtSettings);
                 Quietly(Installation.AdoptStartupAndShortcuts);
             }
-            Run(options, instance, log);
+            if (options.Shots == null)
+            {
+                // any thread; the process ends right after this
+                AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+                {
+                    if (e.ExceptionObject is not Exception error) return;
+                    CrashReport.From(error, CrashName, DateTimeOffset.Now).Save(options.Profile);
+                    SafeLog(log, "Crashed: " + error);
+                };
+                run = new RunMarker(options.Profile, Environment.ProcessId, DateTimeOffset.Now);
+            }
+            Run(options, instance, log, run);
             code = Environment.ExitCode;
+            if (failure != null) CouldNotStart(options, log, failure);
         }
         catch (Exception ex)
         {
             if (log != null) SafeLog(log, "Widget could not start: " + ex);
             else Console.Error.WriteLine(ex.Message);
+            if (log != null && options is { Shots: null }) CouldNotStart(options, log, ex);
             code = 1;
         }
+        run?.Finished();
         return code;
+    }
+
+    private const string CrashName = "widget";
+    private static volatile Exception? failure;   // what ended the render thread
+
+    // No card and no tray icon to say so: the settings window shows the report, once for each kind of failure.
+    private static void CouldNotStart(WidgetOptions options, NativeLog log, Exception error)
+    {
+        if (options.Shots != null) return;
+        CrashReport.From(error, CrashName, DateTimeOffset.Now).Save(options.Profile);
+        if (CrashReport.Read(options.Profile, DateTimeOffset.Now) is not { Notified: false } report) return;
+        CrashReport.MarkNotified(options.Profile, report);
+        OpenSettings(options, log, "about");
+    }
+
+    // At the start after a crash: complete the report with what Windows recorded, and say it once.
+    private static void TellLastCrash(WidgetOptions options, RunMarker? run, WidgetWindow window)
+    {
+        var now = DateTimeOffset.Now;
+        var report = CrashReport.Read(options.Profile, now);
+        if (run?.Unfinished is { } last && !(report?.Program == CrashName && report.Time >= last.Started) &&
+            WindowsCrashLog.Find(last.Pid, last.Started, CrashName, last.Version) is { } native)
+        {
+            native.Save(options.Profile);
+            report = CrashReport.Read(options.Profile, now);
+        }
+        if (report is { Notified: false } && window.NotifyCrash()) CrashReport.MarkNotified(options.Profile, report);
+    }
+
+    [DllImport("ntdll")] private static extern void RtlFillMemory(nint at, nint length, byte value);
+    private static void CrashNow(string kind, WidgetWindow window)
+    {
+        if (kind == "start") throw new InvalidOperationException("--crash=start");
+        if (kind == "ui") window.Dispatch(() => throw new InvalidOperationException("--crash=ui"));
+        if (kind == "thread") new Thread(() => throw new InvalidOperationException("--crash=thread")).Start();
+        if (kind == "native") new Thread(() => RtlFillMemory(0x100000, 1, 0)).Start();
     }
 
     // registry and shortcut chores of an installed copy: never a reason for the widget not to start or a hook to fail
@@ -88,7 +140,7 @@ internal static class Program
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
-    private static void Run(WidgetOptions options, InstanceChannel? instance, NativeLog log)
+    private static void Run(WidgetOptions options, InstanceChannel? instance, NativeLog log, RunMarker? run)
     {
         Directory.CreateDirectory(options.Profile);
         var preview = options.Preview ? new WidgetPreview(options.Profile) : null;
@@ -104,7 +156,7 @@ internal static class Program
         card.SetExpanded(options.Expanded ?? settings.Flag("expanded"), immediate: true);
         GraphicsHost? graphics = null;
         using var window = new WidgetWindow(options, card, () => graphics?.Wake(), settings);
-        using var host = new GraphicsHost(window, card, options, s => SafeLog(log, s));
+        using var host = new GraphicsHost(window, card, options, s => SafeLog(log, s), ex => failure = ex);
         graphics = host;
         window.SetLocations(preview?.State() ?? weather?.State() ?? CachedLocations(config),
             (int)(settings.Num("cityIndex") ?? 0), preview?.Time);
@@ -260,6 +312,9 @@ internal static class Program
         }
         host.Start();
         weather?.Start();
+        if (options.Shots == null)
+            Observe(Task.Delay(3000, stop.Token).ContinueWith(t => { if (!t.IsCanceled) TellLastCrash(options, run, window); }, TaskScheduler.Default));
+        if (options.Crash is { } crash) CrashNow(crash, window);
         if (options.Shots == null && !options.Preview) window.ShowTrayHintOnce(settings.Flag("trayHintShown"));
         using var end = options.ExitAfterSeconds == 0 ? null : new Timer(_ => window.Close(), null,
             TimeSpan.FromSeconds(options.ExitAfterSeconds), Timeout.InfiniteTimeSpan);

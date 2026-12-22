@@ -6,7 +6,7 @@ namespace GlassWeather.Widget;
 // Constants are copied from src/renderer/app.js (frame()) so the motion matches the Electron widget.
 internal sealed class CardState
 {
-    public const float PAD = 28, CARD_W = 340, CARD_H_COMPACT = 176, CARD_H_MAX = 600, RADIUS = 28, BEZEL = 26;
+    public const float PAD = 28, CARD_W = 340, CARD_H_COMPACT = 176, CARD_H_MAX = 600, CARD_H_LEAST = 240, RADIUS = 28, BEZEL = 26;
     public static float WinW => CARD_W + PAD * 2;
     public static float WinH => CARD_H_MAX + PAD * 2;
     public static float CompactWinH => CARD_H_COMPACT + PAD * 2;
@@ -17,7 +17,8 @@ internal sealed class CardState
     internal Func<double> Clock = () => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
 
     // targets (UI thread)
-    float _targetH = CARD_H_COMPACT, _targetOpacity = 1;
+    float _targetH = CARD_H_COMPACT, _openH = CARD_H_MAX, _targetOpacity = 1;
+    bool _expanded;
     bool _dragging;
     double _lastSampleT; float _lastX, _lastY; bool _haveSample;
     float _velX, _velY;              // logical px / s, written by drag samples, decayed by Step
@@ -28,15 +29,23 @@ internal sealed class CardState
     float _vox, _voy, _vsx, _vsy;
     public float Speed;
 
-    public bool Expanded { get { lock (_lock) return _targetH == CARD_H_MAX; } }
+    public bool Expanded { get { lock (_lock) return _expanded; } }
 
     public void SetExpanded(bool v, bool immediate = false)
     {
         lock (_lock)
         {
-            _targetH = v ? CARD_H_MAX : CARD_H_COMPACT;
+            _expanded = v;
+            _targetH = v ? _openH : CARD_H_COMPACT;
             if (immediate) CardH = _targetH;
         }
+    }
+
+    /// <summary>Height of the opened card: CARD_H_MAX, less on a screen too low for it (WidgetWindow.FitHeight).</summary>
+    public float OpenH
+    {
+        get { lock (_lock) return _openH; }
+        set { lock (_lock) { _openH = value; if (_expanded) _targetH = value; } }
     }
     public float TargetH { get { lock (_lock) return _targetH; } }
     public void SetPointerOpacity(float opacity) { lock (_lock) _targetOpacity = opacity; }
