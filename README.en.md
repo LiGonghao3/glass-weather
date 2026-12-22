@@ -41,6 +41,7 @@ It refracts whatever is behind it in real time, blends several weather models, a
 - [Requirements](#requirements)
 - [Install](#install)
 - [Getting started](#getting-started)
+- [Recommended: add a weather API key](#recommended-add-a-weather-api-key)
 - [Using it](#using-it)
 - [Data and privacy](#data-and-privacy)
 - [FAQ](#faq)
@@ -68,7 +69,7 @@ What sets it apart from an ordinary weather app:
 | | |
 |---|---|
 | 🌡️ **Now and next** | Current weather, feels-like temperature, humidity, air quality; hourly and 7-day forecast |
-| 🌧️ **Rain and snow** | Minute-by-minute precipitation for the next 2 hours (needs a QWeather key), "Rain in about X min" |
+| 🌧️ **Rain and snow** | Minute-by-minute precipitation for the next 2 hours (China only, needs a QWeather key), "Rain in about X min" |
 | ⚠️ **Weather warnings** | Read directly from the national weather services, shown by colour level |
 | 🔔 **Notifications** | A Windows notification for orange and red warnings, and when rain or snow is on the way |
 | 📍 **Several places** | Search by name or enter coordinates; switch with the mouse wheel or a click |
@@ -93,7 +94,7 @@ On every refresh, for each place:
    | High-resolution regional models | AROME, ICON-D2, HRRR, MSM and others | Only inside their area, 1–5 km resolution |
    | Official services | Hong Kong Observatory, US NWS, German DWD | Only inside their area |
    | Airport measurements | METAR | Airports within 60 km, used for "now" |
-   | Optional commercial services | QWeather, OpenWeatherMap, Tomorrow.io, WeatherAPI | One vote each once you enter a key; QWeather also provides minute-by-minute precipitation |
+   | Optional commercial services | QWeather, OpenWeatherMap, Tomorrow.io, WeatherAPI | One vote each once you enter a key; QWeather also provides minute-by-minute precipitation in China |
 
 2. **Remove duplicates.** Several products of the same model count as one vote, so its error is not counted twice.
 3. **Vote with equal weight.** In backtests, giving some sources a higher weight by experience was 15–20% worse than equal weights, so each source gets one vote by default.
@@ -235,7 +236,36 @@ Windows Settings → Apps → Installed apps → Glass Weather → Uninstall, or
 1. **Add a place.** The settings window opens on the first start. Search for a name, or paste coordinates.
 2. **Pick your default location.** Click ★ to put the place you look at most first.
 3. **Put it where you like.** Drag the card; it snaps to the edges of the screen.
-4. **(Optional) Enter an API key.** Under Sources → API platforms you can add a key for QWeather or another service. It becomes one more source in the blend; QWeather also unlocks minute-by-minute precipitation.
+4. **(Recommended) Add a free API key.** It gives the blend one more source; the steps are in the [next section](#recommended-add-a-weather-api-key).
+
+## Recommended: add a weather API key
+
+Everything essential works without a key. A free key from a weather service adds one more independent forecast to the blend, and the widget learns and corrects its errors at your nearest airport like those of any other source.
+
+We suggest **WeatherAPI.com**: it is free, needs no credit card and takes a few minutes. **OpenWeatherMap** is a good second one. You can use both.
+
+### Get a WeatherAPI.com key
+
+<img src="design/images/settings-keys.en.png" width="560" alt="API platforms on the Sources page of the settings, with the key field of WeatherAPI.com open">
+
+1. **Open the website.** Go to Settings → Sources → API platforms and click "Get a key" under WeatherAPI.com. Your browser opens [their site](https://www.weatherapi.com/my/). Sign up, or log in if you have an account.
+2. **Copy the key** from your dashboard.
+3. **Paste it into the widget.** Click "Add key" next to WeatherAPI.com, paste the key and click Save. The widget tests it right away; "Connected" means it works.
+
+### Get an OpenWeatherMap key
+
+The steps are the same: "Get a key" under OpenWeatherMap opens [their key page](https://home.openweathermap.org/api_keys). Two differences:
+
+- Confirm your email address after signing up. A new key can take **up to two hours** to start working, and until then the test fails.
+- The free plan is enough. You do **not** need the separate One Call subscription, which asks for payment details.
+
+### Good to know
+
+- **Usage.** With the PC on all day and the default 15-minute refresh, your default location takes about 3,100 WeatherAPI.com requests a month and each further location about 1,000. The free plan allows 100,000. OpenWeatherMap needs twice as many requests and allows 1,000,000. Limits as of December 2026: [WeatherAPI.com](https://www.weatherapi.com/pricing.aspx), [OpenWeatherMap](https://openweathermap.org/price).
+- **Forecast range.** The free plans reach 3 days (WeatherAPI.com) and 5 days (OpenWeatherMap). Later days come from the other sources.
+- **If a service stops answering** or you reach its limit, the card lists it as missing and the other sources carry on.
+- **Keep your keys to yourself.** Do not post them in screenshots or issues. They are stored encrypted on your PC and are not part of exported settings, so enter them again on a new PC.
+- **In China, use QWeather instead.** It adds minute-by-minute precipitation for the next 2 hours, which covers China only, and rain notifications about 30 minutes ahead. It needs an API Host as well as a key; the [Chinese README](README.md#推荐添加天气-api-key) has the steps.
 
 ## Using it
 
@@ -319,8 +349,9 @@ If the widget is already running, the arguments go to that one; no second copy s
 | The numbers differ from another weather app | The widget blends many sources and corrects them locally, so it matches no single one |
 | The correction seems to do nothing at first | Local learning needs two days to a week of measurements |
 | No airport nearby | Without an airport within 200 km there is no local correction, only the blend |
-| No notification before rain | With a QWeather key you are told about 30 minutes ahead. Without one, only when rain is very likely within the next 4 hours: it would rather miss some than cry wolf. There are no rain notifications between 22:00 and 07:00 |
-| No minute-by-minute precipitation | Enter a QWeather key under Sources; QWeather does not offer it everywhere |
+| No notification before rain | In China with a QWeather key you are told about 30 minutes ahead. Otherwise only when rain is very likely within the next 4 hours: it would rather miss some than cry wolf. There are no rain notifications between 22:00 and 07:00 |
+| No minute-by-minute precipitation | It needs a QWeather key and covers China only |
+| The test of a new key fails | Check that the whole key was copied. A new OpenWeatherMap key can take up to two hours to start working. For QWeather, also check the API Host, that the credential type is API KEY, and that no app restriction is set |
 
 ### Data and settings
 

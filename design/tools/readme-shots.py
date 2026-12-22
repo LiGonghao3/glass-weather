@@ -1,12 +1,12 @@
-"""The pictures in the README, in Chinese and English:  python design/tools/readme-shots.py [stills] [films]
+"""The pictures in the README, in Chinese and English:  python design/tools/readme-shots.py [stills] [keys] [films]
 (needs Pillow, numpy and a Release build of native/GlassWeather.sln and native/tools/settings-shot)
 
 The card never appears in ordinary screenshots, so these come from the widget's own offscreen mode: the real glass shader
 and card over wallpapers drawn here (own work, nobody's photo or desktop). The weather is made up; the sources listed for
 each city are the ones the engine really uses there. The settings page comes from native/tools/settings-shot.
 
-Writes design/images/card-<city>.<lang>.png and settings-sources.<lang>.png, and three looping animated WebPs:
-glass-live (balloons drifting behind the card), glass-jelly (dragging) and glass-unfold (opening, closing). Their frames
+Writes design/images/card-<city>.<lang>.png, settings-sources.<lang>.png, settings-keys.<lang>.png and three looping animated
+WebPs: glass-live (balloons drifting behind the card), glass-jelly (dragging) and glass-unfold (opening, closing). Their frames
 come from the widget's --film mode, so the wobble is the real spring physics at a fixed pace.
 """
 import json, math, subprocess, sys, tempfile
@@ -311,6 +311,21 @@ def settings(tmp, short):
     return dest
 
 
+def keys(tmp, short):
+    """The "API platforms" card with the key editor of the service that README recommends open."""
+    where = profile(tmp / f'keys-{short}', 'losangeles', LANGS[short])
+    dest = IMAGES / f'settings-keys.{short}.png'
+    subprocess.run([str(SETTINGS), f'--profile={where}', f'--shot={dest}', '--page=sources', f'--lang={LANGS[short]}', '--scale=2',
+                    '--edit=' + {'zh': 'qw', 'en': 'wapi'}[short]], check=True, timeout=60, stdout=subprocess.DEVNULL)
+    img = Image.open(dest).convert('RGB')
+    # the second full-width card, with its heading; the navigation on the left is cut off
+    column = np.asarray(img)[:, 1500].astype(int)
+    rows = np.flatnonzero(np.abs(column - column[4]).sum(1) > 2)
+    gaps = [(a, b) for a, b in zip(rows, rows[1:]) if a > 700 and b - a > 40]
+    img.crop((430, int(gaps[0][0]) + 20, img.width - 26, int(gaps[1][0]) + 28)).save(dest, optimize=True)
+    return dest
+
+
 def main():
     for exe in (WIDGET, SETTINGS):
         if not exe.exists(): sys.exit(f'build first: {exe} is missing')
@@ -323,6 +338,8 @@ def main():
         if 'stills' in want:
             jobs += [pool.submit(card, tmp, city, short, papers[city]) for city in CITIES for short in LANGS]
             jobs += [pool.submit(settings, tmp, short) for short in LANGS]
+        if 'stills' in want or 'keys' in want:
+            jobs += [pool.submit(keys, tmp, short) for short in LANGS]
         if 'films' in want:
             for name, city, make in (('glass-live', 'losangeles', live), ('glass-jelly', 'losangeles', jelly), ('glass-unfold', 'bangkok', unfold)):
                 frames, pictures, scale, hand = make(tmp, papers[city])
