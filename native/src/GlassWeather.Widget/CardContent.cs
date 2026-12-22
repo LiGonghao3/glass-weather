@@ -108,20 +108,20 @@ internal static class CardContent
             ? Tr.Culture.DateTimeFormat.AbbreviatedDayNames[(int)d.DayOfWeek] : "";
     private static DateTimeOffset LocalTime(long t, int offset) => DateTimeOffset.FromUnixTimeMilliseconds(t + offset * 1000L);
     // Drawings of their own (design/icons.md section 2, 2026-12-14): a detail with one wins over its category (hail and
-    // thunder with hail → hail, a tornado, smoke, volcanic ash, squall, wind); then a category with one (小雪, 大雪,
+    // thunder with hail → hail, a tornado, smoke, volcanic ash, squall, wind); then a category with one (小雨, 小雪, 大雪,
     // 暴雪, 冻雨, 暴雨); else the drawing the engine names (WeatherCodes `Icon`).
     private static readonly Dictionary<string, string> DetailIcons = new()
     {
         ["hail"] = "hail", ["thunderHail"] = "hail", ["tornado"] = "tornado", ["smoke"] = "smoke", ["volcanicAsh"] = "ash",
         ["squall"] = "squall", ["windy"] = "windy",
     };
-    private static readonly HashSet<string> OwnDrawing = ["lightSnow", "heavySnow", "blizzard", "freezing", "storm"];
+    private static readonly HashSet<string> OwnDrawing = ["lightRain", "lightSnow", "heavySnow", "blizzard", "freezing", "storm"];
 
     private static string Drawing(string cat) => OwnDrawing.Contains(cat) ? cat : WeatherCodes.Categories[cat].Icon;
 
     public static string Icon(JsonElement conditions, bool? day = null)
     {
-        // A category without a drawing of its own takes the one the engine names (小雨 → rain, 中雪 → snow), never its own
+        // A category without a drawing of its own takes the one the engine names (中雨 → rain, 中雪 → snow), never its own
         // name: that used to send six categories to the plain-cloud "unknown" drawing (2026-11-21).
         var cat = conditions.Text("cat");
         var night = (day ?? conditions.Boolean("isDay")) != false ? "" : "-night";
