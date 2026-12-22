@@ -10,6 +10,8 @@
     <!-- a desktop widget: a smaller heap matters more than GC throughput -->
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <ApplicationIcon>Assets/icon.ico</ApplicationIcon>
+    <!-- the exe's description: the name on Windows notifications and in Task Manager -->
+    <AssemblyTitle>Glass Weather</AssemblyTitle>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../GlassWeather.Core/GlassWeather.Core.csproj" />

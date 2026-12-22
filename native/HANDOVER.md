@@ -177,7 +177,7 @@ native/
 - **开机自启**：写 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 的 `io.github.glassweather.widget`。
   - 本机现在有两个值指向 Electron：`GlassWeather` 和 `io.github.glassweather.widget`。
   - **切换到原生版之前不要改它们**。切换时把这两个值都换成原生 exe（只保留一个），这一步要用户确认。
-- **快捷方式**：开始菜单和桌面的 `Glass Weather.lnk`，可以修复失效的目标。AppUserModelID 用 `io.github.glassweather.widget`。
+- **快捷方式**：开始菜单和桌面的 `Glass Weather.lnk`，可以修复失效的目标。不设 AppUserModelID（2026-12-23 起，见变更记录）。
 - **电源事件**：睡眠或锁屏时停止采集；唤醒或解锁后恢复，并在 5 s 后刷新天气。`WM_DISPLAYCHANGE` 或 DPI 变化时重建采集，并检查位置是否还在屏幕内。
 - **"隐藏"**：可以真正调用 `ShowWindow(SW_HIDE)`。Electron 版那些规避 Chromium 问题的写法，原生版不需要。
 
@@ -431,3 +431,4 @@ Node 参考引擎已按 [plan-b-local.md](../docs/plan-b-local.md) 和 [backtest
 | 2026-12-23 | Claude | 天气图标：新增小雨 `lightRain`（2 条线），中雨仍是 3 条；毛毛雨改为 5 条细短线；雪点半径 2.4 → 3（暴雪、雨夹雪 2.8） | 用户要求。7 日预报只有图标没有文字，原来小雨和中雨共用一个图标，分不出来。验证：深、浅背景各看 44 px 和 24 px；8 种语言截图 0 溢出；C# 347/347 |
 | 2026-12-23 | Claude | 更新来源改为 `ReleaseSource`：不再用 GitHub API；GitHub 不通时版本文件走 jsDelivr 上的 `updates` 分支副本，更新包走副本里列出的镜像（目前还没有镜像）；失败后 6 小时重试；新增状态 `notDownloaded`。清理：删掉没有调用的 `StateFresh`、`WindText`、`PublicData`、`SetPositionAsync`、两个 user32 声明、5 条 `unit.wind.*` 字符串，以及 Node 端 `stateFresh`、`COMPASS_ZH` | 用户的网络里检查更新一直 403；用户要求 GitHub 被墙时也要考虑。直连实测：GitHub 更新包连不上，jsDelivr 能通。验证：本地模拟 6 种网络（被墙有 / 无镜像、限次后恢复、跳过版本、登录页加下载卡住、镜像内容被改），结果都对；跳版本后 418 个文件与正式包一致；C# 347/347 |
 | 2026-12-23 | Claude | 天气通知（`Core/Notify/WeatherNotices.cs`，配置 `notify`，状态 `notices.json`，设置「通用」→「小组件」一个开关）：橙 / 红预警；有分钟级降水时 30 分钟内下雨；没有时未来 4 小时内概率 ≥ 70%。点通知，卡片展开并浮到最前 10 秒（`WidgetWindow.Peek`）。规则和依据见 `docs/notifications.md` | 用户要求；没有和风 Key 的用户也要有。验证：19 项规则测试，C# 366/366；用去掉夜间限制的临时副本实测了真实的美国洪水预警和基多的降雨通知，并模拟点击。实测发现融合后的逐小时没有降水量，原来的雨量条件永远不成立，已改为只看概率 |
+| 2026-12-23 | Claude | 小组件启动时清掉进程的 AppUserModelID，exe 说明改为「Glass Weather」 | 通知顶部显示的是 `io.github.glassweather.widget`：Velopack 的快捷方式用另一个编号，Windows 找不到对应名称。独立小程序实测四种做法，只有不设编号时名称和图标总是对的 |

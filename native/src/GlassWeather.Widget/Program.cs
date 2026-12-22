@@ -12,7 +12,7 @@ namespace GlassWeather.Widget;
 internal static class Program
 {
     [DllImport("shell32", CharSet = CharSet.Unicode, ExactSpelling = true)]
-    private static extern int SetCurrentProcessExplicitAppUserModelID(string id);
+    private static extern int SetCurrentProcessExplicitAppUserModelID(string? id);
     [DllImport("kernel32", CharSet = CharSet.Unicode)]
     private static extern int GetCurrentPackageFullName(ref uint length, char[]? name);
 
@@ -58,7 +58,10 @@ internal static class Program
                 Process.Start(new ProcessStartInfo("explorer.exe", $"\"{self}\"") { UseShellExecute = false })?.Dispose();
                 return 0;
             }
-            if (!options.Isolated) SetCurrentProcessExplicitAppUserModelID(Installation.AppId);
+            // Velopack has just given the process an id of its own. Windows heads a notification with the raw id unless a
+            // Start menu shortcut carries it, and that shortcut can be switched off: without an id it takes the program
+            // file's icon and description ("Glass Weather").
+            SetCurrentProcessExplicitAppUserModelID(null);
             if (!options.Isolated)
             {
                 // Velopack's own uninstall is silent: send Windows' "Uninstall" to the settings window's dialog instead
