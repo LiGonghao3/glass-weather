@@ -39,7 +39,7 @@ public sealed class ConfigStore : IDisposable
           "updateNotified": null,
           "language": "auto",
           "settingsTheme": "auto",
-          "units": { "temp": "auto", "wind": "auto", "pressure": "auto" }
+          "units": { "temp": "auto", "wind": "auto", "pressure": "auto", "clock": "auto" }
         }
         """).RootElement;
     private static readonly JsonSerializerOptions Pretty = new(WeatherJson.Options) { WriteIndented = true };

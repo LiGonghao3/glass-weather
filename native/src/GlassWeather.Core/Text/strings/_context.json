@@ -536,6 +536,22 @@
       "{h}"
     ]
   },
+  "card.hour.am": {
+    "where": "Widget -> hour above a column of the hourly forecast, 12-hour clock, morning; very narrow",
+    "zh": "上午{h}时",
+    "en": "{h} AM",
+    "placeholders": [
+      "{h}"
+    ]
+  },
+  "card.hour.pm": {
+    "where": "the same, afternoon and evening",
+    "zh": "下午{h}时",
+    "en": "{h} PM",
+    "placeholders": [
+      "{h}"
+    ]
+  },
   "card.hourly.hint": {
     "where": "Widget -> Weather card",
     "zh": "滚轮横向滑动",
@@ -638,11 +654,11 @@
   },
   "card.nowcast.easing": {
     "where": "Widget -> Compact precipitation summary line, while it is raining or snowing now",
-    "zh": "{what}可能在 {h} 点前后停",
-    "en": "{what} may stop around {h}:00",
+    "zh": "{time}前后{what}可能停",
+    "en": "{what} may stop around {time}",
     "placeholders": [
       "{what}",
-      "{h}"
+      "{time}"
     ]
   },
   "card.nowcast.lasting": {
@@ -655,10 +671,10 @@
   },
   "card.nowcast.maybe": {
     "where": "Widget -> Compact precipitation summary line",
-    "zh": "{h} 点前后可能有{what}（{pop}%）",
-    "en": "Possible {what} around {h}:00 ({pop}%)",
+    "zh": "{time}前后可能有{what}（{pop}%）",
+    "en": "Possible {what} around {time} ({pop}%)",
     "placeholders": [
-      "{h}",
+      "{time}",
       "{what}",
       "{pop}"
     ]
@@ -1403,6 +1419,11 @@
     "placeholders": [
       "{unit}"
     ]
+  },
+  "gen.units.clock": {
+    "where": "Settings -> General page, units group, label of the 12/24-hour list",
+    "zh": "时间",
+    "en": "Time"
   },
   "gen.units.pressure": {
     "where": "Settings -> General page",
@@ -2499,6 +2520,46 @@
       "{n}"
     ]
   },
+  "time.am": {
+    "where": "Widget -> any time of day on the 12-hour clock, morning",
+    "zh": "上午 {t}",
+    "en": "{t} AM",
+    "placeholders": [
+      "{t}"
+    ]
+  },
+  "time.hour": {
+    "where": "Widget -> a full hour inside a sentence (card.nowcast.*), 24-hour clock",
+    "zh": "{h} 点",
+    "en": "{h}:00",
+    "placeholders": [
+      "{h}"
+    ]
+  },
+  "time.hour.am": {
+    "where": "the same on the 12-hour clock, morning",
+    "zh": "上午 {h} 点",
+    "en": "{h} AM",
+    "placeholders": [
+      "{h}"
+    ]
+  },
+  "time.hour.pm": {
+    "where": "the same on the 12-hour clock, afternoon and evening",
+    "zh": "下午 {h} 点",
+    "en": "{h} PM",
+    "placeholders": [
+      "{h}"
+    ]
+  },
+  "time.pm": {
+    "where": "Widget -> any time of day on the 12-hour clock, afternoon and evening",
+    "zh": "下午 {t}",
+    "en": "{t} PM",
+    "placeholders": [
+      "{t}"
+    ]
+  },
   "tray.crash.text": {
     "where": "Widget -> Windows notification at the start after a crash; clicking it opens Settings -> About",
     "zh": "点击反馈",
@@ -2593,6 +2654,16 @@
     "where": "Widget & Settings -> Units formatting",
     "zh": "风力等级",
     "en": "Beaufort scale"
+  },
+  "unit.name.h12": {
+    "where": "Settings -> General page, entry of the 12/24-hour list",
+    "zh": "12 小时制",
+    "en": "12-hour"
+  },
+  "unit.name.h24": {
+    "where": "Settings -> General page, entry of the 12/24-hour list",
+    "zh": "24 小时制",
+    "en": "24-hour"
   },
   "unit.name.kn": {
     "where": "Widget & Settings -> Units formatting",

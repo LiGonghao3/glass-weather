@@ -23,7 +23,7 @@ internal sealed class SettingsContext(ConfigStore config, bool offscreen, Window
     public CancellationToken Token => stop.Token;
     public JsonElement Cfg => Config.Data;
     public JsonElement Cache { get; private set; }
-    public Units Units => Units.From(Cfg.Get("units"));
+    public Units Units => Units.From(Cfg.Get("units"), Units.Auto(Cfg.Text("language")));
 
     /// <summary>True while a page fills its controls, so their change events don't save.</summary>
     public bool Rendering { get; set; }

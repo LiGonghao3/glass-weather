@@ -239,7 +239,7 @@ internal sealed class WidgetWindow : IDisposable
     private bool ReadSettings(JsonElement config)
     {
         var language = Tr.Use(config.Text("language"));
-        var units = Units.From(config.Get("units"));
+        var units = Units.From(config.Get("units"), Units.Auto(config.Text("language")));
         var unitsChanged = units != CardContent.Units;
         CardContent.Units = units;
         layer = WidgetOptions.ReadLayer(config.Text("layer"));

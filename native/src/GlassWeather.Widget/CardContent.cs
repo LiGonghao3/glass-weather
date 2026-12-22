@@ -24,14 +24,14 @@ internal readonly record struct CardBounds(float X, float Y, float Width, float 
 /// <summary>A clickable line of the expanded panel (the attribution a data platform asks for), in panel coordinates.</summary>
 internal readonly record struct CardLink(CardBounds Bounds, string Url);
 
-internal sealed record PanelGeometry(CardPage? Page, float Height, CardBounds Hours, int HourCount, float FooterY,
+internal sealed record PanelGeometry(CardPage? Page, float Height, CardBounds Hours, float HoursWidth, float FooterY,
     IReadOnlyList<CardLink>? Links = null)
 {
     public const float RefreshX = 262, SettingsX = 298;
     public static PanelGeometry Empty { get; } = new(null, 0, default, 0, 0);
     /// <summary>How far the panel scrolls in a card of this height (CardState.OpenH).</summary>
     public float MaxVertical(float openHeight) => Math.Max(0, Height - (openHeight - CardState.CARD_H_COMPACT));
-    public float MaxHorizontal => Math.Max(0, HourCount * 44 - 2 - Hours.Width);
+    public float MaxHorizontal => Math.Max(0, HoursWidth - Hours.Width);
 }
 
 internal enum CardAction { None, City, Refresh, Settings, Link }
@@ -46,7 +46,7 @@ internal static class CardContent
     private static readonly Regex LabelSuffix = new(" IFS.*| GRAPES");
 
     /// <summary>Display units; set from config `units` by WidgetWindow (docs/settings-i18n.md 5.7).</summary>
-    public static Units Units { get; set; } = Units.From(default);
+    public static Units Units { get; set; } = Units.Auto(null);
 
     /// <summary>A temperature in the display unit, rounded, without the degree sign.</summary>
     public static string Temp(double? celsius) => Units.TempText(celsius);
@@ -101,9 +101,9 @@ internal static class CardContent
     public static string Value(double? number) => number is { } n && double.IsFinite(n)
         ? WeatherJson.Round(n).ToString(CultureInfo.InvariantCulture) : "--";
     public static string LocalHour(long? time, int offset) => time is { } t
-        ? Tr.T("card.hour", ("h", LocalTime(t, offset).Hour)) : "--";
+        ? Units.HourShort(LocalTime(t, offset).Hour) : "--";
     public static string LocalClock(long? time, int offset, string fallback) => time is { } t && t != 0
-        ? LocalTime(t, offset).ToString("HH:mm", CultureInfo.InvariantCulture) : fallback;
+        ? Units.TimeText(LocalTime(t, offset)) : fallback;
     public static string Weekday(string? date, int index) => index == 0 ? Tr.T("card.today")
         : DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)
             ? Tr.Culture.DateTimeFormat.AbbreviatedDayNames[(int)d.DayOfWeek] : "";
@@ -201,7 +201,7 @@ internal static class CardContent
         var time = rain.Epoch("t") ?? page.Now;
         // the hour's own category when it says what falls (小雪, 雷阵雨 …), else the kind its temperature suggests
         var what = Falling(rain.Text("cat")) ?? ChanceWord(rain);
-        return (Tr.T("card.nowcast.maybe", ("h", LocalTime(time, page.Offset).Hour), ("what", what),
+        return (Tr.T("card.nowcast.maybe", ("time", Units.HourText(LocalTime(time, page.Offset).Hour)), ("what", what),
             ("pop", Value(rain.Num("pop")))), true);
     }
     // Raining or snowing already, and no minute data: when it may stop, not when it may start. Stopped means two dry hours
@@ -213,7 +213,7 @@ internal static class CardContent
         var stop = Array.FindIndex(hours, Dry);
         while (stop >= 0 && stop + 1 < hours.Length && !Dry(hours[stop + 1])) stop = Array.FindIndex(hours, stop + 1, Dry);
         return Cap(stop < 0 ? Tr.T("card.nowcast.lasting", ("what", what))
-            : Tr.T("card.nowcast.easing", ("what", what), ("h", LocalTime(hours[stop].Epoch("t") ?? page.Now, page.Offset).Hour)));
+            : Tr.T("card.nowcast.easing", ("what", what), ("time", Units.HourText(LocalTime(hours[stop].Epoch("t") ?? page.Now, page.Offset).Hour))));
     }
 
     /// <summary>"rain", "snow" or "sleet" when that is what the category is, else null.</summary>
@@ -233,7 +233,7 @@ internal static class CardContent
             return (Cap(Tr.T("card.nowcast.starts", ("what", item.Text("type") == "snow" ? Tr.T("card.what.snow") : Tr.T("card.what.rain")),
                 ("m", MinutesUntil(time, page.Now)))), place);
         if (notice.Kind == NoticeKind.RainLater)
-            return (Tr.T("card.nowcast.maybe", ("h", LocalTime(time, page.Offset).Hour), ("what", Falling(item.Text("cat")) ?? ChanceWord(item)),
+            return (Tr.T("card.nowcast.maybe", ("time", Units.HourText(LocalTime(time, page.Offset).Hour)), ("what", Falling(item.Text("cat")) ?? ChanceWord(item)),
                 ("pop", Value(item.Num("pop")))), place);
         var parts = new[] { place, WarningTime(item, page), notice.More > 0 ? Tr.Plural("card.warnings.more", notice.More) : "" };
         return (AlertTitle(item), string.Join(" · ", parts.Where(p => p.Length > 0)));
@@ -265,7 +265,7 @@ internal static class CardContent
         if (alert.Epoch("expires") is { } end)
         {
             var e = LocalTime(end, page.Offset);
-            var time = e.ToString("HH:mm", CultureInfo.InvariantCulture);
+            var time = Units.TimeText(e);
             return e.Date == LocalTime(page.Now, page.Offset).Date
                 ? Tr.T("card.warning.until", ("time", time))
                 : Tr.T("card.warning.untilDay", ("day", e.Day), ("mon", Tr.Culture.DateTimeFormat.GetAbbreviatedMonthName(e.Month)), ("time", time));

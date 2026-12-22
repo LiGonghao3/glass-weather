@@ -23,7 +23,7 @@ IMAGES = ROOT / 'design/images'
 W, H = 1760, 1400
 COMPACT, EXPANDED = (60, 60), (908, 60)          # top-left of the two card windows (792 px wide at 200 %)
 LANGS = {'zh': 'zh-Hans', 'en': 'en'}
-METRIC = dict(temp='c', wind='kmh', pressure='hpa')
+METRIC = dict(temp='c', wind='kmh', pressure='hpa', clock='24')
 
 # ---- wallpapers -----------------------------------------------------------------------------------------------------
 SCENES = {
@@ -158,7 +158,7 @@ def profile(folder, city, lang):
     now = datetime.fromisoformat(CITIES[city]['now']).replace(tzinfo=timezone.utc)
     config = dict(
         schemaVersion=3, homeId=city, cityIndex=list(CITIES).index(city), layer='desktop', expanded=False, language=lang, refreshMinutes=15,
-        trayHintShown=True, units=dict(temp='f', wind='mph', pressure='inhg') if (city, lang) == ('losangeles', 'en') else METRIC,
+        trayHintShown=True, units=dict(temp='f', wind='mph', pressure='inhg', clock='12') if (city, lang) == ('losangeles', 'en') else METRIC,
         locations=[dict(id=k, name=c['names']['en'], names=c['names'], kind='search', lat=c['lat'], lon=c['lon']) for k, c in CITIES.items()])
     cache = {k: result(c, now) for k, c in CITIES.items()}
     folder.mkdir(parents=True)

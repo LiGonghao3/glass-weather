@@ -271,23 +271,62 @@ public sealed class LanguageTests
     }
 }
 
+[Collection("Tr")]
+public sealed class ClockTests : IDisposable
+{
+    private readonly string before = Tr.Current.Code;
+    public void Dispose() => Tr.Use(before);
+
+    [Theory]
+    [InlineData("en", 0, "12:05 AM", "12 AM")]
+    [InlineData("en", 12, "12:05 PM", "12 PM")]
+    [InlineData("en", 16, "4:05 PM", "4 PM")]
+    [InlineData("zh-Hans", 16, "下午 4:05", "下午 4 点")]
+    [InlineData("es", 9, "9:05 a. m.", "9 a. m.")]
+    public void TwelveHours(string language, int hour, string time, string full)
+    {
+        Tr.Use(language);
+        var u = new Units("c", "kmh", "hpa", "12");
+        var t = new DateTimeOffset(2026, 12, 23, hour, 5, 0, TimeSpan.Zero);
+        Assert.Equal((time, full), (u.TimeText(t), u.HourText(hour)));
+        Assert.Equal($"{hour:00}:05", new Units("c", "kmh", "hpa").TimeText(t));
+    }
+}
+
 public sealed class UnitsTests
 {
     [Theory]
-    [InlineData("US", "f", "mph", "inhg")]
+    [InlineData("US", "f", "mph", "inhg", "12")]
+    [InlineData("TW", "c", "bft", "hpa", "12")]
     [InlineData("GB", "c", "mph", "hpa")]
     [InlineData("CN", "c", "bft", "hpa")]
-    [InlineData("TW", "c", "bft", "hpa")]
     [InlineData("DE", "c", "kmh", "hpa")]
     [InlineData("JP", "c", "kmh", "hpa")]
-    public void AutoFollowsTheRegion(string region, string temp, string wind, string pressure) =>
-        Assert.Equal(new Units(temp, wind, pressure), Units.ForRegion(region));
+    public void AutoFollowsTheRegion(string region, string temp, string wind, string pressure, string clock = "24") =>
+        Assert.Equal(new Units(temp, wind, pressure, clock), Units.ForRegion(region));
+
+    // chosen language, Windows' language, region and time format
+    [Theory]
+    [InlineData("en", "zh-Hans", "MY", "H:mm", "f", "mph", "inhg", "12")]      // English on a Chinese Windows
+    [InlineData("ja", "en", "US", "h:mm tt", "c", "kmh", "hpa", "24")]
+    [InlineData("ko", "zh-Hans", "CN", "H:mm", "c", "kmh", "hpa", "12")]
+    [InlineData("en", "en", "GB", "HH:mm", "c", "mph", "hpa", "24")]           // the language Windows already has
+    [InlineData("auto", "zh-Hans", "MY", "H:mm", "c", "kmh", "hpa", "24")]
+    [InlineData("auto", "en", "AU", "h:mm tt", "c", "kmh", "hpa", "12")]
+    [InlineData(null, "en", "US", "HH:mm", "f", "mph", "inhg", "24")]          // an American who set Windows to 24 hours
+    public void AutoFollowsTheLanguageOrWindows(string? language, string windows, string region, string time,
+        string temp, string wind, string pressure, string clock) =>
+        Assert.Equal(new Units(temp, wind, pressure, clock), Units.Auto(language, windows, region, time));
 
     [Fact]
     public void ConfigOverridesAutoAndIgnoresUnknownValues()
     {
         using var doc = JsonDocument.Parse("""{ "temp": "f", "wind": "auto", "pressure": "bogus" }""");
-        Assert.Equal(new Units("f", "kmh", "hpa"), Units.From(doc.RootElement, "DE"));
+        Assert.Equal(new Units("f", "kmh", "hpa"), Units.From(doc.RootElement, Units.ForRegion("DE")));
+        using var clock = JsonDocument.Parse("""{ "clock": "24" }""");
+        Assert.Equal("24", Units.From(clock.RootElement, Units.ForRegion("US")).Clock);
+        using var twelve = JsonDocument.Parse("""{ "clock": "12" }""");
+        Assert.Equal("12", Units.From(twelve.RootElement, Units.ForRegion("CN")).Clock);
     }
 
     [Fact]

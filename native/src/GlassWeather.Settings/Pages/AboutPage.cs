@@ -81,7 +81,7 @@ internal sealed class AboutPage(SettingsContext ctx) : Page(ctx)
     private void AddCrash(StackPanel group, CrashReport crash)
     {
         Grid? row = null;
-        var note = Hint($"{crash.Time.ToLocalTime().ToString("g", Tr.Culture)} · {crash.Error}");
+        var note = Hint($"{crash.Time.ToLocalTime().ToString("d", Tr.Culture)} {Ctx.Units.TimeText(crash.Time.ToLocalTime())} · {crash.Error}");
         var report = new Button { Content = Tr.T("about.crash.report") };
         report.Click += async (_, _) => await Ctx.Safe(async () =>
         {

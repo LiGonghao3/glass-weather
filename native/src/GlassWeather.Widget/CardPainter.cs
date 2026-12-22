@@ -127,12 +127,14 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
             foreach (var line in lines)
                 fy += MathF.Max(14, Text(line.Text, 14, fy, 240, 0, CardType.Caption, FontWeight.Normal, line.Color, wrap: line.Url == null).Height);
         });
-        var hourWidth = hours.Length > 0 ? hours.Length * 44 - 2 : 0;
+        // 44 px a column; wider when the 12-hour clock needs it ("下午12时")
+        var step = hours.Length > 0 ? Math.Max(44, MathF.Ceiling(hours.Max(h => Measure(LocalHour(h.Epoch("t"), page.Offset), CardType.Caption, 4096).Width)) + 4) : 0;
+        var hourWidth = Math.Max(0, hours.Length * step - 2);
         var hourTex = hours.Length > 0
-            ? Raster(hourWidth, HourHeight, scale, target, () => DrawHours(page, hours)) : null;
+            ? Raster(hourWidth, HourHeight, scale, target, () => DrawHours(page, hours, step)) : null;
         return new(page, scale, compact, panel, hourTex,
             new(page, height, hours.Length > 0 ? new(InnerX, hourY + BodyY, InnerWidth, HourHeight) : default,
-                hours.Length, footerY + (footerHeight - 28) / 2, links));
+                hourWidth, footerY + (footerHeight - 28) / 2, links));
     }
 
     private Texture Raster(float w, float h, float scale, ID2D1Bitmap1 target, Action draw)
@@ -315,17 +317,18 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
         }
     }
 
-    private void DrawHours(CardPage page, JsonElement[] hours)
+    private void DrawHours(CardPage page, JsonElement[] hours, float step)
     {
+        var w = step - 2;
         for (var i = 0; i < hours.Length; i++)
         {
             var h = hours[i];
-            var x = i * 44;
-            Text(i == 0 ? Tr.T("card.now") : LocalHour(h.Epoch("t"), page.Offset), x, 0, 42, 14, CardType.Caption, FontWeight.Normal, Fg2, TextAlignment.Center);
-            Svg(i == 0 ? Icon(page.Current) : ForecastIcon(h), x + 7, 16, 28);
-            Text(Temp((i == 0 ? page.Current : h).Num("temp")) + "°", x, 46, 42, 17, CardType.Body, FontWeight.SemiBold, White, TextAlignment.Center);
+            var x = i * step;
+            Text(i == 0 ? Tr.T("card.now") : LocalHour(h.Epoch("t"), page.Offset), x, 0, w, 14, CardType.Caption, FontWeight.Normal, Fg2, TextAlignment.Center);
+            Svg(i == 0 ? Icon(page.Current) : ForecastIcon(h), x + (w - 28) / 2, 16, 28);
+            Text(Temp((i == 0 ? page.Current : h).Num("temp")) + "°", x, 46, w, 17, CardType.Body, FontWeight.SemiBold, White, TextAlignment.Center);
             if (h.Num("pop") >= ChanceShownFrom)
-                Text(Value(h.Num("pop")) + "%", x, 65, 42, 12, CardType.Small, FontWeight.Normal, Blue, TextAlignment.Center);
+                Text(Value(h.Num("pop")) + "%", x, 65, w, 12, CardType.Small, FontWeight.Normal, Blue, TextAlignment.Center);
         }
     }
 

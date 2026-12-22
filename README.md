@@ -7,7 +7,7 @@
 **一张贴在 Windows 桌面上的液态玻璃天气卡片。**
 实时折射背后的桌面；多家气象模型融合，再用你附近的实测在本机自我校准。
 
-[下载最新版](https://github.com/LiGonghao3/glass-weather/releases/latest) · [更新记录](CHANGELOG.md) · [常见问题](#常见问题) · [反馈问题](https://github.com/LiGonghao3/glass-weather/issues)
+[English](README.en.md) · [下载最新版](https://github.com/LiGonghao3/glass-weather/releases/latest) · [更新记录](CHANGELOG.md) · [常见问题](#常见问题) · [反馈问题](https://github.com/LiGonghao3/glass-weather/issues)
 
 ![平台](https://img.shields.io/badge/平台-Windows%2010%20%7C%2011-0078D4)
 ![许可证](https://img.shields.io/badge/许可证-MIT-green)
@@ -76,6 +76,7 @@ Glass Weather 是一款 Windows 桌面天气小组件。它是一张圆角的液
 | 🧊 **液态玻璃** | GPU 实时折射、色散、模糊，拖动时弹性形变；五项效果可调，浅色 / 深色 |
 | 🪟 **桌面层级** | 贴在桌面上，或始终置顶 + 鼠标穿透 |
 | 🌐 **多语言** | 简体中文、繁體中文、English、日本語、한국어、Deutsch、Français、Español |
+| 📏 **单位** | °C / °F、5 种风速、3 种气压、12 / 24 小时制；自动跟随语言和地区，也可手动选 |
 | 🪶 **轻量** | 本体约 3 MB，内存约 60 MB；学习数据每个机场几百 KB，总量有上限；静止时几乎零 CPU |
 | 🔒 **本地优先** | 无账号、无广告、无遥测；学习数据只存在本机 |
 
@@ -290,7 +291,7 @@ Windows 设置 →「应用」→「已安装的应用」→ Glass Weather →�
 | 地点 | 搜索、坐标输入（支持度分秒；从国内地图复制的坐标会自动纠偏）、排序、常用地点 |
 | 数据源 | 各来源的状态和本地订正情况、API 平台（和风、OpenWeatherMap、Tomorrow.io、WeatherAPI）、清除学习数据 |
 | 外观 | 玻璃效果（模糊、折射、色散、着色、压暗）、浅色 / 深色 / 跟随系统 |
-| 通用 | 语言、单位、显示层级、天气通知、开机自启、导出 / 导入配置、诊断信息、卸载 |
+| 通用 | 语言、单位、12 / 24 小时制、显示层级、天气通知、开机自启、导出 / 导入配置、诊断信息、卸载 |
 | 关于 | 版本、检查更新、数据来源与许可 |
 
 ### 命令行参数

@@ -21,7 +21,7 @@ internal sealed class GeneralPage(SettingsContext ctx) : Page(ctx)
     private const string RunKey = @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run";
 
     private readonly ComboBox language = new() { MinWidth = 180 };
-    private readonly ComboBox temp = new() { MinWidth = 150 }, wind = new() { MinWidth = 150 }, pressure = new() { MinWidth = 150 };
+    private readonly ComboBox temp = new() { MinWidth = 150 }, wind = new() { MinWidth = 150 }, pressure = new() { MinWidth = 150 }, clock = new() { MinWidth = 150 };
     private readonly ComboBox layer = new() { MinWidth = 150 }, hotkey = new() { MinWidth = 150 };
     private CheckBox locked = null!, clickThrough = null!, fade = null!, notify = null!, autostart = null!, startMenu = null!, desktop = null!;
     private readonly TextBlock clickThroughNote = Hint(Tr.T("gen.clickThrough.onlyTop"));
@@ -51,14 +51,15 @@ internal sealed class GeneralPage(SettingsContext ctx) : Page(ctx)
 
         // ---- units
         g = Group(page, Tr.T("gen.group.units"));
-        var auto = Units.ForRegion(Units.CurrentRegion());
-        Fill(temp, Units.TempUnits, auto.Temp);
-        Fill(wind, Units.WindUnits, auto.Wind);
-        Fill(pressure, Units.PressureUnits, auto.Pressure);
+        Fill(temp, Units.TempUnits);
+        Fill(wind, Units.WindUnits);
+        Fill(pressure, Units.PressureUnits);
+        Fill(clock, Units.Clocks);
         Add(g, Setting(Tr.T("gen.units.temp"), temp));
         Add(g, Setting(Tr.T("gen.units.wind"), wind));
         Add(g, Setting(Tr.T("gen.units.pressure"), pressure));
-        foreach (var (box, key) in new[] { (temp, "temp"), (wind, "wind"), (pressure, "pressure") })
+        Add(g, Setting(Tr.T("gen.units.clock"), clock));
+        foreach (var (box, key) in new[] { (temp, "temp"), (wind, "wind"), (pressure, "pressure"), (clock, "clock") })
             box.SelectionChanged += async (_, _) =>
             {
                 if (!Ctx.Rendering && Value(box) is { } v) await Ctx.Safe(() => Ctx.Save(new { units = new Dictionary<string, string> { [key] = v } }));
@@ -143,25 +144,35 @@ internal sealed class GeneralPage(SettingsContext ctx) : Page(ctx)
             : new(full[..idx], system.Name, full[(idx + system.Name.Length)..], nativeLang, nativeFont);
     }
 
-    private static void Fill(ComboBox box, string[] units, string auto)
+    private static void Fill(ComboBox box, string[] units)
     {
-        box.Items.Add(new ComboBoxItem { Content = Tr.T("gen.units.auto", ("unit", UnitName(auto))), Tag = "auto" });
+        box.Items.Add(new ComboBoxItem { Tag = "auto" });
         foreach (var u in units) box.Items.Add(new ComboBoxItem { Content = UnitName(u), Tag = u });
+    }
+
+    // "Automatic (°F)": what it stands for depends on the chosen language, which may change while the page is open
+    private static void SelectUnit(ComboBox box, string? value, string auto)
+    {
+        box.SelectedIndex = -1;   // the closed box takes over a changed text only when it is selected again
+        ((ComboBoxItem)box.Items[0]).Content = Tr.T("gen.units.auto", ("unit", UnitName(auto)));
+        Select(box, value ?? "auto");
     }
 
     private static string UnitName(string unit) => unit switch
     {
         "c" => "°C", "f" => "°F", "kmh" => "km/h", "ms" => "m/s", "mph" => "mph", "kn" => Tr.T("unit.name.kn"), "bft" => Tr.T("unit.name.bft"),
-        "hpa" => "hPa", "inhg" => "inHg", "mmhg" => "mmHg", _ => unit,
+        "hpa" => "hPa", "inhg" => "inHg", "mmhg" => "mmHg", "12" => Tr.T("unit.name.h12"), "24" => Tr.T("unit.name.h24"), _ => unit,
     };
 
     public override void Render() => Quiet(() =>
     {
         Select(language, Languages.All.Any(l => l.Code == Cfg.Text("language")) ? Cfg.Text("language")! : Languages.Auto);
         var units = Cfg.Get("units");
-        Select(temp, units.Text("temp") ?? "auto");
-        Select(wind, units.Text("wind") ?? "auto");
-        Select(pressure, units.Text("pressure") ?? "auto");
+        var auto = Units.Auto(Cfg.Text("language"));
+        SelectUnit(temp, units.Text("temp"), auto.Temp);
+        SelectUnit(wind, units.Text("wind"), auto.Wind);
+        SelectUnit(pressure, units.Text("pressure"), auto.Pressure);
+        SelectUnit(clock, units.Text("clock"), auto.Clock);
         // "normal" was removed (2026-11-21); an old config with it behaves as desktop
         var top = Cfg.Text("layer") == "top";
         Select(layer, top ? "top" : "desktop");
