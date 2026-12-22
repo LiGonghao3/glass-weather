@@ -91,7 +91,7 @@ internal static class Program
     private static void Run(WidgetOptions options, InstanceChannel? instance, NativeLog log)
     {
         Directory.CreateDirectory(options.Profile);
-        var preview = options.Preview ? new WidgetPreview() : null;
+        var preview = options.Preview ? new WidgetPreview(options.Profile) : null;
         using var stop = new CancellationTokenSource();
         using var config = ConfigStore.OpenAsync(options.Profile, token: stop.Token).GetAwaiter().GetResult();
         if (options.Shots == null && !options.Preview && config.MigrateLegacyKeyAsync(stop.Token).GetAwaiter().GetResult())

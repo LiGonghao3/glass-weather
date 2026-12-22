@@ -6,9 +6,11 @@ namespace GlassWeather.Widget;
 internal sealed class WidgetPreview
 {
     private readonly JsonElement root;
-    public WidgetPreview()
+    /// <summary>The built-in demo weather, or preview.json in the profile when there is one (design/tools/readme-shots.py).</summary>
+    public WidgetPreview(string profile)
     {
-        using var stream = typeof(WidgetPreview).Assembly.GetManifestResourceStream("GlassWeather.Widget.Assets.Preview.json")!;
+        var own = Path.Combine(profile, "preview.json");
+        using Stream stream = File.Exists(own) ? File.OpenRead(own) : typeof(WidgetPreview).Assembly.GetManifestResourceStream("GlassWeather.Widget.Assets.Preview.json")!;
         using var doc = JsonDocument.Parse(stream);
         root = doc.RootElement.Clone();
     }

@@ -13,6 +13,9 @@ internal sealed class CardState
 
     readonly object _lock = new();
 
+    /// <summary>Seconds, for the speed of a drag. Only --film replaces it, to render at its own pace.</summary>
+    internal Func<double> Clock = () => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
+
     // targets (UI thread)
     float _targetH = CARD_H_COMPACT, _targetOpacity = 1;
     bool _dragging;
@@ -52,7 +55,7 @@ internal sealed class CardState
     // Deltas are converted on the current monitor so a DPI change never creates an artificial velocity.
     void Feed(float x, float y, float scale)
     {
-        double t = Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
+        double t = Clock();
         if (_haveSample)
         {
             double dt = Math.Max(0.001, t - _lastSampleT);

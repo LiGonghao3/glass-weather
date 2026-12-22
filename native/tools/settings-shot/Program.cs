@@ -1,4 +1,4 @@
-// dotnet run --project native/tools/settings-shot -- --profile=<copy of a profile> --shot=<file.png> [--page=locations|sources|appearance|general|about] [--lang=en] [--width=860]
+// dotnet run --project native/tools/settings-shot -- --profile=<copy of a profile> --shot=<file.png> [--page=locations|sources|appearance|general|about] [--lang=en] [--width=860] [--scale=1]
 //     [--confirm=<title key>,<message key>,<action key>]   open the window's confirmation dialog (string keys) and
 //                                                            render the window at its own size, 860×640
 //     [--confirm=<title key>,<message key>,<action key>,<option key>]   the same dialog with a check box
@@ -22,6 +22,7 @@ static class Program
         var page = Arg("--page") is { Length: > 0 } p ? p : "locations";
         var lang = Arg("--lang") is { Length: > 0 } l ? l : null;
         var width = int.TryParse(Arg("--width"), out var w) ? w : 860;
+        var scale = int.TryParse(Arg("--scale"), out var s) ? s : 1;
         using var config = ConfigStore.OpenAsync(profile, cleanTemps: false).GetAwaiter().GetResult();
         var app = new Application();
         if (args.Contains("--installed"))
@@ -58,7 +59,7 @@ static class Program
         var background = new DrawingVisual();
         using (var dc = background.RenderOpen())
             dc.DrawRectangle(window.TryFindResource("Fallback") as Brush ?? Brushes.WhiteSmoke, null, new Rect(0, 0, width, height));
-        var bitmap = new RenderTargetBitmap(width, (int)height, 96, 96, PixelFormats.Pbgra32);
+        var bitmap = new RenderTargetBitmap(width * scale, (int)height * scale, 96 * scale, 96 * scale, PixelFormats.Pbgra32);
         bitmap.Render(background);
         bitmap.Render(host);
         var png = new PngBitmapEncoder();

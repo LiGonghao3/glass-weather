@@ -15,6 +15,7 @@ Glass Weather 的界面规范和素材说明，由 Claude 维护。界面上的�
 |---|---|
 | `images/` | 预览图，由脚本生成，不要手改 |
 | `tools/icon-sheet.py` | 生成 `images/icons.png` 和 `images/app-icon.png`。改了图标后运行：`python design/tools/icon-sheet.py` |
+| `tools/readme-shots.py` | 生成 README 的截图 `images/card-*.png`、`images/settings-*.png` 和动图 `images/glass-*.webp`，中文 `.zh`、英文 `.en` 各一套；壁纸由脚本画，天气是演示数据。改了卡片外观后重新运行（只要其中一类：加参数 `stills` 或 `films`） |
 
 程序实际使用的素材仍在 `native/src/GlassWeather.Widget/Assets/`（`Icons.json`、`icon.ico`），因为它们要作为嵌入资源编进程序。多语言的实现细节（字符串表、单位、回退字体的传递）在 [docs/settings-i18n.md](../docs/settings-i18n.md)。
 

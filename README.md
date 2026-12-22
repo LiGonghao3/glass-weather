@@ -13,7 +13,16 @@
 ![许可证](https://img.shields.io/badge/许可证-MIT-green)
 ![版本](https://img.shields.io/github/v/release/LiGonghao3/glass-weather?label=版本)
 
-<!-- 截图：收起和展开两种状态，浅色、深色壁纸各一张 -->
+<img src="design/images/card-bangkok.zh.png" width="880" alt="卡片收起和展开的样子：曼谷，雷阵雨">
+
+<table>
+<tr>
+<td><img src="design/images/card-losangeles.zh.png" alt="洛杉矶，晴，大风预警"></td>
+<td><img src="design/images/card-stuttgart.zh.png" alt="斯图加特，中雪，降雪预警"></td>
+</tr>
+</table>
+
+<sub>由程序直接渲染，天气为演示数据</sub>
 
 </div>
 
@@ -54,7 +63,6 @@ Glass Weather 是一款 Windows 桌面天气小组件。它是一张圆角的液
 - **每一处改进都有回测依据。** 算法的每一项改动都先在全球六大洲的机场上回测，确实降低了误差才上线。
 - **轻。** 程序本体约 3 MB，内存约 60 MB，本地学习数据每个机场只有几百 KB；背后画面不变时几乎不占 CPU。
 
-<!-- 一句话定位 + 一张效果图 / 动图（拖动时的折射效果） -->
 
 ## 功能一览
 
@@ -95,6 +103,10 @@ Glass Weather 是一款 Windows 桌面天气小组件。它是一张圆角的液
 4. **剔除异常。** 单个来源给出离谱的数字时被剔除；多个来源之间真实存在的分歧会保留，并在卡片上以离散度体现。
 5. **任何一家失灵，结果都不乱。** 失败的来源会在卡片底部注明，数值不会因此跳变。
 
+设置窗口的「数据源」页列出每家来源现在的读数、权重，以及学到的本地订正：
+
+<img src="design/images/settings-sources.zh.png" width="640" alt="设置窗口的数据源页：每家来源的气温、权重和订正量（演示数据）">
+
 详细设计见 [docs/README.md](docs/README.md)。
 
 ### 本地自学习：为什么越用越准
@@ -126,11 +138,22 @@ Glass Weather 是一款 Windows 桌面天气小组件。它是一张圆角的液
 
 <!-- 本节写：数据来源（WMO 登记的各国 CAP 订阅源）、无需 Key、不发送坐标、覆盖范围 -->
 
-预警直接读取各国气象部门在世界气象组织（WMO）登记的官方订阅源（国际标准 CAP 格式），不需要任何 Key。小组件根据你的位置判断哪些预警覆盖到你，并按红、橙、黄、蓝分级显示。覆盖范围见 [docs/alerts.md](docs/alerts.md)。
+预警直接读取各国气象部门在世界气象组织（WMO）登记的官方订阅源（国际标准 CAP 格式），不需要任何 Key。小组件根据你的位置判断哪些预警覆盖到你，并按红、橙、黄、蓝分级显示。目前覆盖约 72 个国家和地区，包括中国、美国、德国、加拿大、韩国；英国、法国、意大利、日本、印度、澳大利亚等地暂时没有预警，其他天气数据不受影响。完整范围见 [docs/alerts.md](docs/alerts.md)。
 
 ### 液态玻璃渲染
 
-<!-- 配一张动图：拖过有文字 / 高对比的背景，展示边缘折射、彩边和回弹 -->
+背后的画面一直在动，玻璃也一直在变：
+
+<img src="design/images/glass-live.zh.webp" width="720" alt="动图：热气球从卡片背后飘过，被模糊、折射，边缘出现彩边">
+
+拖动时像果冻一样拉伸、回弹：
+
+<img src="design/images/glass-jelly.zh.webp" width="720" alt="动图：拖着卡片来回甩，卡片随速度变形，停下后回弹">
+
+单击展开和收起：
+
+<img src="design/images/glass-unfold.zh.webp" width="420" alt="动图：单击卡片，展开成逐小时和 7 日预报，再单击收起">
+
 
 **看得见的效果**
 

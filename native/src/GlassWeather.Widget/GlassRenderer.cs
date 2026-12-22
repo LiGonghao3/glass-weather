@@ -47,6 +47,9 @@ internal sealed class GlassRenderer : IDisposable
     int _w, _h, _bw, _bh;
     private (int X, int Y, int W, int H, float Blur, nint Surface, long Time)? backdrop;
 
+    // --shot --backdrop: a picture instead of the desktop
+    private (ID3D11Texture2D Tex, ID3D11ShaderResourceView Srv, byte[] Px, int W, int H)? picture;
+
     // Direct2D / DirectWrite for the card text
     readonly ID2D1Factory1 _d2dFactory;
     readonly ID2D1Device _d2dDevice;
@@ -101,6 +104,28 @@ internal sealed class GlassRenderer : IDisposable
         _visual.SetContent(_swap).CheckError();
         _target.SetRoot(_visual).CheckError();
         _dcomp.Commit().CheckError();
+    }
+
+    /// <summary>Screenshots only: refracts this uncompressed 24-bit BMP instead of the desktop.</summary>
+    public void SetBackdrop(string path)
+    {
+        var file = File.ReadAllBytes(path);
+        int offset = BitConverter.ToInt32(file, 10), w = BitConverter.ToInt32(file, 18), h = BitConverter.ToInt32(file, 22);
+        if (file[0] != 'B' || file[1] != 'M' || h <= 0 || BitConverter.ToInt16(file, 28) != 24)
+            throw new InvalidDataException("--backdrop expects an uncompressed 24-bit BMP");
+        var px = new byte[w * h * 4];
+        var row = (w * 3 + 3) & ~3;
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                int from = offset + (h - 1 - y) * row + x * 3, to = (y * w + x) * 4;   // BMP rows are bottom-up
+                px[to] = file[from]; px[to + 1] = file[from + 1]; px[to + 2] = file[from + 2]; px[to + 3] = 255;
+            }
+        var tex = Device.CreateTexture2D(new Texture2DDescription(Format.B8G8R8A8_UNorm, (uint)w, (uint)h, 1, 1, BindFlags.ShaderResource));
+        Ctx.UpdateSubresource(px, tex, 0, (uint)w * 4, 0);
+        picture?.Srv.Dispose(); picture?.Tex.Dispose();
+        backdrop = null;   // a new view may get the old one's address
+        picture = (tex, Device.CreateShaderResourceView(tex), px, w, h);
     }
 
     void CreateSwapChain(int w, int h)
@@ -187,8 +212,8 @@ internal sealed class GlassRenderer : IDisposable
             Ctx.PSSetConstantBuffer(0, _cb);
             Ctx.PSSetSampler(0, _sampler);
 
-            var outRect = capture?.OutputRect ?? win;
-            var screen = capture?.HasFrame == true ? capture.CopySrv : null;
+            var outRect = picture is { } pic ? new RECT { Right = pic.W, Bottom = pic.H } : capture?.OutputRect ?? win;
+            var screen = picture?.Srv ?? (capture?.HasFrame == true ? capture.CopySrv : null);
             float W = _w / scale, H = _h / scale;
             var p = new GlassParams
             {
@@ -198,7 +223,7 @@ internal sealed class GlassRenderer : IDisposable
             };
             float sigma = style.Blur * scale * 0.5f;
             var key = (win.Left - outRect.Left, win.Top - outRect.Top, _w, _h, sigma,
-                screen?.NativePointer ?? 0, screen != null ? capture!.LastPresentQpc : 0);
+                screen?.NativePointer ?? 0, screen != null ? capture?.LastPresentQpc ?? 0 : 0);
             if (backdrop != key)
             {
                 // Hover and text animations reuse the blurred desktop while the crop is unchanged.
@@ -245,15 +270,16 @@ internal sealed class GlassRenderer : IDisposable
             _d2d.Transform = Matrix3x2.Identity;
             _d2d.DrawImage(_cardLayer!, Vector2.Zero, null, Vortice.Direct2D1.InterpolationMode.NearestNeighbor, Vortice.Direct2D1.CompositeMode.SourceOver);
             _d2d.EndDraw().CheckError();
-            if (shot != null) SaveBackBuffer(shot, (int)MathF.Round((h + CardState.PAD * 2) * scale));
+            if (shot != null) SaveBackBuffer(shot, (int)MathF.Round((h + CardState.PAD * 2) * scale), win);
         }
         finally { _mt.Leave(); }
         _swap.Present(1, PresentFlags.None).CheckError();
         return animated;
     }
 
-    // debug aid: the window is excluded from screen capture, so save what we render (over mid-grey) as a BMP
-    unsafe void SaveBackBuffer(string path, int visibleHeight)
+    // debug aid: the window is excluded from screen capture, so save what we render (over mid-grey, or the
+    // --backdrop picture) as a BMP
+    unsafe void SaveBackBuffer(string path, int visibleHeight, RECT win)
     {
         using var back = _swap.GetBuffer<ID3D11Texture2D>(0);
         var d = back.Description;
@@ -269,8 +295,15 @@ internal sealed class GlassRenderer : IDisposable
             {
                 byte b = row[x * 4], g = row[x * 4 + 1], r = row[x * 4 + 2], a = row[x * 4 + 3];
                 int o = (h - 1 - y) * stride + x * 4;   // BMP rows are bottom-up
-                px[o] = (byte)(b + (255 - a) * 128 / 255); px[o + 1] = (byte)(g + (255 - a) * 128 / 255);
-                px[o + 2] = (byte)(r + (255 - a) * 128 / 255); px[o + 3] = 255;
+                byte ub = 128, ug = 128, ur = 128;
+                if (picture is { } under)
+                {
+                    int i = (Math.Clamp(win.Top + y, 0, under.H - 1) * under.W + Math.Clamp(win.Left + x, 0, under.W - 1)) * 4;
+                    ub = under.Px[i]; ug = under.Px[i + 1]; ur = under.Px[i + 2];
+                }
+                // the bright rim can be brighter than its alpha: clamp like the compositor does
+                byte Over(byte c, byte below) => (byte)Math.Min(255, c + ((255 - a) * below + 127) / 255);
+                px[o] = Over(b, ub); px[o + 1] = Over(g, ug); px[o + 2] = Over(r, ur); px[o + 3] = 255;
             }
         }
         Ctx.Unmap(staging, 0);
@@ -285,6 +318,7 @@ internal sealed class GlassRenderer : IDisposable
     public void Dispose()
     {
         foreach (var t in _half) { t.srv.Dispose(); t.rtv.Dispose(); t.tex.Dispose(); }
+        picture?.Srv.Dispose(); picture?.Tex.Dispose();
         _card.Dispose();
         _cardLayer?.Dispose();
         _d2d.Target = null; _d2dTarget?.Dispose(); _d2d.Dispose(); _d2dDevice.Dispose(); _d2dFactory.Dispose();

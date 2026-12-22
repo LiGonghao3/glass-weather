@@ -12,7 +12,7 @@
 | `tools/install.ps1` | 开发用：发布并安装到 `%LOCALAPPDATA%\Programs\GlassWeather.Native`，重启小组件（不经过安装包，不会自动更新） |
 | `tools/release.ps1` | 用 Velopack 打包安装包、免安装 zip 和更新包；加 `-Publish` 打标签并发布 GitHub Release（见下文「发布新版本」） |
 | `tools/golden/make-golden.js` | 用 `src/core`（Node 参考引擎）生成对照数据 |
-| `tools/settings-shot` | 把设置窗口整页渲染成 PNG，支持 `--page=locations\|sources\|appearance\|general\|about` 和 `--lang=<代码>` |
+| `tools/settings-shot` | 把设置窗口整页渲染成 PNG，支持 `--page=locations\|sources\|appearance\|general\|about`、`--lang=<代码>` 和 `--scale=2`（200% 清晰度） |
 | `tools/widget-preview.mjs` | 生成 `--preview` 用的演示天气 |
 
 ## 构建、测试、安装
@@ -96,6 +96,7 @@ $widget = (Resolve-Path 'native/src/GlassWeather.Widget/bin/Release/net10.0-wind
 运行中再次启动并传 `--show`、`--hide`、`--expanded=on|off`、`--layer=desktop|top`、`--position-locked=on|off`、
 `--click-through=on|off`、`--reset-position`、`--snapshot`（把当前画面存成配置目录下的 `widget.bmp`）会转给已在运行的实例。
 `--menu=card|tray` 打开对应的右键菜单（调试用，不因失去焦点而关闭）；`--exit-after=30` 30 秒后退出；`--preview --shot=<目录>`（可加 `--lang=<代码>` 切换预览语言）用演示数据离屏输出紧凑、展开和展开到底的 BMP 及 `overflows.txt` 溢出检查报告；不加 `--preview`，就用 `--profile` 目录里的配置和天气缓存（检查真实数据的显示时用）。
+`--shot` 再加 `--backdrop=<24 位 BMP>`，会把这张图当作桌面，按 200% 渲染带折射的玻璃，`--pos=x,y` 是卡片窗口在图里的位置；`--profile` 目录里有 `preview.json` 时，`--preview` 用它代替内置的演示数据。`--film=<json>` 按固定时间步逐帧渲染拖动和展开（格式见 `GraphicsHost.RenderFilm`），用来做动图。README 的截图和动图就是这样生成的：`python design/tools/readme-shots.py`（中文、英文各一套）。
 调试时设环境变量 `GW_DEBUG_NO_EXCLUDE=1`，窗口就不会从截图里排除（此时玻璃会采到自己，只用于截屏检查）。
 
 ## 数据

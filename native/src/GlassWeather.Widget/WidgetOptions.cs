@@ -23,6 +23,8 @@ internal sealed record WidgetOptions(string Profile, bool Isolated, bool Preview
 {
     public IReadOnlyList<string> Unknown { get; init; } = [];
     public string? Menu { get; init; }   // --menu=card|tray (debug): open that context menu
+    public string? Backdrop { get; init; }   // --backdrop=<24-bit .bmp> (with --shot): render the glass over this picture
+    public string? Film { get; init; }   // --film=<json> (with --shot): render an animation frame by frame (GraphicsHost.RenderFilm)
     public string? Language { get; init; }   // --lang=<code> (preview/shot): override interface language
     // sent by the settings window to the running widget: --check-update, --apply-update (update and restart), --quit (uninstall)
     public bool CheckUpdate { get; init; }
@@ -38,7 +40,7 @@ internal sealed record WidgetOptions(string Profile, bool Isolated, bool Preview
         POINT? position = null;
         int fps = 60, exitAfter = 0;
         var unknown = new List<string>();
-        string? menu = null, language = null;
+        string? menu = null, language = null, backdrop = null, film = null;
         bool checkUpdate = false, applyUpdate = false, quit = false;
         foreach (var arg in args)
         {
@@ -75,6 +77,8 @@ internal sealed record WidgetOptions(string Profile, bool Isolated, bool Preview
                     if (!int.TryParse(value, out exitAfter) || exitAfter is < 1 or > 3600) throw new ArgumentException("--exit-after expects 1 to 3600 seconds");
                     break;
                 case "--menu": menu = value is "tray" ? "tray" : "card"; break;
+                case "--backdrop": backdrop = FullPath(option, value); break;
+                case "--film": film = FullPath(option, value); break;
                 case "--lang": language = value.Length > 0 ? value : null; break;
                 case "--check-update": checkUpdate = true; break;
                 case "--apply-update": applyUpdate = true; break;
@@ -86,7 +90,7 @@ internal sealed record WidgetOptions(string Profile, bool Isolated, bool Preview
         if ((preview || shots != null) && profile == null) throw new ArgumentException("--preview and --shot require --profile");
         return new(profile ?? Installation.DefaultProfile,
             profile != null, preview, shots, snapshot, show, layer, locked, pass, reset, expanded, position, fps, exitAfter)
-        { Unknown = unknown, Menu = menu, Language = language, CheckUpdate = checkUpdate, ApplyUpdate = applyUpdate, Quit = quit };
+        { Unknown = unknown, Menu = menu, Language = language, Backdrop = backdrop, Film = film, CheckUpdate = checkUpdate, ApplyUpdate = applyUpdate, Quit = quit };
     }
 
     public static Layer ReadLayer(string? layer) => layer switch

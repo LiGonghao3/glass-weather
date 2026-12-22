@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Text.Json;
+using GlassWeather.Core;
 using SharpGen.Runtime;
 using Vortice.DXGI;
 using static GlassWeather.Widget.Native;
@@ -28,7 +30,8 @@ internal sealed class GraphicsHost(WidgetWindow window, CardState card, WidgetOp
     {
         try
         {
-            if (options.Shots is { } path) RenderShots(path);
+            if (options.Shots is { } film && options.Film != null) RenderFilm(options.Film, film);
+            else if (options.Shots is { } path) RenderShots(path);
             else RenderWindow();
         }
         catch (Exception ex)
@@ -44,19 +47,69 @@ internal sealed class GraphicsHost(WidgetWindow window, CardState card, WidgetOp
         Directory.CreateDirectory(path);
         var rect = window.Rect;
         using var adapter = FindAdapter(AtCard(rect));
+        // over a picture (README images): 200 %, with --pos as the window's place in the picture
+        var scale = options.Backdrop == null ? 1 : 2;
+        if (scale > 1)
+        {
+            var at = options.Position ?? default;
+            rect = new RECT { Left = at.X, Top = at.Y, Right = at.X + rect.Width * scale, Bottom = at.Y + rect.Height * scale };
+        }
         using var renderer = new GlassRenderer(adapter?.Adapter, window.Hwnd, rect.Width, rect.Height);
+        if (options.Backdrop != null) renderer.SetBackdrop(options.Backdrop);
         var overflows = new List<string>();
         renderer.Overflows = overflows;
         foreach (var expanded in new[] { false, true })
         {
             card.SetExpanded(expanded, immediate: true);
             var shot = Path.Combine(path, expanded ? "expanded.bmp" : "compact.bmp");
-            renderer.Render(card, window.View, rect, null, 1, window.Style, Stopwatch.GetTimestamp(), 1, shot, out var panel);
+            renderer.Render(card, window.View, rect, null, scale, window.Style, Stopwatch.GetTimestamp(), 1, shot, out var panel);
             if (expanded && panel.MaxVertical > 0)
-                renderer.Render(card, window.View with { Vertical = panel.MaxVertical }, rect, null, 1, window.Style,
+                renderer.Render(card, window.View with { Vertical = panel.MaxVertical }, rect, null, scale, window.Style,
                     Stopwatch.GetTimestamp(), 1, Path.Combine(path, "expanded-scrolled.bmp"), out _);
         }
         File.WriteAllLines(Path.Combine(path, "overflows.txt"), overflows.Distinct());
+    }
+
+    // The README's animations (design/tools/readme-shots.py): the real card physics and glass, at a fixed pace instead of
+    // the screen's. The file: { scale, fps, frames: [{ x, y, drag, expanded, backdrop? }] }, x and y being the window's place
+    // in the picture. Writes one BMP of the window per frame.
+    private void RenderFilm(string script, string path)
+    {
+        const int substeps = 4;
+        Directory.CreateDirectory(path);
+        using var doc = JsonDocument.Parse(File.ReadAllText(script));
+        var scale = (float)doc.RootElement.Num("scale")!.Value;
+        var step = 1 / (doc.RootElement.Num("fps")!.Value * substeps);
+        int width = (int)(CardState.WinW * scale), height = (int)(CardState.WinH * scale);
+        using var adapter = FindAdapter(AtCard(window.Rect));
+        using var renderer = new GlassRenderer(adapter?.Adapter, window.Hwnd, width, height);
+        double clock = 0, x = 0, y = 0;
+        card.Clock = () => clock;
+        var dragging = false;
+        var index = 0;
+        foreach (var frame in doc.RootElement.Get("frames").Rows())
+        {
+            double toX = frame.Num("x")!.Value, toY = frame.Num("y")!.Value;
+            if (frame.Text("backdrop") is { } picture) renderer.SetBackdrop(picture);
+            card.SetExpanded(frame.Flag("expanded"), immediate: index == 0);
+            if (index == 0) (x, y) = (toX, toY);
+            if (frame.Flag("drag") != dragging)
+            {
+                dragging = !dragging;
+                if (dragging) card.DragBegin((float)x, (float)y, scale);
+                else card.DragEnd();
+            }
+            for (var i = 1; i <= substeps; i++)
+            {
+                clock += step;
+                if (dragging) card.DragMove((float)(x + (toX - x) * i / substeps), (float)(y + (toY - y) * i / substeps), scale);
+                card.Step((float)step);
+            }
+            (x, y) = (toX, toY);
+            int left = (int)Math.Round(x), top = (int)Math.Round(y);
+            renderer.Render(card, window.View, new RECT { Left = left, Top = top, Right = left + width, Bottom = top + height }, null, scale,
+                window.Style, (long)(clock * Stopwatch.Frequency), (float)step * substeps, Path.Combine(path, $"{index++:D4}.bmp"), out _);
+        }
     }
 
     private void RenderWindow()
