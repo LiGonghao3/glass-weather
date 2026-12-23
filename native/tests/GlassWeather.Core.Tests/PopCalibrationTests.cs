@@ -440,6 +440,28 @@ public sealed class PopCalibrationTests
         Assert.True(Math.Abs(Bias.Freshness(old.Cell.T, now, C.MemoryDays) - Math.Exp(-1)) < 1e-12, "freshness = e^-1");
     }
 
+    [Fact]
+    public void ApplyToSourcesNeverAddsPrecipitationThatNoSourceMentions()
+    {
+        var now = Utc(2026, 12, 23, 5);
+        var state = BiasCorrection.CreateState(Station);
+        state.PopTable = [];
+        foreach (var src in new[] { "om_gfs", "om_icon" })
+            state.PopTable[Key(src, 3, 0)] = new() { Num = -0.4 * 0.26, Den = 0.26, T = now };
+        OpenGate(state, 3);
+        JsonElement At(string cat, double pop, string source) => Model([new { t = now + 3 * H, cat, pop }], source);
+        double[] Pops(params JsonElement[] s) => Pop.ApplyToSources(s, [new BiasLearn(state, C.K0)], now)
+            .Select(x => Math.Round(x.GetProperty("hourly")[0].GetProperty("pop").GetDouble())).ToArray();
+        foreach (var (cat, info) in WeatherCodes.Categories)
+        {
+            var got = Pops(At(cat, 0, "om_gfs"), At("clear", 0, "om_icon"));
+            if (info.Precipitation) Assert.All(got, p => Assert.True(p > 20, cat));
+            else Assert.Equal([0d, 0d], got);
+        }
+        Assert.True(Pops(At("clear", 0, "om_gfs"), At("clear", 30, "om_icon"))[0] > 20);
+        Assert.Equal(0, Pops(At("clear", 0, "om_gfs"), At("rain", 90, "om_cma"))[0]);   // a source without weight
+    }
+
     // ------------------------------------------------------------------ 13
     [Fact]
     public void ApplyToSourcesCalibratedFutureAndPastPopsBiasPopAndUntouchedSources()

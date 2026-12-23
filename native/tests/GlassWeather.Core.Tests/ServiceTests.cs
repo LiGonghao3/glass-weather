@@ -113,6 +113,22 @@ public sealed class ServiceTests : IDisposable
         Assert.Equal(TimeSpan.Zero, clock.Due);
     }
 
+    [Fact]
+    public async Task TodaysRowOnlySaysWhatIsStillToCome()
+    {
+        var clock = new ManualClock();   // 06:00, the snow ends at 05:00
+        var http = new ForecastHttp { SnowUntilHour = 5 };
+        var config = new WeatherPreferences([Home], Providers: Providers);
+        using var service = new WeatherService(profile, () => config, () => null, new(http), time: clock);
+        await service.RefreshAsync(Home.Id);
+        var today = Assert.Single(service.State()).Result.Get("daily").At(0);
+        Assert.Equal("clear", today.Text("cat"));
+        Assert.Equal(0, today.Num("pop"));
+        Assert.Equal(-3, today.Num("max"));
+        // the raw answer keeps the whole day
+        Assert.Equal("heavySnow", Read("sources-cache.json").Get("home").Get("om_gfs").Get("data").Get("daily").At(0).Text("cat"));
+    }
+
     private static Task NextUpdate(WeatherService service)
     {
         var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -137,6 +153,7 @@ public sealed class ServiceTests : IDisposable
         private int forecasts;
         public int ForecastRequests => Volatile.Read(ref forecasts);
         public bool Fail { get; set; }
+        public int? SnowUntilHour { get; init; }   // 1 mm an hour, on a full day of hours
 
         public Task<WeatherResponse> GetAsync(string url, CancellationToken token, IReadOnlyDictionary<string, string>? headers = null)
         {
@@ -145,6 +162,25 @@ public sealed class ServiceTests : IDisposable
             {
                 Interlocked.Increment(ref forecasts);
                 if (Fail) return Task.FromResult(new WeatherResponse(HttpStatusCode.ServiceUnavailable, ToJson(new { reason = "fixture offline" })));
+                if (SnowUntilHour is { } end)
+                {
+                    var hours = Enumerable.Range(0, 24).ToArray();
+                    return Task.FromResult(new WeatherResponse(HttpStatusCode.OK, ToJson(new
+                    {
+                        utc_offset_seconds = 0, elevation = 100,
+                        hourly = new
+                        {
+                            time = hours.Select(h => $"2026-11-19T{h:00}:00"), temperature_2m = hours.Select(_ => -5),
+                            weather_code = hours.Select(h => h <= end ? 71 : 0), precipitation = hours.Select(h => h <= end ? 1 : 0),
+                            precipitation_probability = hours.Select(h => h <= end ? 100 : 0)
+                        },
+                        daily = new
+                        {
+                            time = new[] { "2026-11-19" }, temperature_2m_max = new[] { -3 }, temperature_2m_min = new[] { -9 },
+                            precipitation_probability_max = new[] { 100 }
+                        }
+                    })));
+                }
                 return Task.FromResult(new WeatherResponse(HttpStatusCode.OK, ToJson(new
                 {
                     utc_offset_seconds = 0, elevation = 100,

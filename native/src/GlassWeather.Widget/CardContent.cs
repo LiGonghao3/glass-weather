@@ -130,22 +130,9 @@ internal static class CardContent
         return (Detail(conditions) is { } d && DetailIcons.TryGetValue(d, out var drawing) ? drawing : Drawing(cat)) + night;
     }
 
-    // A rain chance is shown from this %; the same threshold turns a dry forecast icon into light rain (below)
+    // The chance is shown as a number from this %. It never changes the icon: icons follow the sources' vote alone, so an
+    // overcast hour with "25%" stays overcast (user's choice 2026-12-23, replacing "20 % draws rain" of 2026-11-22).
     public const double ChanceShownFrom = 20;
-
-    // User's choice (2026-11-22): whenever a forecast hour or day shows a rain chance, its icon shows rain. A dry
-    // category with a chance ≥ ChanceShownFrom draws the light-rain icon; precipitation categories keep their own (heavy
-    // rain, snow …). Display only: the fused category, the rain/no-rain rule (backtest #5) and "现在" are unchanged.
-    // This shows rain icons more often than it rains (backtest #5 measured that); the user preferred the consistency.
-    // The kind follows the temperature (ChanceKind): at -10 °C a 20 % chance is snow, not rain (2026-12-09).
-    public static string ForecastIcon(JsonElement item, bool? day = null)
-    {
-        var cat = item.Text("cat");
-        var wet = cat != null && WeatherCodes.Categories.TryGetValue(cat, out var info) && info.Precipitation;
-        if (!wet && item.Num("pop") >= ChanceShownFrom)
-            return Drawing(ChanceKind(item)) + ((day ?? item.Boolean("isDay")) != false ? "" : "-night");
-        return Icon(item, day);
-    }
 
     // What a chance of precipitation would most likely fall as, from the temperature: an hour's `temp`, or a day's mean of
     // `max` and `min`. Snow at or below 0 °C, sleet below 2 °C, rain above; rain when there is no temperature. A display

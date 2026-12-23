@@ -19,8 +19,9 @@ class FixedDate extends Date {
 
 const modules = {
   'fusion/fuse': ['fuse', 'fuseNumber', 'staleFactor', 'fuseCategory', 'fuseDetail'],
-  codes: ['dailyCat', 'fromWmo', 'detailFromWmo', 'detailFromQWeather', 'fromQWeather'],
+  codes: ['dailyCat', 'restOfDayCat', 'fromWmo', 'detailFromWmo', 'detailFromQWeather', 'fromQWeather'],
   'fusion/nowcast': ['applyNowcast'],
+  'fusion/today': ['restOfToday'],
   'providers/hko': ['parseRhrread', 'parseFnd', 'hkoIconToCat', 'psrToPop'],
   'providers/nws': ['parseHourly', 'aggregateDaily', 'parseStations', 'parseLatest', 'compassToDeg',
     'parseWindSpeed', 'shortForecastToCat', 'shortForecastToDetail', 'haversineKm'],
@@ -98,6 +99,7 @@ function randomCases() {
   }
   const { fuse } = core('fusion/fuse');
   const { applyNowcast } = core('fusion/nowcast');
+  const { restOfToday } = core('fusion/today');
   const ids = ['om_best', 'om_gfs', 'om_ecmwf', 'om_knmi', 'om_dmi', 'qw', 'metar', 'nws'];
   const cats = ['clear', 'partly', 'fog', 'rain', 'snow', 'thunder', null];
   const hour = 3600e3;
@@ -130,6 +132,7 @@ function randomCases() {
     const minutely = { items: [{ t: now, precip: random() * 1.5, type: run % 2 ? 'rain' : 'snow' }] };
     record('Seeded fusion/nowcast ' + (run + 1), save => {
       const fused = fuse(sources, options);
+      save('fusion/today.restOfToday', [sources, options], restOfToday(sources, options));
       save('fusion/fuse.fuse', [sources, options], fused);
       save('fusion/nowcast.applyNowcast', [fused.current, minutely, now], applyNowcast(fused.current, minutely, now));
     });

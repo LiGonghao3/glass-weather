@@ -136,15 +136,24 @@ public static class WeatherCodes
         }
     });
 
-    public static string? DailyCategory(IEnumerable<System.Text.Json.JsonElement> hourly, string? date, int tzOffset)
+    public static string? DailyCategory(IEnumerable<System.Text.Json.JsonElement> hourly, string? date, int tzOffset) =>
+        CategoryOfHours(hourly.Where(h => h.Epoch("t") is { } t && WeatherJson.LocalDate(t, tzOffset) == date), tzOffset,
+            PrecipCall.Value.DailyMinHours, (day, _) => day.Count < 9 ? [] : day);
+
+    // codes.js restOfDayCat: the same rules for the hours that are left of a day (Fusion/Today.cs): amounts count when the
+    // same share of the hours has one; the sky is the median of the daytime hours left, in the evening of all hours left.
+    public static string? RestOfDayCategory(IReadOnlyCollection<System.Text.Json.JsonElement> hours, int tzOffset) =>
+        CategoryOfHours(hours, tzOffset, hours.Count * PrecipCall.Value.DailyMinHours / 24d, (day, all) => day.Count > 0 ? day : all);
+
+    private static string? CategoryOfHours(IEnumerable<System.Text.Json.JsonElement> hours, int tzOffset, double minAmounts,
+        Func<List<int>, List<int>, List<int>> skyHours)
     {
         string? wet = null;
         int amounts = 0;
         double total = 0, snowMm = 0;
-        var day = new List<int>();
-        foreach (var h in hourly)
+        List<int> day = [], all = [];
+        foreach (var h in hours)
         {
-            if (h.Epoch("t") is not { } t || WeatherJson.LocalDate(t, tzOffset) != date) continue;
             if (h.Get("precip").ValueKind == System.Text.Json.JsonValueKind.Number && h.Num("precip") is { } mm)
             {
                 amounts++;
@@ -153,24 +162,23 @@ public static class WeatherCodes
             }
             if (h.Text("cat") is not { } cat || !Categories.TryGetValue(cat, out var info)) continue;
             if (info.Precipitation && (wet == null || info.Severity > Categories[wet].Severity)) wet = cat;
-            var hour = DateTimeOffset.FromUnixTimeMilliseconds(t + tzOffset * 1000L).Hour;
-            if (hour is >= 8 and <= 18)
-            {
-                if (info.Precipitation) day.Add(3);
-                else if (SkyRank.TryGetValue(cat, out var rank)) day.Add(rank);
-            }
+            var rank = 3;
+            if (!info.Precipitation && !SkyRank.TryGetValue(cat, out rank)) continue;
+            all.Add(rank);
+            if (DateTimeOffset.FromUnixTimeMilliseconds(h.Epoch("t")!.Value + tzOffset * 1000L).Hour is >= 8 and <= 18) day.Add(rank);
         }
         var rule = PrecipCall.Value;
-        if (rule.DailyWetMm is { } wetMm && amounts >= rule.DailyMinHours)
+        if (rule.DailyWetMm is { } wetMm && amounts > 0 && amounts >= minAmounts)
         {
             if (total >= wetMm - 1e-9)
                 return rule.SnowDayMm is { } limits && SnowLevels.Contains(wet)
                     ? SnowLevels[limits.Count(mm => snowMm >= mm - 1e-9)] : wet ?? FromWmo(51);
         }
         else if (wet != null) return wet;
-        if (day.Count < 9) return null;
-        day.Sort();
-        return SkyOfRank[day[(day.Count - 1) / 2]];
+        var sky = skyHours(day, all);
+        if (sky.Count == 0) return null;
+        sky.Sort();
+        return SkyOfRank[sky[(sky.Count - 1) / 2]];
     }
 
     public static string WindDirection(double? deg) =>

@@ -76,6 +76,8 @@ public sealed class GoldenTests
             "fusion/fuse.fuseDetail" => ToJson(WeatherFusion.FuseDetail(a[0].Rows().Select(v => (v.Text("cat"), v.NonEmpty("detail"), v.Num("w") ?? 0)), Text(1))),
             "fusion/fuse.fuseCategory" => ToJson(WeatherFusion.FuseCategory(a[0].Rows().Select(v => (v.Text("cat"), v.Num("w") ?? 0)),
                 Number(1) ?? 0.4)),
+            "fusion/today.restOfToday" => ToJson(Today.Rest(a[0].Rows().ToArray(), a[1].Epoch("now") ?? Now, (int)(a[1].Num("tzOffset") ?? 0))),
+            "codes.restOfDayCat" => ToJson(WeatherCodes.RestOfDayCategory(a[0].Rows().ToArray(), (int)(Number(1) ?? 0))),
             "codes.dailyCat" => ToJson(WeatherCodes.DailyCategory(a[0].Rows(), Text(1), (int)(Number(2) ?? 0))),
             "providers/owm.owmToCat" => ToJson(OpenWeatherMap.ToCategory(Number(0))),
             "providers/owm.parseCurrent" => OpenWeatherMap.ParseCurrent(a[0]),

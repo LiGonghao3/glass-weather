@@ -22,6 +22,8 @@ namespace GlassWeather.Core.Fusion;
 // or height decay: the bias is the model's, not the airport's). Gate per lead, like bias.js: the decaying Brier score
 // of the equal-weight mean of the sources that have a weight, raw vs corrected-as-issued; the correction is used only
 // while it is better.
+// Learning changes how likely precipitation is, never whether a source mentions it: an hour for which no weighted source gives a
+// probability above bin 0 or a precipitation category keeps its 0 % (backtest #11 part B, docs/backtest-11.md).
 
 /// <summary>A shift to subtract from a probability (%): status 'active' | 'learning' | 'none' | 'off'.</summary>
 public sealed record PopValue(double Value, double N, string Status);
@@ -234,6 +236,12 @@ public sealed class PopCalibration
         long now)
     {
         learn ??= [];
+        static long HourOf(long t) => (long)Round(t / (double)Hour) * Hour;
+        var mentioned = sources.Where(s => Eligible(s) && !(s.Flag("observed") && s.Get("obs").Truthy()) && bias.Used(s.Text("source") ?? ""))
+            .SelectMany(s => s.Get("hourly").Rows())
+            .Where(h => h.Epoch("t") != null && (FiniteNumber(h.Get("pop")) > Parameters.BinEdges[0] ||
+                WeatherCodes.Categories.GetValueOrDefault(h.Text("cat") ?? "")?.Precipitation == true))
+            .Select(h => HourOf(h.Epoch("t")!.Value)).ToHashSet();
         return sources.Select(s =>
         {
             if (!Eligible(s) || (s.Flag("observed") && s.Get("obs").Truthy())) return s;
@@ -247,6 +255,7 @@ public sealed class PopCalibration
                 if (h.Num("t") is not { } t) return h;   // no valid time: left unchanged
                 if (FiniteNumber(h.Get("pop")) is not { } pop) return h;
                 var c = CorrectionFor(learn, id, pop, Math.Max(0, (t - now) / (double)Hour), now);
+                if (c.Value < 0 && !mentioned.Contains(HourOf((long)t))) c = c with { Value = 0 };
                 if (t > now && head == null) head = c;
                 if (t > now && t <= now + 24 * Hour) shifts.Add(c.Value);
                 return c.Value != 0 ? h.With(("pop", pop - c.Value)) : h;

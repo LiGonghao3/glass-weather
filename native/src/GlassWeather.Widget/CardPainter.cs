@@ -325,7 +325,7 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
             var h = hours[i];
             var x = i * step;
             Text(i == 0 ? Tr.T("card.now") : LocalHour(h.Epoch("t"), page.Offset), x, 0, w, 14, CardType.Caption, FontWeight.Normal, Fg2, TextAlignment.Center);
-            Svg(i == 0 ? Icon(page.Current) : ForecastIcon(h), x + (w - 28) / 2, 16, 28);
+            Svg(Icon(i == 0 ? page.Current : h), x + (w - 28) / 2, 16, 28);
             Text(Temp((i == 0 ? page.Current : h).Num("temp")) + "°", x, 46, w, 17, CardType.Body, FontWeight.SemiBold, White, TextAlignment.Center);
             if (h.Num("pop") >= ChanceShownFrom)
                 Text(Value(h.Num("pop")) + "%", x, 65, w, 12, CardType.Small, FontWeight.Normal, Blue, TextAlignment.Center);
@@ -352,7 +352,7 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
             var max = day.Num("max");
             if (i != 0) Line(InnerX, row, InnerX + InnerWidth, row, BlockFill);
             Text(Weekday(day.Text("date"), i), InnerX, row, 38, 30, CardType.Body, FontWeight.Normal, White);
-            Svg(ForecastIcon(day, true), InnerX + 38, row + 3, 24);
+            Svg(Icon(day, true), InnerX + 38, row + 3, 24);
             if (day.Num("pop") >= ChanceShownFrom)
                 Text(Value(day.Num("pop")) + "%", InnerX + 64, row, 34, 30, CardType.Small, FontWeight.Normal, Blue);
             Text(Temp(min) + "°", minX, row, minWidth, 30, CardType.Body, FontWeight.Normal, Fg2, TextAlignment.Trailing);

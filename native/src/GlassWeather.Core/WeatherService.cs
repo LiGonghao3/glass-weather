@@ -216,7 +216,7 @@ public sealed class WeatherService : IDisposable
                 lock (gate) minutelyNa[minutelyKey] = now + (batch.MinutelyFailed ? MinutelyErrorKeep : MinutelyNaKeep);
             if (empty) minutely = Null;
         }
-        var used = WithFallback(loc, batch.Sources, now);
+        var used = Today.Rest(WithFallback(loc, batch.Sources, now), now, batch.TzOffset);
         if (!used.Any(Usable))
             throw new InvalidOperationException(string.Join("; ", batch.Sources.Where(s => s.Flag("error"))
                 .Select(s => $"{s.Text("label")}: {s.Text("error")}")));
