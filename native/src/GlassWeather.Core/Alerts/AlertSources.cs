@@ -6,9 +6,10 @@ namespace GlassWeather.Core.Alerts;
 /// An official warning service from WMO's register of CAP feeds (alert-sources.json, made by tools/geo/alertsources.py).
 /// Match says how its warnings name their area: "polygon", "cn" (county codes), "territory" (all of it), "nws" (point API).
 /// Countries (where the service warns) only decide which feeds are downloaded for a position; the warning's own area
-/// decides whether it applies.
+/// decides whether it applies. Page: what a click on a warning opens, see <see cref="AlertService.PageOf"/>.
 /// </summary>
-public sealed record AlertSource(string Id, string Name, string Country, string Match, string[] Feeds, string[] Countries);
+public sealed record AlertSource(string Id, string Name, string Country, string Match, string[] Feeds, string[] Countries,
+    string? Page = null);
 
 public static class AlertSources
 {

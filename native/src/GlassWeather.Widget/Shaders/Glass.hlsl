@@ -25,6 +25,13 @@ cbuffer Params : register(b0)
     float  uRadius, uBezel, uRefract, uDispersion;
     float  uTint, uOpacity, uDark;
     float  uTurns;        // crop pass: quarter turns of a rotated screen (ScreenRotation.cs)
+
+    // the warnings block, a button in the glass; logical px from the middle of the card
+    float2 uPressCenter, uPressHalf;
+    float2 uRippleAt;     // where it was clicked
+    float  uPress;        // 0 at rest, 1 under the pointer, 2 held down
+    float  uPressTop;     // the panel scrolls under this line
+    float  uPressRadius, uRippleFront, uRippleFade, uUnused;
 };
 
 Texture2D    tSrc   : register(t0);   // crop: duplicated output; blur: previous pass; glass: blurred
@@ -75,6 +82,39 @@ float sdRound(float2 p, float2 b, float r)
 }
 float sdf(float2 p) { return sdRound((p - uCenter) / uScale, uHalf, uRadius) * min(uScale.x, uScale.y); }
 
+// The pressed block: how far its wall and a passing ripple bend the desktop (px, times the user's refraction), the light
+// they add and the shade they lay on. Shade shows on a bright desktop, light on a dark one, the bend on a detailed one: with
+// every combination of the glass settings at least one of them is visible.
+void Pressed(float2 p, out float2 bend, out float light, out float shade)
+{
+    bend = 0; light = 0; shade = 0;
+    if (uPress <= 0 && uRippleFade <= 0) return;
+    float2 q = (p - uCenter) / uScale;
+    float2 at = q - uPressCenter;
+    float d = sdRound(at, uPressHalf, uPressRadius);
+    float inside = (1 - smoothstep(-0.8, 0.8, d)) * step(uPressTop, q.y);
+    if (inside <= 0) return;
+
+    float2 e = float2(1, 0);
+    float2 n = normalize(float2(sdRound(at + e.xy, uPressHalf, uPressRadius) - sdRound(at - e.xy, uPressHalf, uPressRadius),
+                                sdRound(at + e.yx, uPressHalf, uPressRadius) - sdRound(at - e.yx, uPressHalf, uPressRadius)) + 1e-6);
+    float2 L = normalize(float2(-0.6, -0.8));                // the light of the card's own rim
+    float wall = pow(saturate(1 + d / 14.0), 2);             // 1 at the edge, 0 on the floor
+    float lip = smoothstep(1.8, 0.0, abs(d + 1.0));
+    bend = n * wall * 9.0 * uPress;                          // outwards: a dent, where the card's rim is a bulge
+    shade = uPress * (0.07 + 0.20 * wall * max(dot(n, L), 0));
+    light = uPress * (0.16 * lip + 0.06 * wall) * max(dot(n, -L), 0);
+
+    float2 r = q - uRippleAt;
+    float away = length(r) - uRippleFront;
+    float crest = exp(-away * away / 260.0) * uRippleFade;
+    float trough = exp(-(away + 22.0) * (away + 22.0) / 260.0) * uRippleFade;
+    bend += r / max(length(r), 1) * (crest - trough) * 10.0;
+    light += 0.13 * crest;
+    shade += 0.13 * trough;
+    bend *= inside * uRefract; light *= inside; shade *= inside;
+}
+
 static float gSharp = 0;
 float3 bg(float2 p)
 {
@@ -103,11 +143,15 @@ float4 PS_Glass(VSOut i) : SV_Target
     float disp = uRefract * uBezel * 0.95 * edge;
     gSharp = smoothstep(0.0, 0.85, edge) * 0.85;
 
+    float2 bend; float light, shade;
+    Pressed(p, bend, light, shade);
+    float2 shift = bend - n * disp;
+
     float k = uDispersion;
     float3 col;
-    col.r = bg(p - n * disp * (1.0 - k)).r;
-    col.g = bg(p - n * disp).g;
-    col.b = bg(p - n * disp * (1.0 + k)).b;
+    col.r = bg(p + shift * (1.0 - k)).r;
+    col.g = bg(p + shift).g;
+    col.b = bg(p + shift * (1.0 + k)).b;
 
     float lum = dot(col, float3(0.2126, 0.7152, 0.0722));
     col = lerp(lum.xxx, col, 1.18);
@@ -119,6 +163,7 @@ float4 PS_Glass(VSOut i) : SV_Target
     float facing = max(dot(n, L), 0), back = max(dot(n, -L), 0);
     float spec = rim * (0.12 + 0.75 * pow(facing, 1.5) + 0.35 * pow(back, 2.0));
     float glow = edge * (0.10 * facing + 0.04);
+    if (shade + light > 0) col = saturate(col) * (1 - shade) + light;
     col += spec + glow;
 
     // premultiplied: shadow under a partially covered rim pixel is blended in like the WebGL canvas did

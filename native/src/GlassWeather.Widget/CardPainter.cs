@@ -21,6 +21,7 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
 {
     private const float Width = CardState.CARD_W, CompactHeight = CardState.CARD_H_COMPACT;
     private const float PanelX = 14, PanelWidth = 312, InnerX = 27, InnerWidth = 286, HeadingY = 11, BodyY = 34;
+    public const float BlockRadius = 16;
     private const float HourHeight = 77, DetailHeight = 70;
     private static readonly Lazy<Dictionary<string, string>> Icons = new(() =>
     {
@@ -45,6 +46,7 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
     private int scrollCity = -1;
     private readonly Dictionary<int, float> dotScale = new();
     private bool animated;
+    private DrawTextOptions textOptions = DrawTextOptions.None;
     public List<string>? Overflows { get; set; }
 
     private sealed record Texture(ID2D1Bitmap1 Bitmap, float Width, float Height, float Scale) : IDisposable
@@ -52,10 +54,10 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
         public void Dispose() => Bitmap.Dispose();
     }
 
-    private sealed record PageTexture(CardPage Page, float Scale, Texture Compact, Texture? Panel, Texture? Hours,
+    private sealed record PageTexture(CardPage Page, float Scale, Texture Compact, Texture? Panel, Texture? Hours, Texture? Warnings,
         PanelGeometry Geometry) : IDisposable
     {
-        public void Dispose() { Compact.Dispose(); Panel?.Dispose(); Hours?.Dispose(); }
+        public void Dispose() { Compact.Dispose(); Panel?.Dispose(); Hours?.Dispose(); Warnings?.Dispose(); }
     }
 
     public PanelGeometry Prepare(CardView view, float scale, ID2D1Bitmap1 target)
@@ -90,7 +92,7 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
     private PageTexture Build(CardPage page, float scale, ID2D1Bitmap1 target)
     {
         var compact = Raster(Width, CompactHeight, scale, target, () => DrawCompact(page));
-        if (!page.Current.HasValue()) return new(page, scale, compact, null, null, new(page, 0, default, 0, 0));
+        if (!page.Current.HasValue()) return new(page, scale, compact, null, null, null, new(page, 0, default, 0, 0));
 
         var minutes = page.Result.Get("minutely").Get("items").Rows().Take(120).ToArray();
         var hours = page.Result.Get("hourly").Rows().Take(25).ToArray();
@@ -118,7 +120,6 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
         var height = footerY + footerHeight + 12;
         var panel = Raster(Width, height, scale, target, () =>
         {
-            if (warnings.Length > 0) DrawWarnings(page, warnings, warningY);
             if (minutes.Length > 0) DrawMinutes(minutes, minuteY);
             if (hours.Length > 0) Block(hourY, BodyY + HourHeight + 11, Tr.T("card.hourly.title"), Tr.T("card.hourly.hint"));
             if (days.Length > 0) DrawDays(page, days, dayY);
@@ -132,9 +133,14 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
         var hourWidth = Math.Max(0, hours.Length * step - 2);
         var hourTex = hours.Length > 0
             ? Raster(hourWidth, HourHeight, scale, target, () => DrawHours(page, hours, step)) : null;
-        return new(page, scale, compact, panel, hourTex,
+        // a texture of its own: pressed, the block is drawn live (DrawPage)
+        var warningHeight = warnings.Length > 0 ? WarningsHeight(warnings.Length) : 0;
+        var warningTex = warnings.Length > 0
+            ? Raster(Width, warningY + warningHeight, scale, target, () => DrawWarnings(page, warnings, warningY)) : null;
+        return new(page, scale, compact, panel, hourTex, warningTex,
             new(page, height, hours.Length > 0 ? new(InnerX, hourY + BodyY, InnerWidth, HourHeight) : default,
-                hourWidth, footerY + (footerHeight - 28) / 2, links));
+                hourWidth, footerY + (footerHeight - 28) / 2, links,
+                warnings.Length > 0 ? new(PanelX, warningY, PanelWidth, warningHeight) : default, WarningLinks(warnings, warningY)));
     }
 
     private Texture Raster(float w, float h, float scale, ID2D1Bitmap1 target, Action draw)
@@ -261,7 +267,7 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
 
     private void Block(float y, float h, string label, string? right = null)
     {
-        RoundRect(PanelX, y, PanelWidth, h, 16, BlockFill, BlockEdge);
+        RoundRect(PanelX, y, PanelWidth, h, BlockRadius, BlockFill, BlockEdge);
         Text(label, InnerX, y + HeadingY, 135, 15, CardType.Caption, FontWeight.SemiBold, Fg2, tracking: CardType.HeadingTracking);
         Text(right, InnerX + 135, y + HeadingY, InnerWidth - 135, 15, CardType.Caption, FontWeight.Normal, Fg3, TextAlignment.Trailing, tracking: CardType.HeadingTracking);
     }
@@ -273,7 +279,18 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
     private static float WarningsHeight(int count) =>
         BodyY + WarningRowHeight * Math.Min(count, WarningRows) + (count > WarningRows ? 18 : 0) + 4;
 
-    private void DrawWarnings(CardPage page, JsonElement[] warnings, float y)
+    // The rows as click targets, without gaps: the heading belongs to the first, "2 more" to the last. A warning without a
+    // web page is not a target.
+    private static CardLink[] WarningLinks(JsonElement[] warnings, float y)
+    {
+        var rows = Math.Min(warnings.Length, WarningRows);
+        float Edge(int i) => i == 0 ? y : i == rows ? y + WarningsHeight(warnings.Length) : y + BodyY + WarningRowHeight * i - 3;
+        return Enumerable.Range(0, rows).Select(i =>
+            new CardLink(new(PanelX, Edge(i), PanelWidth, Edge(i + 1) - Edge(i)), warnings[i].NonEmpty("web") ?? "")).ToArray();
+    }
+
+    // hover: the row a click would open, marked when there are several
+    private void DrawWarnings(CardPage page, JsonElement[] warnings, float y, int hover = -1)
     {
         Block(y, WarningsHeight(warnings.Length), Tr.T("card.warnings.title"),
             warnings.Length > 1 ? Tr.Plural("card.warnings.count", warnings.Length) : null);
@@ -281,6 +298,7 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
         {
             var w = warnings[i];
             var row = y + BodyY + WarningRowHeight * i;
+            if (i == hover && warnings.Length > 1) RoundRect(PanelX + 5, row - 1, PanelWidth - 10, 36, 11, BlockFill);
             if (i != 0) Line(InnerX, row - 3, InnerX + InnerWidth, row - 3, BlockFill);
             RoundRect(InnerX, row + 2, 4, 30, 2, WarningColor(w.Text("level")));
             var time = WarningTime(w, page);
@@ -489,17 +507,17 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
                 var x = 24 * Ease(shift, .2f, .8f, .2f, 1) * view.Direction;
                 var alpha = Ease(fade, .25f, .1f, .25f, 1);
                 DrawPage(previous, view with { Vertical = 0, Horizontal = 0, Hover = false, DotsHover = false, ButtonHover = CardAction.None },
-                    transform, h, state.OpenH, -x, 1 - alpha, now, 0);
-                DrawPage(current, view, transform, h, state.OpenH, 24 * view.Direction - x, alpha, now, dt);
+                    transform, h, state, -x, 1 - alpha, now, 0);
+                DrawPage(current, view, transform, h, state, 24 * view.Direction - x, alpha, now, dt);
             }
             else
             {
                 previous.Dispose();
                 previous = null;
-                DrawPage(current, view, transform, h, state.OpenH, 0, 1, now, dt);
+                DrawPage(current, view, transform, h, state, 0, 1, now, dt);
             }
         }
-        else DrawPage(current, view, transform, h, state.OpenH, 0, 1, now, dt);
+        else DrawPage(current, view, transform, h, state, 0, 1, now, dt);
 
         context.Transform = transform;
         DrawToast(view, h, now);
@@ -507,7 +525,7 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
         return animated;
     }
 
-    private void DrawPage(PageTexture page, CardView view, Matrix3x2 transform, float height, float openHeight, float shift, float opacity, long now, float dt)
+    private void DrawPage(PageTexture page, CardView view, Matrix3x2 transform, float height, CardState state, float shift, float opacity, long now, float dt)
     {
         if (opacity <= 0) return;
         context.Transform = Matrix3x2.CreateTranslation(shift, 0) * transform;
@@ -521,10 +539,15 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
             Svg("chevron", 165, 162, 10, opacity * hoverArrow * .5f, arrowRotate * MathF.PI);
         }
         if (height <= CompactHeight || panelOpacity == 0) return;
-        var top = CompactHeight - Math.Clamp(view.Vertical, 0, page.Geometry.MaxVertical(openHeight));
+        var top = CompactHeight - Math.Clamp(view.Vertical, 0, page.Geometry.MaxVertical(state.OpenH));
         var panelAlpha = opacity * panelOpacity;
         context.PushAxisAlignedClip(new Rect(0, CompactHeight, Width, height - CompactHeight), AntialiasMode.Aliased);
         Blit(panel, 0, top, panelAlpha);
+        if (page.Warnings is { } warnings)
+        {
+            if (state.Press == 0 || dt == 0) Blit(warnings, 0, top, panelAlpha);
+            else DrawPressed(page, view.ButtonHover == CardAction.Warning ? view.LinkHover : -1, state.PressScale, top, panelAlpha);
+        }
         if (page.Hours is { } hours)
         {
             var row = page.Geometry.Hours;
@@ -545,6 +568,29 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
             Line(b.X, top + b.Y + 13, b.X + b.Width, top + b.Y + 13, Fade(Fg2, panelAlpha));
         }
         context.PopAxisAlignedClip();
+    }
+
+    // The warnings block pushed into the glass: smaller around its middle. The dent and the light are the shader's
+    // (Glass.hlsl). Drawn live, not from its texture, so the text stays sharp at a size it was not rasterized for.
+    private void DrawPressed(PageTexture page, int hover, float scale, float top, float opacity)
+    {
+        var world = context.Transform;
+        var b = page.Geometry.WarningBlock;
+        context.Transform = Matrix3x2.CreateScale(scale, new Vector2(b.X + b.Width / 2, b.Y + b.Height / 2))
+            * Matrix3x2.CreateTranslation(0, top) * world;
+        if (opacity < 1)
+        {
+            var parameters = new LayerParameters1
+            {
+                ContentBounds = new RawRectF(b.X, b.Y, b.X + b.Width, b.Y + b.Height), MaskTransform = Matrix3x2.Identity, Opacity = opacity
+            };
+            context.PushLayer(ref parameters, null!);
+        }
+        textOptions = DrawTextOptions.NoSnap;   // a baseline snapped to whole pixels would jump while the size changes
+        DrawWarnings(page.Page, CardContent.Warnings(page.Page), b.Y, hover);
+        textOptions = DrawTextOptions.None;
+        if (opacity < 1) context.PopLayer();
+        context.Transform = world;
     }
 
     private void DrawDots(CardPage page, CardView view, float opacity, float dt)
@@ -644,9 +690,9 @@ internal sealed class CardPainter(ID2D1DeviceContext context, ID2D1Factory1 fact
         }
         var lineY = y + (h > 0 ? (h - metrics.Height) / 2 : 0);
         brush.Color = Fade(Shadow, color.A);
-        context.DrawTextLayout(new Vector2(x, lineY + 1), layout, brush, DrawTextOptions.None);
+        context.DrawTextLayout(new Vector2(x, lineY + 1), layout, brush, textOptions);
         brush.Color = color;
-        context.DrawTextLayout(new Vector2(x, lineY), layout, brush, DrawTextOptions.None);
+        context.DrawTextLayout(new Vector2(x, lineY), layout, brush, textOptions);
         return (Math.Min(w, metrics.WidthIncludingTrailingWhitespace), metrics.Height);
     }
 

@@ -25,7 +25,7 @@ internal readonly record struct CardBounds(float X, float Y, float Width, float 
 internal readonly record struct CardLink(CardBounds Bounds, string Url);
 
 internal sealed record PanelGeometry(CardPage? Page, float Height, CardBounds Hours, float HoursWidth, float FooterY,
-    IReadOnlyList<CardLink>? Links = null)
+    IReadOnlyList<CardLink>? Links = null, CardBounds WarningBlock = default, IReadOnlyList<CardLink>? Warnings = null)
 {
     public const float RefreshX = 262, SettingsX = 298;
     public static PanelGeometry Empty { get; } = new(null, 0, default, 0, 0);
@@ -34,7 +34,7 @@ internal sealed record PanelGeometry(CardPage? Page, float Height, CardBounds Ho
     public float MaxHorizontal => Math.Max(0, HoursWidth - Hours.Width);
 }
 
-internal enum CardAction { None, City, Refresh, Settings, Link }
+internal enum CardAction { None, City, Refresh, Settings, Link, Warning }
 internal sealed record CardView(CardPage Page, CardPage? Previous, long SwitchedAt, int Direction, bool Hover, int DotHover,
     bool DotsHover, CardAction ButtonHover, float Vertical, float Horizontal, long ToastAt, int LinkHover = -1)
 {

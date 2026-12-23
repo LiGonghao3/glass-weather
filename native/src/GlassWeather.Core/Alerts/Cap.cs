@@ -12,7 +12,8 @@ public sealed record CapArea(string? Desc, IReadOnlyList<(double Lat, double Lon
 
 public sealed record CapInfo(string? Language, string? Event, string? Severity, string? Urgency, string? Certainty,
     long? Effective, long? Onset, long? Expires, string? SenderName, string? Headline, string? Description,
-    string? Instruction, IReadOnlyList<(string Name, string Value)> Parameters, IReadOnlyList<CapArea> Areas);
+    string? Instruction, IReadOnlyList<(string Name, string Value)> Parameters, IReadOnlyList<CapArea> Areas,
+    string? Web = null);
 
 public sealed record CapAlert(string Identifier, string? Sender, long? Sent, string? Status, string? MsgType, string? Scope,
     IReadOnlyList<string> References, IReadOnlyList<CapInfo> Infos);
@@ -95,7 +96,7 @@ public static class Cap
             i.Kids("area").Select(a => new CapArea(a.Val("areaDesc"),
                 a.Kids("polygon").Select(p => Points(p.Value)).Where(p => p.Length >= 3).ToArray(),
                 a.Kids("circle").Select(c => Circle(c.Value)).OfType<(double, double, double)>().ToArray(),
-                a.Kids("geocode").Select(Pair).Where(p => p.Name.Length > 0).ToArray())).ToArray())).ToArray();
+                a.Kids("geocode").Select(Pair).Where(p => p.Name.Length > 0).ToArray())).ToArray(), i.Val("web"))).ToArray();
         return new(root.Val("identifier") ?? "", root.Val("sender"), Time(root.Val("sent")), root.Val("status"),
             root.Val("msgType"), root.Val("scope"), references, infos);
     }

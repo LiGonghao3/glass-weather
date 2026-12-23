@@ -130,7 +130,7 @@ Learning starts with the first refresh and usually takes effect after two days t
 
 ### Weather warnings
 
-Warnings are read directly from the official feeds that national weather services have registered with the World Meteorological Organization (CAP, the international standard). No key is needed. The widget works out on your PC which warnings cover your place and shows them as red, orange, yellow or blue. About 72 countries and regions are covered, including the United States, Canada, Germany, China and South Korea. The United Kingdom, France, Italy, Japan, India and Australia, among others, have no warnings yet; all other weather data works there as usual. The full list is in [docs/alerts.md](docs/alerts.md) (Chinese).
+Warnings are read directly from the official feeds that national weather services have registered with the World Meteorological Organization (CAP, the international standard). No key is needed. The widget works out on your PC which warnings cover your place and shows them as red, orange, yellow or blue. Click a warning to open the weather service's page in your browser. About 72 countries and regions are covered, including the United States, Canada, Germany, China and South Korea. The United Kingdom, France, Italy, Japan, India and Australia, among others, have no warnings yet; all other weather data works there as usual. The full list is in [docs/alerts.md](docs/alerts.md) (Chinese).
 
 Warnings are shown in the language the issuing service publishes; those from mainland China and Hong Kong are translated into the app's language.
 

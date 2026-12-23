@@ -11,7 +11,8 @@ namespace GlassWeather.Core.Alerts;
 /// </summary>
 public sealed record WeatherAlert(string Id, string Source, string SourceName, string Title, string? Level, string? Event,
     string? Severity, string? Headline, string? Description, string? Instruction, string? Issuer, string? Area,
-    long? Sent, long? Onset, long? Expires, string? Language = null, string? Type = null);
+    long? Sent, long? Onset, long? Expires, string? Language = null, string? Type = null,
+    string? Web = null);
 
 public sealed record AlertResult(IReadOnlyList<WeatherAlert> Alerts, IReadOnlyList<string> Sources,
     IReadOnlyList<string> FailedSources, IReadOnlyList<string> Errors);
@@ -176,7 +177,7 @@ public sealed class AlertService
         foreach (var (doc, until) in failed) if (until <= now) failed.TryRemove(doc, out _);
 
         return InForce(alerts, now).Where(a => Applies(source, a, lat, lon, counties))
-            .Select(a => Describe(source, a)).ToArray();
+            .Select(a => Describe(source, a, lat: lat, lon: lon)).ToArray();
     }
 
     /// <summary>Alerts not replaced by an update or cancel, actual, public and not expired.</summary>
@@ -327,7 +328,22 @@ public sealed class AlertService
     private static readonly Regex ChineseVerb = new(@"^(?:继续|繼續|将|已)?(?:发布|發布|发出|發出|更新|升级|升級|降级|降級|变更|變更|改发|改發)");
     private static readonly Regex ChineseSignal = new(@"^(.{1,16}?(?:预警|預警|警告)(?:信号|信號)?)");
 
-    internal static WeatherAlert Describe(AlertSource source, CapAlert alert, string? ui = null)
+    /// <summary>
+    /// The web page a click on a warning opens: the service's page of this very warning or place when alert-sources.json has
+    /// one ("{id}", "{lat}" and "{lon}" filled in), else the page the warning names, else the service's site. Null: none.
+    /// The address comes from the network and is handed to Windows, so only web addresses count.
+    /// </summary>
+    internal static string? PageOf(AlertSource source, string id, string? web, double lat, double lon)
+    {
+        static string? Checked(string? text) => Uri.TryCreate(text?.Trim(), UriKind.Absolute, out var uri) &&
+            (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp) && uri.Host.Length > 0 && uri.UserInfo.Length == 0
+                ? uri.AbsoluteUri : null;
+        if (source.Page?.Contains('{') != true) return Checked(web) ?? Checked(source.Page);
+        return Checked(source.Page.Replace("{id}", Uri.EscapeDataString(id))
+            .Replace("{lat}", Providers.ProviderData.Fixed(lat, 4)).Replace("{lon}", Providers.ProviderData.Fixed(lon, 4)));
+    }
+
+    internal static WeatherAlert Describe(AlertSource source, CapAlert alert, string? ui = null, double lat = 0, double lon = 0)
     {
         var info = Best(alert.Infos, ui ?? Tr.Current.Code);
         var headline = info?.Headline;
@@ -350,7 +366,8 @@ public sealed class AlertService
         var type = source.Id == "hk-hko-xx" ? HkoType(zhEvent ?? info?.Event, enEvent ?? info?.Event) : CmaType(zhEvent);
         return new(alert.Identifier, source.Id, source.Name, title, level, info?.Event, info?.Severity, headline,
             info?.Description, info?.Instruction, issuer ?? info?.SenderName ?? source.Name,
-            info?.Areas.FirstOrDefault()?.Desc, alert.Sent, info?.Onset ?? info?.Effective, expires, info?.Language, type);
+            info?.Areas.FirstOrDefault()?.Desc, alert.Sent, info?.Onset ?? info?.Effective, expires, info?.Language, type,
+            PageOf(source, alert.Identifier, info?.Web ?? alert.Infos.Select(i => i.Web).FirstOrDefault(w => w != null), lat, lon));
     }
 
     // ---- US: the NWS answers for a point ----
@@ -366,10 +383,11 @@ public sealed class AlertService
         // the boxes are coarse (Toronto is inside the US one): a point the NWS does not cover is answered with 400 / 404
         if ((int)response.Status is 400 or 404) return [];
         if (!response.Ok) throw new InvalidOperationException($"HTTP {(int)response.Status}");
-        return ParseNws(source, response.Body, Now);
+        return ParseNws(source, response.Body, Now, lat, lon);
     }
 
-    internal static IReadOnlyList<WeatherAlert> ParseNws(AlertSource source, JsonElement body, long now) =>
+    internal static IReadOnlyList<WeatherAlert> ParseNws(AlertSource source, JsonElement body, long now,
+        double lat = 0, double lon = 0) =>
         body.Get("features").Rows().Select(f => f.Get("properties"))
             .Where(p => p.Text("status") is null or "Actual" && p.Text("messageType") is not "Cancel")
             .Select(p =>
@@ -379,7 +397,7 @@ public sealed class AlertService
                     SeverityLevel(p.Text("severity")), p.Text("event"), p.Text("severity"), p.Text("headline"),
                     p.Text("description"), p.Text("instruction"), p.Text("senderName") ?? source.Name, p.Text("areaDesc"),
                     WeatherJson.ParseTime(p.Text("sent")), WeatherJson.ParseTime(p.Text("onset")) ?? WeatherJson.ParseTime(p.Text("effective")),
-                    expires, "en-US");
+                    expires, "en-US", Web: PageOf(source, p.Text("id") ?? "", p.Text("web"), lat, lon));
             })
             .Where(a => (a.Expires ?? long.MaxValue) > now).ToArray();
 }

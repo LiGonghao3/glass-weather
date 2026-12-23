@@ -445,6 +445,10 @@ internal sealed class WidgetWindow : IDisposable
             if (layout.Links is { } links)
                 for (var i = 0; i < links.Count; i++)
                     if (links[i].Bounds.Contains(x, panelY)) return (CardAction.Link, i);
+            // nothing can be clicked while clicks pass through the card, so nothing is pressed either
+            if (layout.Warnings is { } warnings && !(layer == Layer.Top && clickThrough))
+                for (var i = 0; i < warnings.Count; i++)
+                    if (warnings[i].Url.Length > 0 && warnings[i].Bounds.Contains(x, panelY)) return (CardAction.Warning, i);
         }
         return (CardAction.None, -1);
     }
@@ -456,10 +460,21 @@ internal sealed class WidgetWindow : IDisposable
         var dots = on && count > 1 && new CardBounds(CardContent.DotsLeft(count) - 2, 10, count * 14 + 8, 30).Contains(x, y);
         var hit = on ? Hit(x, y) : (CardAction.None, -1);
         var dot = hit.Item1 == CardAction.City ? hit.Item2 : -1;
-        var link = hit.Item1 == CardAction.Link ? hit.Item2 : -1;
+        var link = hit.Item1 is CardAction.Link or CardAction.Warning ? hit.Item2 : -1;
+        Press(hit.Item1 == CardAction.Warning ? 1 : 0);
         if (view.Hover != on || view.DotsHover != dots || view.DotHover != dot || view.ButtonHover != hit.Item1 || view.LinkHover != link)
             Publish(view with { Hover = on, DotsHover = dots, DotHover = dot, ButtonHover = hit.Item1, LinkHover = link });
         state.SetPointerOpacity(on && layer == Layer.Top && clickThrough && Style.FadeLocked ? .22f : 1);
+    }
+
+    // the warnings block: 0 at rest, 1 under the pointer, 2 held down
+    private float press;
+    private void Press(float depth)
+    {
+        if (press == depth) return;
+        press = depth;
+        state.SetPress(depth, AnimationsOn());
+        wake();
     }
 
     private void ClearHover()
@@ -535,11 +550,16 @@ internal sealed class WidgetWindow : IDisposable
             case CardAction.City: SelectCity(hit.City); break;
             case CardAction.Refresh: Refresh?.Invoke(); break;
             case CardAction.Settings: OpenSettings?.Invoke(); break;
-            case CardAction.Link when Volatile.Read(ref panel).Links is { } links && hit.City < links.Count:
-                try { Process.Start(new ProcessStartInfo(links[hit.City].Url) { UseShellExecute = true })?.Dispose(); }
-                catch (Exception) { }   // no default browser: the click does nothing
-                break;
+            case CardAction.Link when Volatile.Read(ref panel).Links is { } links && hit.City < links.Count: Browse(links[hit.City].Url); break;
         }
+    }
+
+    // Web addresses only: the ones of warnings come from the network (AlertService.PageOf checks them, a cache file could be older)
+    private static void Browse(string url)
+    {
+        if (!url.StartsWith("https://", StringComparison.OrdinalIgnoreCase) && !url.StartsWith("http://", StringComparison.OrdinalIgnoreCase)) return;
+        try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })?.Dispose(); }
+        catch (Exception) { }   // no default browser: the click does nothing
     }
 
     private unsafe nint ProcessMessage(nint hwnd, uint msg, nint wp, nint lp)
@@ -569,11 +589,14 @@ internal sealed class WidgetWindow : IDisposable
                 if (moving) return HTCAPTION;
                 if (layer == Layer.Top && clickThrough) return HTTRANSPARENT;
                 var (nx, ny) = Local(new POINT { X = LoWord(lp), Y = HiWord(lp) });
-                if (InCard(nx, ny)) return Hit(nx, ny).Action == CardAction.None ? HTCAPTION : HTCLIENT;
+                if (InCard(nx, ny)) return Hit(nx, ny).Action is CardAction.None or CardAction.Warning ? HTCAPTION : HTCLIENT;   // the card can be dragged by its warnings
                 SetPassThrough(true);
                 return HTTRANSPARENT;
             }
             case WM_SETCURSOR when LoWord(lp) == HTCLIENT:
+                SetCursor(LoadCursor(0, 32649));
+                return 1;
+            case WM_SETCURSOR when LoWord(lp) == HTCAPTION && press > 0:
                 SetCursor(LoadCursor(0, 32649));
                 return 1;
             case WM_TIMER when wp == PassTimer:
@@ -597,7 +620,13 @@ internal sealed class WidgetWindow : IDisposable
                 return 0;
             case WM_NCMOUSELEAVE:
             case WM_MOUSELEAVE:
-                if (!moving) UpdatePassThrough();
+                if (!moving)
+                {
+                    UpdatePassThrough();
+                    // another window now covers the card under the pointer (a page just opened): nothing stays pressed
+                    GetCursorPos(out var left);
+                    if (!(layer == Layer.Top && clickThrough) && WindowFromPoint(left) != Hwnd) HoverAt(-1, -1);
+                }
                 return 0;
             case WM_LBUTTONDOWN:
                 GetCursorPos(out var down);
@@ -706,6 +735,10 @@ internal sealed class WidgetWindow : IDisposable
         windowStartY = r.Top;
         grabX = (cursorStart.X - r.Left) / Scale;
         grabY = (cursorStart.Y - r.Top) / Scale;
+        var (downX, downY) = Local(cursorStart);
+        var target = InCard(downX, downY) ? Hit(downX, downY) : (CardAction.None, -1);
+        var page = target.Item1 == CardAction.Warning && Volatile.Read(ref panel).Warnings is { } warnings ? warnings[target.Item2].Url : null;
+        if (page != null) Press(2);
         moving = true;
         dragged = blocked = false;
         SetPassThrough(false);
@@ -732,7 +765,17 @@ internal sealed class WidgetWindow : IDisposable
         {
             GetCursorPos(out var end);
             var (x, y) = Local(end);
-            if (InCard(x, y) && (y < CardState.CARD_H_COMPACT || !state.Expanded)) Expand(!state.Expanded);
+            if (page != null)
+            {
+                if (InCard(x, y) && Hit(x, y) == target)
+                {
+                    var layout = Volatile.Read(ref panel);
+                    if (AnimationsOn()) state.StartRipple(x, y - CardState.CARD_H_COMPACT + Math.Clamp(view.Vertical, 0, layout.MaxVertical(state.OpenH)));
+                    Press(1);
+                    Browse(page);
+                }
+            }
+            else if (InCard(x, y) && (y < CardState.CARD_H_COMPACT || !state.Expanded)) Expand(!state.Expanded);
         }
         Slide();   // the steps left out while the button was down
         UpdatePassThrough();
@@ -752,12 +795,14 @@ internal sealed class WidgetWindow : IDisposable
             if (far && locked && !blocked)
             {
                 blocked = true;
+                Press(0);
                 state.Shake();
                 Publish(view with { ToastAt = Stopwatch.GetTimestamp() });
             }
             else if (far && !locked)
             {
                 dragged = true;
+                Press(0);
                 state.DragBegin(windowStartX, windowStartY, Scale);
             }
             if (!dragged) { p->x = windowStartX; p->y = windowStartY; return; }

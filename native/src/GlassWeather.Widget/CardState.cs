@@ -29,6 +29,25 @@ internal sealed class CardState
     float _vox, _voy, _vsx, _vsy;
     public float Speed;
 
+    // The warnings block, a button in the glass (design/foundations.md 1.2): Press is 0 at rest, 1 under the pointer, 2 held
+    // down; a click sends a ripple from (RippleX, RippleY), panel coordinates, and Ripple is its age from 0 to 1 (over).
+    public const float PressShrink = .015f, RippleSeconds = .55f;
+    public float Press, Ripple = 1, RippleX, RippleY;
+    float _vpress, _targetPress;
+    public float PressScale => 1 - PressShrink * Press;
+
+    /// <param name="animate">False when Windows' animation effects are off: the block changes at once.</param>
+    public void SetPress(float target, bool animate = true)
+    {
+        lock (_lock)
+        {
+            _targetPress = target;
+            if (!animate) { Press = target; _vpress = 0; }
+        }
+    }
+
+    public void StartRipple(float x, float y) { lock (_lock) { RippleX = x; RippleY = y; Ripple = 0; } }
+
     public bool Expanded { get { lock (_lock) return _expanded; } }
 
     public void SetExpanded(bool v, bool immediate = false)
@@ -93,6 +112,17 @@ internal sealed class CardState
         else CardH = targetH;
         if (MathF.Abs(targetOp - Opacity) > 0.005f) { Opacity += (targetOp - Opacity) * (1 - MathF.Exp(-dt * 12)); animating = true; }
         else Opacity = targetOp;
+
+        lock (_lock)
+        {
+            if (Press != _targetPress)
+            {
+                animating = true;
+                for (var i = 0; i < 2; i++) Spring(ref Press, ref _vpress, _targetPress, 500, 34, dt / 2);
+                if (MathF.Abs(Press - _targetPress) < .004f && MathF.Abs(_vpress) < .05f) { Press = _targetPress; _vpress = 0; }
+            }
+            if (Ripple < 1) { Ripple = Math.Min(1, Ripple + dt / RippleSeconds); animating = true; }
+        }
 
         const float k = 220, c = 15;
         float tox = Clamp(-vx * 0.006f, -10, 10), toy = Clamp(-vy * 0.006f, -10, 10);

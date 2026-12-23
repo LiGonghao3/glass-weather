@@ -73,8 +73,9 @@ internal sealed class GraphicsHost(WidgetWindow window, CardState card, WidgetOp
     }
 
     // The README's animations (design/tools/readme-shots.py): the real card physics and glass, at a fixed pace instead of
-    // the screen's. The file: { scale, fps, frames: [{ x, y, drag, expanded, backdrop? }] }, x and y being the window's place
-    // in the picture. Writes one BMP of the window per frame.
+    // the screen's. The file: { scale, fps, frames: [{ x, y, drag, expanded, backdrop?, press?, click?, row?, scroll? }] }, x and y being the window's
+    // place in the picture, press the depth of the warnings block (0, 1, 2),
+    // click where on the panel it is clicked ([x, y]), row the warning under the pointer and scroll how far the panel is scrolled. Writes one BMP of the window per frame.
     private void RenderFilm(string script, string path)
     {
         const int substeps = 4;
@@ -95,6 +96,8 @@ internal sealed class GraphicsHost(WidgetWindow window, CardState card, WidgetOp
             if (frame.Text("backdrop") is { } picture) renderer.SetBackdrop(picture);
             card.SetExpanded(frame.Flag("expanded"), immediate: index == 0);
             if (index == 0) (x, y) = (toX, toY);
+            card.SetPress((float)(frame.Num("press") ?? 0));
+            if (frame.Get("click").Rows().ToArray() is [var clickX, var clickY]) card.StartRipple((float)clickX.GetDouble(), (float)clickY.GetDouble());
             if (frame.Flag("drag") != dragging)
             {
                 dragging = !dragging;
@@ -109,7 +112,9 @@ internal sealed class GraphicsHost(WidgetWindow window, CardState card, WidgetOp
             }
             (x, y) = (toX, toY);
             int left = (int)Math.Round(x), top = (int)Math.Round(y);
-            renderer.Render(card, window.View, new RECT { Left = left, Top = top, Right = left + width, Bottom = top + height }, null, scale,
+            var view = window.View with { Vertical = (float)(frame.Num("scroll") ?? 0) };
+            if (frame.Num("row") is { } row) view = view with { ButtonHover = CardAction.Warning, LinkHover = (int)row };
+            renderer.Render(card, view, new RECT { Left = left, Top = top, Right = left + width, Bottom = top + height }, null, scale,
                 window.Style, (long)(clock * Stopwatch.Frequency), (float)step * substeps, Path.Combine(path, $"{index++:D4}.bmp"), out _);
         }
     }

@@ -33,6 +33,17 @@ internal static unsafe class Native
         WM_KEYDOWN = 0x100, WM_SYSCOMMAND = 0x112, WM_TIMER = 0x113, WM_MOUSEMOVE = 0x200, WM_LBUTTONDOWN = 0x201, WM_LBUTTONUP = 0x202,
         WM_RBUTTONUP = 0x205, WM_MOUSEWHEEL = 0x20A, WM_MOVING = 0x216, WM_ENTERSIZEMOVE = 0x231, WM_EXITSIZEMOVE = 0x232,
         WM_NCMOUSELEAVE = 0x2A2, WM_MOUSELEAVE = 0x2A3, WM_DPICHANGED = 0x2E0, WM_SETTINGCHANGE = 0x1A, WM_APP = 0x8000;
+
+    [DllImport("user32")] private static extern bool SystemParametersInfo(uint action, uint param, void* data, uint policy);
+    [DllImport("user32")] public static extern nint WindowFromPoint(POINT p);
+
+    /// <summary>Windows' "Animation effects" setting.</summary>
+    public static bool AnimationsOn()
+    {
+        int on = 1;
+        return !SystemParametersInfo(0x1042, 0, &on, 0) || on != 0;
+    }
+
     public const int HTTRANSPARENT = -1, HTNOWHERE = 0, HTCLIENT = 1, HTCAPTION = 2;
     public const int SC_MOVE = 0xF010, MA_NOACTIVATE = 3;
     public const uint SWP_NOSIZE = 0x1, SWP_NOMOVE = 0x2, SWP_NOZORDER = 0x4, SWP_NOACTIVATE = 0x10, SWP_FRAMECHANGED = 0x20,

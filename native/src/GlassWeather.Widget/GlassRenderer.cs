@@ -22,6 +22,9 @@ struct GlassParams
     public Vector2 Half, Scale;
     public float Radius, Bezel, Refract, Dispersion;
     public float Tint, Opacity, Dark, Turns;
+    public Vector2 PressCenter, PressHalf;
+    public Vector2 RippleAt; public float Press, PressTop;
+    public float PressRadius, RippleFront, RippleFade, Unused;
 }
 
 // D3D11 + DirectComposition renderer for one window. Glass passes are the WebGL pipeline ported 1:1
@@ -64,7 +67,7 @@ internal sealed class GlassRenderer : IDisposable
     // behind the card used to redraw every glyph 60 times a second.
     ID2D1Bitmap1? _cardLayer;
     CardView? _cardView;
-    (float H, float Op, float Ox, float Oy, float Sx, float Sy, float Scale) _cardKey;
+    (float H, float Op, float Ox, float Oy, float Sx, float Sy, float Scale, float Press) _cardKey;
     bool _cardAnimating = true;
 
     private static readonly Lazy<(byte[] Vs, byte[] Crop, byte[] Blur, byte[] Glass)> Bytecode = new(() =>
@@ -220,6 +223,7 @@ internal sealed class GlassRenderer : IDisposable
         _mt.Enter();
         try
         {
+            panel = _card.Prepare(view, scale, _d2dTarget!);   // first: Direct2D leaves its own state on the device
             Ctx.IASetPrimitiveTopology(PrimitiveTopology.TriangleStrip);
             Ctx.VSSetShader(_vs);
             Ctx.VSSetConstantBuffer(0, _cb);
@@ -260,6 +264,17 @@ internal sealed class GlassRenderer : IDisposable
             p.Refract = style.Refraction;
             p.Dispersion = style.Dispersion + Math.Clamp(s.Speed / 2200f, 0, 1) * 0.35f;
             p.Tint = style.Tint; p.Dark = style.Dark; p.Opacity = s.Opacity;
+            if (panel.WarningBlock is { Height: > 0 } block && h > CardState.CARD_H_COMPACT)
+            {
+                // relative to the middle of the card, like the shader's shapes
+                var top = CardState.CARD_H_COMPACT - Math.Clamp(view.Vertical, 0, panel.MaxVertical(s.OpenH)) - h / 2;
+                p.PressCenter = new Vector2(block.X + block.Width / 2 - CardState.CARD_W / 2, top + block.Y + block.Height / 2);
+                p.PressHalf = new Vector2(block.Width, block.Height) / 2 * s.PressScale;
+                p.PressRadius = CardPainter.BlockRadius; p.PressTop = CardState.CARD_H_COMPACT - h / 2;
+                p.Press = s.Press;
+                p.RippleAt = new Vector2(s.RippleX - CardState.CARD_W / 2, top + s.RippleY);
+                p.RippleFront = (1 - (1 - s.Ripple) * (1 - s.Ripple)) * block.Width; p.RippleFade = 1 - s.Ripple;
+            }
             Ctx.ClearRenderTargetView(_backRtv!, Palette.Transparent);
             Pass(_psGlass, _backRtv!, _w, _h, _half[0].srv, _half[2].srv, ref p);
             Ctx.OMSetRenderTargets((ID3D11RenderTargetView)null!);
@@ -268,8 +283,7 @@ internal sealed class GlassRenderer : IDisposable
             var c = new Vector2(CardState.CARD_W / 2, h / 2);
             var m = Matrix3x2.CreateTranslation(-c) * Matrix3x2.CreateScale(s.Sx, s.Sy)
                 * Matrix3x2.CreateTranslation(c + new Vector2(CardState.PAD + s.Ox, CardState.PAD + s.Oy)) * Matrix3x2.CreateScale(scale);
-            panel = _card.Prepare(view, scale, _d2dTarget!);
-            var cardKey = (s.CardH, s.Opacity, s.Ox, s.Oy, s.Sx, s.Sy, scale);
+            var cardKey = (s.CardH, s.Opacity, s.Ox, s.Oy, s.Sx, s.Sy, scale, s.Press);
             if (_cardAnimating || shot != null || !ReferenceEquals(view, _cardView) || cardKey != _cardKey)
             {
                 _d2d.Target = _cardLayer;

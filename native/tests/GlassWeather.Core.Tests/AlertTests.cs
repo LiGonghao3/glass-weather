@@ -171,6 +171,32 @@ public sealed class AlertTests
         Assert.Equal("roadIcing", alert.Type);
     }
 
+    // docs/alerts.md: a page of the warning or the place, else the page it names, else the service's site; web addresses only
+    [Fact]
+    public void PageOfAWarning()
+    {
+        var cma = AlertSources.All.Single(s => s.Id == "cn-cma-xx");
+        Assert.Equal("https://www.nmc.cn/publish/alarm/14062341600000_20261210165400.html",
+            AlertService.Describe(cma, Cap.ParseAlert(FixtureBytes("cma-update.xml"))).Web);
+        var dwd = AlertSources.All.Single(s => s.Id == "de-dwd-en");
+        Assert.Equal("https://dwd.de/warnungen", AlertService.Describe(dwd, Cap.ParseAlert(FixtureBytes("dwd-cap.xml"))).Web);
+        var nws = AlertSources.All.Single(s => s.Id == "us-noaa-nws-en");
+        Assert.Equal("https://forecast.weather.gov/MapClick.php?lat=34.0522&lon=-118.2437",
+            AlertService.PageOf(nws, "x", "http://www.weather.gov", 34.0522, -118.2437));
+
+        var site = new AlertSource("x", "X", "xx", "polygon", [], [], "https://met.example/");
+        Assert.Equal("https://met.example/a%20b", AlertService.PageOf(site, "x", " https://met.example/a b ", 0, 0));
+        foreach (var bad in new[] { null, "", "www.met.example", "file:///C:/Windows/System32/calc.exe", "calc.exe", @"\\host\share\x.exe",
+            "javascript:alert(1)", "ms-settings:privacy", "https://user:pw@met.example/" })
+        {
+            Assert.Equal("https://met.example/", AlertService.PageOf(site, "x", bad, 0, 0));
+            Assert.Null(AlertService.PageOf(site with { Page = null }, "x", bad, 0, 0));
+        }
+        // whatever a warning calls itself, it stays one part of the address
+        Assert.Equal("https://www.nmc.cn/publish/alarm/..%2F..%2Fx%3Fy.html", AlertService.PageOf(cma, "../../x?y", null, 0, 0));
+        Assert.All(AlertSources.All.Where(s => s.Page != null), s => Assert.NotNull(AlertService.PageOf(s, "1", null, 1, 1)));
+    }
+
     // docs/settings-i18n.md 7: the official text in the interface language, else English, else the issuer's own
     [Fact]
     public void DescribePicksTheInterfaceLanguage()
