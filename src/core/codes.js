@@ -179,12 +179,21 @@ const SKY_OF_RANK = ['clear', 'few', 'partly', 'overcast'];
 const SNOW_LEVELS = ['lightSnow', 'snow', 'heavySnow', 'blizzard'];
 const PRECIP_CALL = require('./fusion/priors.json').precipCall || {};
 function dailyCat(hourly, date, tzOffset = 0) {
+  const hours = (hourly || []).filter(h => h && h.t != null && Number.isFinite(h.t) &&
+    new Date(h.t + tzOffset * 1000).toISOString().slice(0, 10) === date);
+  return catOfHours(hours, tzOffset, PRECIP_CALL.dailyMinHours ?? 20, day => (day.length < 9 ? null : day));
+}
+
+// The same rules for the hours that are left of a day (fusion/today.js): amounts count when the same share of the hours has
+// one; the sky is the median of the daytime hours left, in the evening of all hours left.
+function restOfDayCat(hours, tzOffset = 0) {
+  return catOfHours(hours, tzOffset, hours.length * (PRECIP_CALL.dailyMinHours ?? 20) / 24, (day, all) => (day.length ? day : all));
+}
+
+function catOfHours(hours, tzOffset, minAmounts, skyHours) {
   let wet = null, amounts = 0, total = 0, snowMm = 0;
-  const day = [];
-  for (const h of hourly || []) {
-    if (!h || h.t == null || !Number.isFinite(h.t)) continue;
-    const local = new Date(h.t + tzOffset * 1000);
-    if (local.toISOString().slice(0, 10) !== date) continue;
+  const day = [], all = [];
+  for (const h of hours) {
     if (h.precip != null && Number.isFinite(h.precip)) {
       amounts++;
       total += h.precip;
@@ -193,13 +202,13 @@ function dailyCat(hourly, date, tzOffset = 0) {
     if (!h.cat || !CATEGORIES[h.cat]) continue;
     const isWet = CATEGORIES[h.cat].precip;
     if (isWet && (!wet || CATEGORIES[h.cat].sev > CATEGORIES[wet].sev)) wet = h.cat;
-    const hour = local.getUTCHours();
-    if (hour >= 8 && hour <= 18) {
-      const rank = isWet ? 3 : SKY_RANK[h.cat];
-      if (rank != null) day.push(rank);
-    }
+    const rank = isWet ? 3 : SKY_RANK[h.cat];
+    if (rank == null) continue;
+    all.push(rank);
+    const hour = new Date(h.t + tzOffset * 1000).getUTCHours();
+    if (hour >= 8 && hour <= 18) day.push(rank);
   }
-  if (PRECIP_CALL.dailyWetMm != null && amounts >= (PRECIP_CALL.dailyMinHours ?? 20)) {
+  if (PRECIP_CALL.dailyWetMm != null && amounts > 0 && amounts >= minAmounts) {
     if (total >= PRECIP_CALL.dailyWetMm - 1e-9) {
       if (PRECIP_CALL.snowDayMm && SNOW_LEVELS.includes(wet)) {
         return SNOW_LEVELS[PRECIP_CALL.snowDayMm.filter(mm => snowMm >= mm - 1e-9).length];
@@ -207,10 +216,11 @@ function dailyCat(hourly, date, tzOffset = 0) {
       return wet || fromWmo(51);
     }
   } else if (wet) return wet;
-  if (day.length < 9) return null;
-  day.sort((a, b) => a - b);
-  return SKY_OF_RANK[day[Math.floor((day.length - 1) / 2)]];
+  const sky = skyHours(day, all);
+  if (!sky?.length) return null;
+  sky.sort((a, b) => a - b);
+  return SKY_OF_RANK[sky[Math.floor((sky.length - 1) / 2)]];
 }
 
 module.exports = { CATEGORIES, DETAIL_ORDER, fromWmo, fromQWeather, fromText, detailFromWmo, detailFromQWeather, windDirZh, beaufort,
-  aqiCategory, dailyCat };
+  aqiCategory, dailyCat, restOfDayCat };

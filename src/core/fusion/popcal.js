@@ -16,7 +16,10 @@
 // or height decay: the bias is the model's, not the airport's). Gate per lead, like bias.js: the decaying Brier score
 // of the equal-weight mean of the sources that have a weight, raw vs corrected-as-issued; the correction is used only
 // while it is better.
+// Learning changes how likely precipitation is, never whether a source mentions it: an hour for which no weighted source gives a
+// probability above bin 0 or a precipitation category keeps its 0 % (backtest #11 part B, docs/backtest-11.md).
 const P = require('./priors.json');
+const { CATEGORIES } = require('../codes');
 const { freshness, leadBin, recordHours, used } = require('./bias');
 
 const C = P.popCal;
@@ -181,6 +184,10 @@ function prune(state, now) {
 // over its next 24 hourly values, status of the next hour.
 function applyToSources(sources, learn, { now = Date.now() } = {}) {
   const eligible = s => s && !s.error && !s.na && !(s.observed && s.obs);
+  const mentioned = new Set();
+  for (const s of sources) if (eligible(s) && used(s.source)) for (const h of s.hourly || []) {
+    if (h.pop > C.binEdges[0] || CATEGORIES[h.cat]?.precip) mentioned.add(hourOf(h.t));
+  }
   return sources.map((s) => {
     if (!eligible(s) || !(s.hourly || []).some(h => h.pop != null && Number.isFinite(h.pop))) return s;
     const shifts = [];
@@ -188,7 +195,8 @@ function applyToSources(sources, learn, { now = Date.now() } = {}) {
     const hourly = s.hourly.map((h) => {
       if (h.pop == null || !Number.isFinite(h.pop)) return h;
       const ahead = Math.max(0, (h.t - now) / H);
-      const c = correctionFor(learn, s.source, h.pop, ahead, now);
+      let c = correctionFor(learn, s.source, h.pop, ahead, now);
+      if (c.value < 0 && !mentioned.has(hourOf(h.t))) c = { ...c, value: 0 };
       if (h.t > now && !head) head = c;
       if (h.t > now && h.t <= now + 24 * H) shifts.push(c.value);
       return c.value ? { ...h, pop: h.pop - c.value } : h;

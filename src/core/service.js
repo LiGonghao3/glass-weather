@@ -15,6 +15,7 @@ const popcal = require('./fusion/popcal');
 const P = require('./fusion/priors.json');
 const { fuse } = require('./fusion/fuse');
 const { applyNowcast } = require('./fusion/nowcast');
+const { restOfToday } = require('./fusion/today');
 const { aqiCategory } = require('./codes');
 
 const MIN = 60e3;
@@ -223,7 +224,7 @@ class WeatherService extends EventEmitter {
     const localResults = await Promise.all(use.map(p => p.fetch(loc, { now })
       .catch(e => ({ source: p.id, label: p.label, upstream: p.id, error: String(e.message || e) }))));
     sources.push(...localResults, ...localNa);
-    const used = this.withFallback(loc, sources, now);
+    const used = restOfToday(this.withFallback(loc, sources, now), { now, tzOffset });
     const okCount = used.filter(s => !s.error && !s.na).length;
     if (!okCount) throw new Error(sources.filter(s => s.error).map(s => `${s.label}: ${s.error}`).join('; '));
 

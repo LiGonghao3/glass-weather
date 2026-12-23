@@ -2,6 +2,7 @@
 const assert = require('node:assert');
 const { fuse, fuseNumber, staleFactor, fuseCategory, fuseDetail } = require('../src/core/fusion/fuse');
 const { applyNowcast } = require('../src/core/fusion/nowcast');
+const { restOfToday } = require('../src/core/fusion/today');
 const P = require('../src/core/fusion/priors.json');
 
 let passed = 0;
@@ -234,11 +235,77 @@ t('nowcast: rain falling now overrides a dry condition, not a wet one', () => {
   const mins = (arr) => ({ items: arr.map(([dt, precip, type]) => ({ t: now + dt * 60e3, precip, type })) });
   const sunny = { temp: 3, cat: 'clear', catZh: '晴' };
   assert.equal(applyNowcast(sunny, mins([[0, 0], [5, 0], [10, 0]]), now), sunny);
-  assert.equal(applyNowcast(sunny, mins([[0, 0.05, 'snow'], [5, 0.1, 'snow']]), now).cat, 'lightSnow');
+  assert.equal(applyNowcast(sunny, mins([[0, 0.01, 'snow'], [5, 0.02, 'snow']]), now).cat, 'lightSnow');
   assert.equal(applyNowcast({ temp: 15, cat: 'partly' }, mins([[0, 0.3, 'rain']]), now).cat, 'rain');
   assert.equal(applyNowcast({ temp: 15, cat: 'partly' }, mins([[40, 0.3, 'rain']]), now).cat, 'partly');
   const wet = { temp: 15, cat: 'thunder' };
   assert.equal(applyNowcast(wet, mins([[0, 0.1, 'rain']]), now), wet);
+});
+
+t('nowcast: minutes and hours call the same fall the same', () => {
+  const now = Date.UTC(2026, 10, 19, 6);
+  const at = (mmPerHour, type) => applyNowcast({ temp: type === 'snow' ? -5 : 15, cat: 'overcast' },
+    { items: [0, 5, 10].map(dt => ({ t: now + dt * 60e3, precip: mmPerHour / 12, type })) }, now).cat;
+  // the hourly amounts at which the models' codes change (Open-Meteo): rain 2.5 / 7.6 mm, snow 0.29 / 1.14 mm
+  assert.deepEqual([2.4, 2.5, 7.5, 7.6].map(mm => at(mm, 'rain')), ['lightRain', 'rain', 'rain', 'heavyRain']);
+  assert.deepEqual([0.28, 0.3, 1.1, 1.2].map(mm => at(mm, 'snow')), ['lightSnow', 'snow', 'snow', 'heavySnow']);
+  // one strong 5-minute step does not name the whole shower
+  const burst = { items: [[0, 0.7], [5, 0.1], [10, 0.1]].map(([dt, precip]) => ({ t: now + dt * 60e3, precip, type: 'rain' })) };
+  assert.equal(applyNowcast({ temp: 15, cat: 'overcast' }, burst, now).cat, 'rain');
+});
+
+// a source whose hour h (local, 1–24; 24 = midnight) is given by at(h); whole-day row as the providers make it
+const dayOf = (source, at, row = {}) => ({ source, label: source,
+  hourly: Array.from({ length: 24 }, (_, i) => ({ t: Date.UTC(2026, 11, 22, 16) + (i + 1) * 3600e3, temp: -10, ...at(i + 1) })),
+  daily: [{ date: '2026-12-23', max: -9, min: -19, cat: 'heavySnow', detail: 'snowShower', pop: 100, ...row },
+    { date: '2026-12-24', max: -8, min: -18, cat: 'snow', detail: null, pop: 80 }] });
+const restAt = (hour, ...sources) => restOfToday(sources, { now: Date.UTC(2026, 11, 22, 16) + hour * 3600e3, tzOffset: 28800 });
+
+t('today: snow or rain that has ended is not in today\'s row (Ürümqi, 2026-12-23)', () => {
+  for (const wet of ['snow', 'heavyRain', 'lightRain', 'shower', 'thunder', 'sleet', 'freezing']) {
+    const morning = dayOf('om_gfs', h => (h <= 10 ? { cat: wet, precip: 0.6, pop: 100 } : { cat: 'clear', precip: 0, pop: 0 }));
+    const [s] = restAt(12.8, morning);
+    assert.deepEqual([s.daily[0].cat, s.daily[0].pop, s.daily[0].detail], ['clear', 0, null], wet);
+    assert.deepEqual([s.daily[0].max, s.daily[0].min], [-9, -19], 'temperatures stay those of the day');
+    assert.equal(s.daily[1], morning.daily[1], 'other days are untouched');
+    assert.equal(morning.daily[0].cat, 'heavySnow', 'the raw answer is not changed');
+    assert.equal(fuse(restAt(12.8, morning), { now: Date.UTC(2026, 11, 23, 4, 48), tzOffset: 28800 }).daily[0].cat, 'clear');
+    assert.notEqual(restAt(8, morning)[0].daily[0].cat, 'clear', 'still falling at 8: ' + wet);
+  }
+});
+
+t('today: the level is what is still to fall; evening, midnight and sources without hours', () => {
+  const steady = dayOf('om_icon', () => ({ cat: 'lightSnow', precip: 0.6, pop: 90 }));
+  assert.equal(restAt(0.5, steady)[0].daily[0].cat, 'blizzard');
+  assert.equal(restAt(14.5, steady)[0].daily[0].cat, 'heavySnow');   // 10 hours, 6 mm
+  assert.equal(restAt(23.5, steady)[0].daily[0].cat, 'lightSnow');   // the hour that ends at midnight still counts
+  const evening = dayOf('om_jma', h => ({ cat: h > 18 ? 'clear' : 'overcast', precip: 0, pop: 0 }));
+  assert.equal(restAt(16.5, evening)[0].daily[0].cat, 'overcast');
+  assert.equal(restAt(19.5, evening)[0].daily[0].cat, 'clear');
+  // no amounts (NWS): any wet hour left makes it wet, a past one does not
+  const nws = dayOf('nws', h => ({ cat: h === 15 ? 'rain' : 'partly', pop: h === 15 ? 60 : 5 }));
+  assert.deepEqual([restAt(12.5, nws)[0].daily[0].cat, restAt(15.5, nws)[0].daily[0].cat], ['rain', 'partly']);
+  assert.deepEqual([restAt(12.5, nws)[0].daily[0].pop, restAt(15.5, nws)[0].daily[0].pop], [60, 5]);
+  // a source with only a daily text (HKO) keeps its day unless others know the hours
+  const text = { ...steady, source: 'hko', hourly: [] };
+  assert.equal(restAt(12, text)[0], text);
+  assert.deepEqual(restAt(19.5, text, evening).map(s => s.daily[0].cat), [null, 'clear']);
+  assert.deepEqual(restAt(12, { source: 'qw', error: 'x' }, steady)[0], { source: 'qw', error: 'x' });
+});
+
+t('every category: agreement is shown as it is, and nothing is shown that no source says', () => {
+  const { CATEGORIES } = require('../src/core/codes');
+  const now = Date.UTC(2026, 10, 19, 6), cats = Object.keys(CATEGORIES), ids = ['om_gfs', 'om_icon', 'om_jma', 'om_gem', 'qw'];
+  const show = list => {
+    const f = fuse(list.map((cat, i) => ({ source: ids[i], label: ids[i], current: { temp: 1, cat, time: now },
+      hourly: [{ t: now + 3600e3, temp: 1, cat }], daily: [{ date: '2026-11-20', max: 2, min: 0, cat }] })), { now });
+    return [f.current.cat, f.hourly[0].cat, f.daily[0].cat];
+  };
+  for (const c of cats) assert.deepEqual(show(ids.map(() => c)), [c, c, c]);
+  for (let i = 0; i < 60; i++) {
+    const list = ids.map((_, j) => cats[(i * 7 + j * j * 13 + (i >> j) * 5) % cats.length]);
+    for (const c of show(list)) assert.ok(list.includes(c), `${c} from ${list}`);
+  }
 });
 
 t('per-horizon shares: a short-range model drops out of days 3–7', () => {

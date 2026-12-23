@@ -353,6 +353,24 @@ t('freshness: full shift at staleDays, e^-1 after one more memoryDays; n also de
   assert.ok(Math.abs(bias.freshness(old.cell, now, C.memoryDays) - Math.exp(-1)) < 1e-12, 'freshness = e^-1');
 });
 
+t('applyToSources: learning never adds precipitation that no source mentions (Ürümqi, 2026-12-23)', () => {
+  const now = Date.UTC(2026, 11, 23, 5);
+  const state = bias.createState(STATION);
+  state.popTable = {};
+  for (const src of ['om_gfs', 'om_icon']) state.popTable[key(src, 3, 0)] = { num: -0.4 * 0.26, den: 0.26, t: now };
+  openGate(state, 3);
+  const at = (cat, pop, source) => ({ source, label: source, hourly: [{ t: now + 3 * H, cat, pop }], daily: [] });
+  const pops = (...s) => popcal.applyToSources(s, [{ state, k: C.k0 }], { now }).map(x => Math.round(x.hourly[0].pop));
+  const { CATEGORIES } = require('../src/core/codes');
+  for (const [cat, info] of Object.entries(CATEGORIES)) {
+    const got = pops(at(cat, 0, 'om_gfs'), at('clear', 0, 'om_icon'));
+    if (info.precip) assert.ok(got.every(p => p > 20), cat + ': one source mentions it, so the learned chance counts');
+    else assert.deepEqual(got, [0, 0], cat);
+  }
+  assert.ok(pops(at('clear', 0, 'om_gfs'), at('clear', 30, 'om_icon'))[0] > 20, 'a probability is a mention too');
+  assert.deepEqual(pops(at('clear', 0, 'om_gfs'), at('rain', 90, 'om_cma'))[0], 0, 'a source without weight does not count');
+});
+
 // ------------------------------------------------------------------ 13
 t('applyToSources: calibrated future and past pops, bias.pop summary, untouched sources, no learn', () => {
   const now = Date.UTC(2026, 0, 10, 6);
