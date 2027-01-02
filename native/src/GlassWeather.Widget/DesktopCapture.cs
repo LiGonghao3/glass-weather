@@ -13,7 +13,7 @@ namespace GlassWeather.Widget;
 // Keeps a persistent GPU copy of the whole output (only dirty/move rects are copied per frame, GPU->GPU), so the
 // renderer can crop "what is behind the window" at any window position without waiting for a new desktop frame.
 // It only wakes the renderer when a changed rect touches the area around the window. Our own windows are excluded
-// from the duplicated image by WDA_EXCLUDEFROMCAPTURE.
+// from the duplicated image by WCA_EXCLUDED_FROM_DDA (WidgetWindow).
 internal sealed class DesktopCapture : IDisposable
 {
     readonly ID3D11Device _dev;

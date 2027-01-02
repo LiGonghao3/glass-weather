@@ -171,9 +171,9 @@ The glass is not a screenshot pasted on a window but a live graphics pipeline:
 
 The widget is a native Windows program (C# / .NET, Win32, Direct3D 11) without an embedded browser.
 
-**Out of your way**
+**Screenshots and recordings**
 
-The card leaves itself out of screenshots, recordings and screen sharing. It has to read the screen behind it without seeing itself, and it does not show up when you share your screen in a meeting.
+The card shows up in screenshots, recordings and screen sharing. It leaves itself out only when it reads the screen behind it, so the glass never sees itself. When you share your whole screen in a meeting, others see the card and the place on it; press the shortcut to hide it first.
 
 ### Lightweight
 
@@ -337,7 +337,8 @@ If the widget is already running, the arguments go to that one; no second copy s
 |---|---|
 | No tray icon on the taskbar | Windows 11 puts the icons of new programs under **^** at the bottom right. Drag it onto the taskbar to keep it visible |
 | The widget is gone | Press the shortcut (`Ctrl+Alt+W` by default), or tray icon → Show Widget. If it is off the screen, use Reset Position |
-| The widget is missing from screenshots, recordings and screen sharing | Intended: the card reads the screen behind it, so it leaves itself out |
+| The widget is missing from a recording | Some recorders read the screen the same way the card reads what is behind it (DXGI desktop duplication), and the card leaves itself out there. Use another capture method or program |
+| NVIDIA App says Glass Weather is preventing desktop recording | A problem in 0.4.2 and earlier; update to a newer version |
 | Icons under the card cannot be clicked | Choose "Always on top" and turn on "Click-through" |
 | The widget closed by itself | Start it again and click the notification, or go to Settings → About → Last crash → Report, and submit the GitHub page (needs a GitHub account) |
 

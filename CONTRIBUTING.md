@@ -36,7 +36,7 @@ tools/         数据和研究脚本（Python），不参与构建
 ## 调试工具
 
 - `dotnet run --project native/src/GlassWeather.Core.Cli -- <纬度> <经度> [--json]`：不启动界面，查看某个坐标的各源读数和融合结果。
-- 小组件 `--snapshot`：让正在运行的实例把当前画面存成配置目录下的 `widget.bmp`（小组件不会出现在普通截图里）。
+- 小组件 `--snapshot`：让正在运行的实例把当前画面存成配置目录下的 `widget.bmp`。
 - `python tools/backtest.py`：回测 #1；之后的回测在 `tools/backtest2/` 到 `tools/backtest7/`，用法写在各自的文档开头。
 
 ## 注意事项

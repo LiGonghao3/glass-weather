@@ -56,7 +56,7 @@
 | 运行时 | .NET 10 LTS（SDK 10.0.404 已装） | .NET 8（已停止支持） |
 | 小组件窗口 | 纯 Win32（P/Invoke），`WS_POPUP` + `WS_EX_TOOLWINDOW \| WS_EX_NOACTIVATE \| WS_EX_NOREDIRECTIONBITMAP \| WS_EX_LAYERED` | WPF、WinUI、WinForms、WebView2 |
 | 渲染 | D3D11 + DirectComposition（预乘 alpha 交换链，FLIP_SEQUENTIAL，帧延迟可等待对象，最大帧延迟 1）；文字和图标用 Direct2D/DirectWrite 画在同一块表面上；绑定库用 Vortice.Windows 3.8.x | GDI、`UpdateLayeredWindow` 软件路径 |
-| 背景采集 | DXGI Desktop Duplication，后台线程运行，只拷脏矩形和移动矩形（GPU→GPU），有帧率上限；窗口设 `WDA_EXCLUDEFROMCAPTURE` | Windows.Graphics.Capture（Win10 上有黄框）、BitBlt |
+| 背景采集 | DXGI Desktop Duplication，后台线程运行，只拷脏矩形和移动矩形（GPU→GPU），有帧率上限；窗口设 `WCA_EXCLUDED_FROM_DDA`，只排除出桌面复制（设置失败时退回 `WDA_EXCLUDEFROMCAPTURE`） | Windows.Graphics.Capture（Win10 上有黄框）、BitBlt |
 | 拖动 | 系统移动循环（`SC_MOVE`）；位置、阈值和锁定在 `WM_WINDOWPOSCHANGING` 里处理 | 自己轮询光标再 `SetWindowPos`（Electron 版就是这么做的，所以拖不稳） |
 | 桌面层级 | `SetWindowPos(HWND_BOTTOM)`；按 z 序判断是否正在显示桌面，是就临时置顶 | 挂到 `WorkerW` 或 `Progman` 下当子窗口；把 owner 设成桌面；插到别的进程的窗口后面 |
 | 设置窗口 | 单独的 WPF 程序（`GlassWeather.Settings.exe`，.NET 10 Fluent 主题），按需启动，用命名管道和小组件通信 | 在小组件进程里加载 WPF |
@@ -438,3 +438,4 @@ Node 参考引擎已按 [plan-b-local.md](../docs/plan-b-local.md) 和 [backtest
 | 2026-12-23 | Claude | 逐小时和 7 日预报的图标只看投票，去掉「概率 ≥ 20 % 就画雨雪」（`ForecastIcon`），取代 2026-11-22 的规则；概率仍从 20 % 起显示数字；版本 0.4.1 | 用户决定：不靠调门槛。2026-12-07 至 22 日、79 个机场的重放：逐小时有没有雨雪的正确率 86.7 % → 90.5 %，误报 13626 → 7808，漏报 1852 → 3210（docs/backtest-11.md C） |
 | 2026-12-23 | Claude | 天气预警可以点开发布页面（`AlertService.PageOf`，`WeatherAlert.Web`，`alert-sources.json` 的 `page`）；预警区块悬停压下、点击有波纹（`CardState.Press` / `Ripple`，`Glass.hlsl` 的 `Pressed`，`CardPainter.DrawPressed`）；鼠标离开时若卡片已被别的窗口盖住，清除悬停状态 | 用户要求。规则见 docs/alerts.md 和 design/foundations.md 1.2。静止时画面与 0.4.1 逐像素一致；真实鼠标 15 项通过。版本 0.4.2 |
 | 2026-12-28 | Claude | 删除 Node 参考引擎（`src/core/`、`test/`、`package.json`、`tools/fuse-cli.js`、`native/tools/golden/`），以后引擎只改 C#。`priors.json` 移到 `Core/Fusion/`，数据源样本移到 `native/tests/fixtures/`；对照数据保留，改由 `GoldenTests.UpdateGolden` 更新；补 `ProviderRequestTests`（Node 端 `providers-net` 的 3 项） | 用户决定：移植早已完成，每次改引擎要写两遍。算法没有改动，对照数据的 77 组结果不变。C# 389/389 |
+| 2027-01-02 | LLLfish、Claude | 卡片不再从所有截图里排除：`WDA_EXCLUDEFROMCAPTURE` 换成 `WCA_EXCLUDED_FROM_DDA`（`SetWindowCompositionAttribute`，未公开接口），只排除出 DXGI 桌面复制；设置失败时退回原来的标记。删掉「关于」页的截图说明和 `GW_DEBUG_NO_EXCLUDE` | NVIDIA App 遇到 `WDA_EXCLUDEFROMCAPTURE` 的窗口会拒绝录制桌面（issue 1）。新标记由 LLLfish 在 PR 2 里找到；PR 原来还带录制时自动隐藏，实测卡片显示着也能录，用户决定只留新标记、不加开关。代价：共享屏幕时会看到卡片；用桌面复制的录屏软件仍拍不到它。验证（Windows 11 26300，RTX 4070 SUPER）：旧标记被 NVIDIA App 拒绝，新标记正常录制，录像里有卡片；同一静止背景下玻璃与旧版逐像素相同；GDI 截图里旧版没有卡片、新版有；重绘次数与旧版相同。C# 389/389。Windows 10 未测 |

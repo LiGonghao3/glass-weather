@@ -72,7 +72,6 @@ internal sealed class AboutPage(SettingsContext ctx) : Page(ctx)
             Add(g, Setting(Tr.T("about.update.auto"), autoUpdate));
         }
         if (CrashReport.Read(Ctx.Config.Profile, DateTimeOffset.Now) is { Reported: false } crash) AddCrash(g, crash);
-        Add(g, Wrap(Tr.T("about.capture"), Ramp.Body));
 
         credits = Group(page, Tr.T("about.group.data"));
     }

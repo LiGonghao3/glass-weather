@@ -96,9 +96,10 @@ internal sealed class WidgetWindow : IDisposable
             WidgetClass, "Glass Weather", WS_POPUP, 0, 0, (int)CardState.WinW, (int)WindowHeight, 0, 0, inst, 0);
         if (Hwnd == 0) throw new InvalidOperationException($"CreateWindowEx failed ({Marshal.GetLastWin32Error()}).");
         SetLayeredWindowAttributes(Hwnd, 0, 255, LWA_ALPHA);
-        // GW_DEBUG_NO_EXCLUDE=1 (debug only): keep the window visible to screenshots so the real glass can be compared
-        // with the Electron version. The glass then also samples itself, so never use it for daily runs.
-        if (Environment.GetEnvironmentVariable("GW_DEBUG_NO_EXCLUDE") != "1") SetWindowDisplayAffinity(Hwnd, WDA_EXCLUDEFROMCAPTURE);
+        // The glass must not sample itself. Left out of desktop duplication only, the card still shows in screenshots and
+        // recordings. The attribute is undocumented: where Windows refuses it, leave the card out of every capture
+        // (NVIDIA App then refuses to record the desktop).
+        if (!ExcludeFromDesktopDuplication(Hwnd)) SetWindowDisplayAffinity(Hwnd, WDA_EXCLUDEFROMCAPTURE);
         scale = Math.Max(96, GetDpiForWindow(Hwnd)) / 96f;
 
         if (options.Shots == null)

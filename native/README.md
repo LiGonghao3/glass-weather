@@ -111,7 +111,7 @@ $widget = (Resolve-Path 'native/src/GlassWeather.Widget/bin/Release/net10.0-wind
 `--click-through=on|off`、`--reset-position`、`--snapshot`（把当前画面存成配置目录下的 `widget.bmp`）会转给已在运行的实例。
 `--menu=card|tray` 打开对应的右键菜单（调试用，不因失去焦点而关闭）；`--exit-after=30` 30 秒后退出；`--preview --shot=<目录>`（可加 `--lang=<代码>` 切换预览语言）用演示数据离屏输出紧凑、展开和展开到底的 BMP 及 `overflows.txt` 溢出检查报告；不加 `--preview`，就用 `--profile` 目录里的配置和天气缓存（检查真实数据的显示时用）。
 `--shot` 再加 `--backdrop=<24 位 BMP>`，会把这张图当作桌面，按 200% 渲染带折射的玻璃，`--pos=x,y` 是卡片窗口在图里的位置；`--profile` 目录里有 `preview.json` 时，`--preview` 用它代替内置的演示数据。`--film=<json>` 按固定时间步逐帧渲染拖动和展开（格式见 `GraphicsHost.RenderFilm`），用来做动图。`--backdrop-turns=1|2|3` 把同一张图按竖放、倒放的显示器那样交给显卡，结果必须和不加时逐像素相同（检查 `PS_Crop` 的旋转）。README 的截图和动图就是这样生成的：`python design/tools/readme-shots.py`（中文、英文各一套）。
-调试时设环境变量 `GW_DEBUG_NO_EXCLUDE=1`，窗口就不会从截图里排除（此时玻璃会采到自己，只用于截屏检查）。`GW_DEBUG_WORKAREA=左,上,右,下` 模拟这么大的屏幕可用区域，用来检查矮屏上的展开。`--crash=start|ui|thread|native`（只在有 `--profile` 时生效）让程序以这种方式崩溃，用来检查崩溃反馈。
+调试时设环境变量 `GW_DEBUG_WORKAREA=左,上,右,下` 模拟这么大的屏幕可用区域，用来检查矮屏上的展开。`--crash=start|ui|thread|native`（只在有 `--profile` 时生效）让程序以这种方式崩溃，用来检查崩溃反馈。
 
 ## 数据
 

@@ -1,9 +1,4 @@
 {
-  "about.capture": {
-    "where": "Settings -> About page",
-    "zh": "小组件不会出现在截图和屏幕共享里。",
-    "en": "The widget doesn't appear in screenshots or screen sharing."
-  },
   "about.crash": {
     "where": "Settings -> About page, row shown after the program crashed",
     "zh": "上次意外退出",
