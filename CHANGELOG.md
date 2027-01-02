@@ -3,10 +3,15 @@
 版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)：`主版本.次版本.修订号`。1.0 之前，次版本号变化可能带来配置或功能上的不兼容。
 每个版本的下载在 [Releases](https://github.com/LiGonghao3/glass-weather/releases)。
 
-## 未发布
+## 0.4.3 - 2027-01-02
 
-- 修复 NVIDIA App 提示「Glass Weather 正在阻止桌面录制」、无法录制桌面的问题。感谢 [LLLfish](https://github.com/LLLfish) 找到解决办法。
-- 卡片现在会出现在截图、录屏和屏幕共享里。共享整个屏幕时，别人也会看到卡片和上面的地点。
+- 修复 NVIDIA App 提示「Glass Weather 正在阻止桌面录制」、无法录制桌面的问题。
+- 卡片现在会出现在截图、录屏和屏幕共享里。共享整个屏幕时，别人也会看到卡片和上面的地点；不想露出来，可以先按快捷键隐藏。
+- 背后的画面不变时，卡片不再反复重绘，CPU 占用降到接近 0。
+
+### 致谢
+
+感谢 [@LLLfish](https://github.com/LLLfish) 报告 NVIDIA 录制问题（[#1](https://github.com/LiGonghao3/glass-weather/issues/1)），并在 [#2](https://github.com/LiGonghao3/glass-weather/pull/2) 里找到了解决办法，卡片能被截图和录屏也是因此实现的。
 
 ## 0.4.2 - 2026-12-24
 
