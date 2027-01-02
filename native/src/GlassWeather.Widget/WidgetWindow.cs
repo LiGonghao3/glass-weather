@@ -463,9 +463,9 @@ internal sealed class WidgetWindow : IDisposable
         var dot = hit.Item1 == CardAction.City ? hit.Item2 : -1;
         var link = hit.Item1 is CardAction.Link or CardAction.Warning ? hit.Item2 : -1;
         Press(hit.Item1 == CardAction.Warning ? 1 : 0);
+        state.SetPointerOpacity(on && layer == Layer.Top && clickThrough && Style.FadeLocked ? .22f : 1);   // before Publish wakes the renderer
         if (view.Hover != on || view.DotsHover != dots || view.DotHover != dot || view.ButtonHover != hit.Item1 || view.LinkHover != link)
             Publish(view with { Hover = on, DotsHover = dots, DotHover = dot, ButtonHover = hit.Item1, LinkHover = link });
-        state.SetPointerOpacity(on && layer == Layer.Top && clickThrough && Style.FadeLocked ? .22f : 1);
     }
 
     // the warnings block: 0 at rest, 1 under the pointer, 2 held down
@@ -702,6 +702,7 @@ internal sealed class WidgetWindow : IDisposable
                 // a theme, wallpaper or taskbar change must not move the card (main.js never did)
                 if (!moving) FitHeight();
                 UpdateCaptureAllowed();
+                wake();   // the open card may have a new height
                 return 0;
             case WmPowerBroadcast:
                 if (wp == 4) Sleep(true);

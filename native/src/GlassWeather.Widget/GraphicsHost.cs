@@ -151,7 +151,7 @@ internal sealed class GraphicsHost(WidgetWindow window, CardState card, WidgetOp
         using var binding = FindAdapter(AtCard(rect));
         using var renderer = new GlassRenderer(binding?.Adapter, window.Hwnd, rect.Width, rect.Height);
         using var capture = binding == null ? null
-            : new DesktopCapture(renderer.Device, renderer.Ctx, CaptureRect, Wake, repeated);
+            : new DesktopCapture(binding.Adapter, renderer.Device, CaptureRect, Wake, repeated);
         if (capture != null)
         {
             capture.MaxFps = options.BackgroundFps;
@@ -169,7 +169,7 @@ internal sealed class GraphicsHost(WidgetWindow window, CardState card, WidgetOp
                 last = Stopwatch.GetTimestamp();
             }
             else request.WaitOne(0);
-            if (shutdown.IsCancellationRequested) return;
+            if (shutdown.IsCancellationRequested || capture?.DeviceLost == true) return;
             capture?.SetEnabled(window.CaptureAllowed);
             if (!window.IsVisible) { animating = false; continue; }
 

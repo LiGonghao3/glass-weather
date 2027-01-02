@@ -31,9 +31,11 @@ struct GlassParams
 // (crop -> blur H -> blur V -> composite); text is drawn with Direct2D/DirectWrite on the same back buffer.
 internal sealed class GlassRenderer : IDisposable
 {
+    internal static readonly Vortice.Direct3D.FeatureLevel[] Levels =
+        [Vortice.Direct3D.FeatureLevel.Level_11_1, Vortice.Direct3D.FeatureLevel.Level_11_0, Vortice.Direct3D.FeatureLevel.Level_10_1];
+
     public readonly ID3D11Device Device;
     public readonly ID3D11DeviceContext Ctx;
-    readonly ID3D11Multithread _mt;
     readonly IDXGIFactory2 _factory;
     readonly IDCompositionDevice _dcomp;
     readonly IDCompositionTarget _target;
@@ -70,19 +72,17 @@ internal sealed class GlassRenderer : IDisposable
     (float H, float Op, float Ox, float Oy, float Sx, float Sy, float Scale, float Press) _cardKey;
     bool _cardAnimating = true;
 
-    private static readonly Lazy<(byte[] Vs, byte[] Crop, byte[] Blur, byte[] Glass)> Bytecode = new(() =>
+    internal static readonly Lazy<(byte[] Vs, byte[] Crop, byte[] Blur, byte[] Glass, byte[] Differs)> Bytecode = new(() =>
     {
         string src = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Shaders", "Glass.hlsl"));
         byte[] C(string entry, string profile) => Compiler.Compile(src, entry, "Glass.hlsl", profile, ShaderFlags.OptimizationLevel3, EffectFlags.None).ToArray();
-        return (C("VS", "vs_5_0"), C("PS_Crop", "ps_5_0"), C("PS_Blur", "ps_5_0"), C("PS_Glass", "ps_5_0"));
+        return (C("VS", "vs_5_0"), C("PS_Crop", "ps_5_0"), C("PS_Blur", "ps_5_0"), C("PS_Glass", "ps_5_0"), C("PS_Differs", "ps_5_0"));
     });
 
     public GlassRenderer(IDXGIAdapter1? adapter, nint hwnd, int w, int h)
     {
         D3D11.D3D11CreateDevice(adapter, adapter == null ? DriverType.Warp : DriverType.Unknown, DeviceCreationFlags.BgraSupport,
-            [Vortice.Direct3D.FeatureLevel.Level_11_1, Vortice.Direct3D.FeatureLevel.Level_11_0, Vortice.Direct3D.FeatureLevel.Level_10_1], out Device, out Ctx).CheckError();
-        _mt = Ctx.QueryInterface<ID3D11Multithread>();
-        _mt.SetMultithreadProtected(true);
+            Levels, out Device, out Ctx).CheckError();
         _factory = DXGI.CreateDXGIFactory2<IDXGIFactory2>(false);
 
         using var dxgiDevice = Device.QueryInterface<IDXGIDevice>();
@@ -191,17 +191,12 @@ internal sealed class GlassRenderer : IDisposable
     public void Resize(int w, int h)
     {
         if (w == _w && h == _h) return;
-        _mt.Enter();
-        try
-        {
-            _d2d.Target = null; _d2dTarget?.Dispose(); _d2dTarget = null;
-            _backRtv?.Dispose(); _backRtv = null;
-            Ctx.ClearState(); Ctx.Flush();
-            _swap.ResizeBuffers(2, (uint)w, (uint)h, Format.B8G8R8A8_UNorm, SwapChainFlags.FrameLatencyWaitableObject).CheckError();
-            _w = w; _h = h;
-            CreateTargets();
-        }
-        finally { _mt.Leave(); }
+        _d2d.Target = null; _d2dTarget?.Dispose(); _d2dTarget = null;
+        _backRtv?.Dispose(); _backRtv = null;
+        Ctx.ClearState(); Ctx.Flush();
+        _swap.ResizeBuffers(2, (uint)w, (uint)h, Format.B8G8R8A8_UNorm, SwapChainFlags.FrameLatencyWaitableObject).CheckError();
+        _w = w; _h = h;
+        CreateTargets();
     }
 
     void Pass(ID3D11PixelShader ps, ID3D11RenderTargetView rtv, int vw, int vh, ID3D11ShaderResourceView? t0, ID3D11ShaderResourceView? t1, ref GlassParams p)
@@ -220,7 +215,7 @@ internal sealed class GlassRenderer : IDisposable
         GlassStyle style, long now, float delta, string? shot, out PanelGeometry panel)
     {
         bool animated;
-        _mt.Enter();
+        capture?.BeginRead();
         try
         {
             panel = _card.Prepare(view, scale, _d2dTarget!);   // first: Direct2D leaves its own state on the device
@@ -242,11 +237,14 @@ internal sealed class GlassRenderer : IDisposable
             };
             float sigma = style.Blur * scale * 0.5f;
             var key = (win.Left - outRect.Left, win.Top - outRect.Top, _w, _h, sigma,
-                screen?.NativePointer ?? 0, screen != null ? capture?.LastPresentQpc ?? 0 : 0);
+                screen?.NativePointer ?? 0, screen != null ? capture?.CopyQpc ?? 0 : 0);
             if (backdrop != key)
             {
                 // Hover and text animations reuse the blurred desktop while the crop is unchanged.
+                var live = screen != null && picture == null;
+                if (live) capture!.AcquireCopy();
                 Pass(_psCrop, _half[2].rtv, _bw, _bh, screen, null, ref p);
+                if (live) capture!.ReleaseCopy();
                 p.Sigma = sigma; p.Step = MathF.Max(1, sigma / 5);
                 p.Dir = new Vector2(1f / _bw, 0);
                 Pass(_psBlur, _half[1].rtv, _bw, _bh, _half[2].srv, null, ref p);
@@ -301,7 +299,7 @@ internal sealed class GlassRenderer : IDisposable
             _d2d.EndDraw().CheckError();
             if (shot != null) SaveBackBuffer(shot, (int)MathF.Round((h + CardState.PAD * 2) * scale), win);
         }
-        finally { _mt.Leave(); }
+        finally { capture?.EndRead(); }
         _swap.Present(1, PresentFlags.None).CheckError();
         return animated;
     }
@@ -354,6 +352,6 @@ internal sealed class GlassRenderer : IDisposable
         _backRtv?.Dispose(); CloseHandle(FrameWait); _swap2.Dispose(); _swap.Dispose();
         _visual.Dispose(); _target.Dispose(); _dcomp.Dispose();
         _sampler.Dispose(); _cb.Dispose(); _psGlass.Dispose(); _psBlur.Dispose(); _psCrop.Dispose(); _vs.Dispose();
-        _factory.Dispose(); _mt.Dispose(); Ctx.Dispose(); Device.Dispose();
+        _factory.Dispose(); Ctx.Dispose(); Device.Dispose();
     }
 }

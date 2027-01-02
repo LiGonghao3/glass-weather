@@ -48,6 +48,13 @@ VSOut VS(uint id : SV_VertexID)
     return o;
 }
 
+// PixelDifference.cs: keeps the pixels whose colour differs between the two images, for an occlusion query to count.
+void PS_Differs(VSOut i)
+{
+    int3 at = int3(i.pos.xy, 0);
+    if (all(tSrc.Load(at).rgb == tSharp.Load(at).rgb)) discard;
+}
+
 // Pass 1: crop the part of the output behind the window (into a half-res target).
 float4 PS_Crop(VSOut i) : SV_Target
 {
